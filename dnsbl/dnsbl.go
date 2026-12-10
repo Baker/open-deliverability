@@ -35,8 +35,12 @@ type Result struct {
 	Duration   time.Duration
 }
 
-func Query(ctx context.Context, resolver Resolver, kind, zone, target string) Result {
-	host, err := Host(kind, zone, target)
+func Query(ctx context.Context, resolver Resolver, kind, zone, queryZone, target string) Result {
+	lookupZone := zone
+	if strings.Trim(strings.TrimSpace(queryZone), ".") != "" {
+		lookupZone = queryZone
+	}
+	host, err := Host(kind, lookupZone, target)
 	if err != nil {
 		return Result{Status: Error, Error: "invalid target"}
 	}

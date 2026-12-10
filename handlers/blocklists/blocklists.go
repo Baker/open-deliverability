@@ -3,8 +3,10 @@ package blocklists
 import (
 	"cmp"
 	"context"
+	"net/url"
 	"slices"
 	"strconv"
+	"strings"
 	"time"
 
 	"go.laravel.com/auth"
@@ -29,12 +31,129 @@ func (f *UpdateList) Rules() validation.Rules {
 	return validation.For(f, rule.Field(&f.Enabled))
 }
 
+type ListForm struct {
+	Name      string  `json:"name"`
+	Zone      string  `json:"zone"`
+	Kind      string  `json:"kind"`
+	QueryZone *string `json:"query_zone"`
+	DelistURL *string `json:"delist_url"`
+}
+
+func (f *ListForm) Rules(r *web.Request) (validation.Rules, error) {
+	f.normalize()
+	unique := model.Unique[models.Blocklist]("zone").Where("kind", f.Kind)
+	if id, err := r.PathInt("blocklist"); err == nil {
+		unique = unique.Ignore(id)
+	}
+	return validation.For(f,
+		rule.Field(&f.Name, rule.Required, rule.Max(255)),
+		rule.Field(&f.Kind, rule.Required, rule.In("ip", "domain")),
+		rule.Field(&f.Zone, rule.Required, rule.Max(255), unique),
+		rule.Field(&f.QueryZone, rule.Max(255), dnsZone{}),
+		rule.Field(&f.DelistURL, rule.Max(2000), delistURL{}),
+	), nil
+}
+
+func (f *ListForm) normalize() {
+	f.Name = strings.TrimSpace(f.Name)
+	f.Zone = strings.Trim(strings.ToLower(strings.TrimSpace(f.Zone)), ".")
+	f.Kind = strings.ToLower(strings.TrimSpace(f.Kind))
+	f.QueryZone = normalizeZone(f.QueryZone)
+	if f.DelistURL != nil {
+		link := strings.TrimSpace(*f.DelistURL)
+		if link == "" {
+			f.DelistURL = nil
+		} else {
+			f.DelistURL = &link
+		}
+	}
+}
+
+func normalizeZone(value *string) *string {
+	if value == nil {
+		return nil
+	}
+	zone := strings.Trim(strings.ToLower(strings.TrimSpace(*value)), ".")
+	if zone == "" {
+		return nil
+	}
+	return &zone
+}
+
+type dnsZone struct{}
+
+func (dnsZone) Validate(_ context.Context, field validation.Field) error {
+	if hostname(fieldText(field)) {
+		return nil
+	}
+	return field.Fail("The :attribute must be a DNS zone.")
+}
+
+type delistURL struct{}
+
+func (delistURL) Validate(_ context.Context, field validation.Field) error {
+	text := fieldText(field)
+	substituted := strings.ReplaceAll(text, "{target}", "example.com")
+	if strings.ContainsAny(substituted, "{} \t") || !httpLink(substituted) {
+		return field.Fail("The :attribute must be an http or https URL.")
+	}
+	return nil
+}
+
+func textOf(value *string) string {
+	if value == nil {
+		return ""
+	}
+	return *value
+}
+
+func fieldText(field validation.Field) string {
+	switch value := field.Value.(type) {
+	case string:
+		return value
+	case *string:
+		if value == nil {
+			return ""
+		}
+		return *value
+	default:
+		return ""
+	}
+}
+
+func hostname(value string) bool {
+	if value == "" || len(value) > 253 || !strings.Contains(value, ".") || strings.Contains(value, "..") {
+		return false
+	}
+	for label := range strings.SplitSeq(value, ".") {
+		if label == "" || len(label) > 63 || label[0] == '-' || label[len(label)-1] == '-' {
+			return false
+		}
+		for _, r := range label {
+			if (r < 'a' || r > 'z') && (r < '0' || r > '9') && r != '-' {
+				return false
+			}
+		}
+	}
+	return true
+}
+
+func httpLink(text string) bool {
+	link, err := url.Parse(text)
+	if err != nil || link.Host == "" || link.Hostname() == "" {
+		return false
+	}
+	return link.Scheme == "http" || link.Scheme == "https"
+}
+
 type listRow struct {
 	ID        int64  `json:"id"`
 	Name      string `json:"name"`
 	Zone      string `json:"zone"`
 	Kind      string `json:"kind"`
 	Enabled   bool   `json:"enabled"`
+	QueryZone string `json:"query_zone"`
+	DelistURL string `json:"delist_url"`
 	Queries   int    `json:"queries"`
 	Errors    int    `json:"errors"`
 	AverageMS int    `json:"average_ms"`
@@ -72,6 +191,7 @@ func Index(r *web.Request) *web.Response {
 	for _, list := range lists {
 		row := listRow{
 			ID: list.ID, Name: list.Name, Zone: list.Zone, Kind: list.Kind, Enabled: list.Enabled,
+			QueryZone: textOf(list.QueryZone), DelistURL: textOf(list.DelistURL),
 		}
 		if stats, ok := summary[list.ID]; ok {
 			row.Queries = stats.queries
@@ -112,6 +232,78 @@ func Update(r *web.Request) *web.Response {
 		return web.Fail(err)
 	}
 	inertia.Flash(r, "toast", "Block list updated.")
+	return web.RedirectRoute("blocklists.index")
+}
+
+func Store(r *web.Request) *web.Response {
+	if err := auth.Authorize(r, models.ManageBlocklists()); err != nil {
+		return web.Fail(err)
+	}
+	form, err := r.ValidateIn[ListForm]("create")
+	if err != nil {
+		return web.Fail(err)
+	}
+	list := models.Blocklist{
+		Name:      form.Name,
+		Zone:      form.Zone,
+		Kind:      form.Kind,
+		Enabled:   true,
+		QueryZone: form.QueryZone,
+		DelistURL: form.DelistURL,
+	}
+	if err := model.Create(r, &list); err != nil {
+		return web.Fail(err)
+	}
+	if err := actions.RefreshLastStatus(r); err != nil {
+		return web.Fail(err)
+	}
+	inertia.Flash(r, "toast", "Block list added.")
+	return web.RedirectRoute("blocklists.index")
+}
+
+func Edit(r *web.Request) *web.Response {
+	if err := auth.Authorize(r, models.ManageBlocklists()); err != nil {
+		return web.Fail(err)
+	}
+	list, err := model.FromRoute[models.Blocklist](r, "blocklist")
+	if err != nil {
+		return web.Fail(err)
+	}
+	form, err := r.ValidateIn[ListForm]("edit-" + strconv.FormatInt(list.ID, 10))
+	if err != nil {
+		return web.Fail(err)
+	}
+	if err := model.Update(r, &list, db.Values{
+		"name":       form.Name,
+		"zone":       form.Zone,
+		"kind":       form.Kind,
+		"query_zone": form.QueryZone,
+		"delist_url": form.DelistURL,
+	}); err != nil {
+		return web.Fail(err)
+	}
+	if err := actions.RefreshLastStatus(r); err != nil {
+		return web.Fail(err)
+	}
+	inertia.Flash(r, "toast", "Block list saved.")
+	return web.RedirectRoute("blocklists.index")
+}
+
+func Destroy(r *web.Request) *web.Response {
+	if err := auth.Authorize(r, models.ManageBlocklists()); err != nil {
+		return web.Fail(err)
+	}
+	list, err := model.FromRoute[models.Blocklist](r, "blocklist")
+	if err != nil {
+		return web.Fail(err)
+	}
+	if err := model.Delete(r, &list); err != nil {
+		return web.Fail(err)
+	}
+	if err := actions.RefreshLastStatus(r); err != nil {
+		return web.Fail(err)
+	}
+	inertia.Flash(r, "toast", "Block list removed.")
 	return web.RedirectRoute("blocklists.index")
 }
 

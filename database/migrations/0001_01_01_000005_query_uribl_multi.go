@@ -16,13 +16,13 @@ func queryURIBLMulti(ctx context.Context) error {
 		return err
 	}
 
-	lists, err := model.Query[models.Blocklist]().WhereEq("zone", "multi.uribl.com").Get(ctx)
+	ids, err := db.Table("blocklists").WhereEq("zone", "multi.uribl.com").Pluck[int64](ctx, "id")
 	if err != nil {
 		return err
 	}
-	for _, list := range lists {
+	for _, id := range ids {
 		if _, err := db.Table("blocklist_checks").
-			WhereEq("blocklist_id", list.ID).
+			WhereEq("blocklist_id", id).
 			WhereEq("return_code", "127.0.0.1").
 			WhereEq("status", "listed").
 			Update(ctx, db.Values{"status": "error"}); err != nil {

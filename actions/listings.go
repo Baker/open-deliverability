@@ -16,6 +16,7 @@ type Listing struct {
 	Zone       string     `json:"zone"`
 	ReturnCode string     `json:"return_code,omitempty"`
 	Note       string     `json:"note,omitempty"`
+	DelistURL  string     `json:"delist_url,omitempty"`
 	StartedAt  time.Time  `json:"started_at"`
 	EndedAt    *time.Time `json:"ended_at,omitempty"`
 }
@@ -47,15 +48,16 @@ func Listings(checks []models.BlocklistCheck) []Listing {
 	open := map[int64]*Listing{}
 	var closed []Listing
 	for _, check := range checks {
-		name, zone := "List", ""
+		name, zone, delistURL := "List", "", ""
 		if check.Blocklist != nil {
 			name, zone = check.Blocklist.Name, check.Blocklist.Zone
+			delistURL = zoneText(check.Blocklist.DelistURL)
 		}
 		switch check.Status {
 		case dnsbl.Listed:
 			current := open[check.BlocklistID]
 			if current == nil {
-				item := Listing{Name: name, Zone: zone, StartedAt: check.CheckedAt}
+				item := Listing{Name: name, Zone: zone, DelistURL: delistURL, StartedAt: check.CheckedAt}
 				if check.ReturnCode != nil {
 					item.ReturnCode = *check.ReturnCode
 					item.Note = resolvers.Note(zone, item.ReturnCode)

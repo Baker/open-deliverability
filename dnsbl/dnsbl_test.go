@@ -52,18 +52,18 @@ func TestURIBLMultiDecodesTheReturnCode(t *testing.T) {
 		{"127.0.0.14", Listed, "black, grey, red"},
 	}
 	for _, tc := range cases {
-		result := Query(ctx, stubDNS{addrs: []netip.Addr{netip.MustParseAddr(tc.code)}}, "domain", "multi.uribl.com", "example.com")
+		result := Query(ctx, stubDNS{addrs: []netip.Addr{netip.MustParseAddr(tc.code)}}, "domain", "multi.uribl.com", "", "example.com")
 		if result.Status != tc.status || result.ReturnCode != tc.code || resolvers.Note("multi.uribl.com", result.ReturnCode) != tc.note {
 			t.Fatalf("%s = %+v, note %q", tc.code, result, resolvers.Note("multi.uribl.com", result.ReturnCode))
 		}
 	}
 
-	other := Query(ctx, stubDNS{addrs: []netip.Addr{netip.MustParseAddr("127.0.0.1")}}, "domain", "dbl.spamhaus.org", "example.com")
+	other := Query(ctx, stubDNS{addrs: []netip.Addr{netip.MustParseAddr("127.0.0.1")}}, "domain", "dbl.spamhaus.org", "", "example.com")
 	if other.Status != Listed || resolvers.Note("dbl.spamhaus.org", other.ReturnCode) != "" {
 		t.Fatalf("a non-URIBL 127.0.0.1 stays a listing: %+v", other)
 	}
 
-	mixed := Query(ctx, stubDNS{addrs: []netip.Addr{netip.MustParseAddr("127.0.0.1")}}, "domain", "Multi.URIBL.com.", "example.com")
+	mixed := Query(ctx, stubDNS{addrs: []netip.Addr{netip.MustParseAddr("127.0.0.1")}}, "domain", "Multi.URIBL.com.", "", "example.com")
 	if mixed.Status != Error || resolvers.Note("Multi.URIBL.com.", mixed.ReturnCode) != "query blocked" {
 		t.Fatalf("zone case = %+v", mixed)
 	}
@@ -89,7 +89,7 @@ func TestSURBLMultiDecodesTheReturnCode(t *testing.T) {
 		{"127.1.2.64", Listed, "ABUSE"},
 	}
 	for _, tc := range cases {
-		result := Query(ctx, stubDNS{addrs: []netip.Addr{netip.MustParseAddr(tc.code)}}, "domain", "multi.surbl.org", "example.com")
+		result := Query(ctx, stubDNS{addrs: []netip.Addr{netip.MustParseAddr(tc.code)}}, "domain", "multi.surbl.org", "", "example.com")
 		if result.Status != tc.status || result.ReturnCode != tc.code || resolvers.Note("multi.surbl.org", result.ReturnCode) != tc.note {
 			t.Fatalf("%s = %+v, note %q", tc.code, result, resolvers.Note("multi.surbl.org", result.ReturnCode))
 		}
@@ -99,19 +99,19 @@ func TestSURBLMultiDecodesTheReturnCode(t *testing.T) {
 			t.Fatalf("%s note = %q", code, note)
 		}
 	}
-	policy := Query(ctx, stubDNS{addrs: []netip.Addr{netip.MustParseAddr("127.255.255.254")}}, "domain", "multi.surbl.org", "example.com")
+	policy := Query(ctx, stubDNS{addrs: []netip.Addr{netip.MustParseAddr("127.255.255.254")}}, "domain", "multi.surbl.org", "", "example.com")
 	if policy.Status != Error || resolvers.Note("multi.surbl.org", policy.ReturnCode) != "" {
 		t.Fatalf("policy = %+v", policy)
 	}
-	unused := Query(ctx, stubDNS{addrs: []netip.Addr{netip.MustParseAddr("127.0.0.2")}}, "domain", "multi.surbl.org", "example.com")
+	unused := Query(ctx, stubDNS{addrs: []netip.Addr{netip.MustParseAddr("127.0.0.2")}}, "domain", "multi.surbl.org", "", "example.com")
 	if unused.Status != Listed || resolvers.Note("multi.surbl.org", unused.ReturnCode) != "" {
 		t.Fatalf("unused bit = %+v", unused)
 	}
-	blocked := Query(ctx, stubDNS{addrs: []netip.Addr{netip.MustParseAddr("127.0.0.1")}}, "domain", "black.uribl.com", "example.com")
+	blocked := Query(ctx, stubDNS{addrs: []netip.Addr{netip.MustParseAddr("127.0.0.1")}}, "domain", "black.uribl.com", "", "example.com")
 	if blocked.Status != Error || resolvers.Note("black.uribl.com", blocked.ReturnCode) != "query blocked" {
 		t.Fatalf("black zone = %+v", blocked)
 	}
-	miss := Query(ctx, stubDNS{}, "domain", "multi.uribl.com", "example.com")
+	miss := Query(ctx, stubDNS{}, "domain", "multi.uribl.com", "", "example.com")
 	if miss.Status != Clean || miss.ReturnCode != "" {
 		t.Fatalf("nxdomain = %+v", miss)
 	}
@@ -131,16 +131,16 @@ func TestRollupAndQuery(t *testing.T) {
 		t.Fatal("a listing wins over a failed lookup")
 	}
 	ctx := context.Background()
-	if Query(ctx, stubDNS{}, "ip", "", "203.0.113.10").Status != Error {
+	if Query(ctx, stubDNS{}, "ip", "", "", "203.0.113.10").Status != Error {
 		t.Fatal("missing zone")
 	}
-	if Query(ctx, stubDNS{}, "nope", "zen.spamhaus.org", "203.0.113.10").Status != Error {
+	if Query(ctx, stubDNS{}, "nope", "zen.spamhaus.org", "", "203.0.113.10").Status != Error {
 		t.Fatal("unknown kind")
 	}
-	if Query(ctx, stubDNS{}, "ip", "zen.spamhaus.org", "not-an-ip").Status != Error {
+	if Query(ctx, stubDNS{}, "ip", "zen.spamhaus.org", "", "not-an-ip").Status != Error {
 		t.Fatal("bad address")
 	}
-	listed := Query(ctx, stubDNS{addrs: []netip.Addr{netip.MustParseAddr("127.0.0.2")}}, "domain", "dbl.spamhaus.org", "Example.COM.")
+	listed := Query(ctx, stubDNS{addrs: []netip.Addr{netip.MustParseAddr("127.0.0.2")}}, "domain", "dbl.spamhaus.org", "", "Example.COM.")
 	if listed.Status != Listed {
 		t.Fatalf("domain query = %+v", listed)
 	}
@@ -159,7 +159,7 @@ func TestReputationCodesStayCleanWhenTheyAreNotAListing(t *testing.T) {
 	ctx := context.Background()
 	ask := func(zone, code string) Result {
 		t.Helper()
-		return Query(ctx, stubDNS{addrs: []netip.Addr{netip.MustParseAddr(code)}}, "ip", zone, "203.0.113.10")
+		return Query(ctx, stubDNS{addrs: []netip.Addr{netip.MustParseAddr(code)}}, "ip", zone, "", "203.0.113.10")
 	}
 	white := ask("black.junkemailfilter.com", "127.0.0.1")
 	if white.Status != Clean || resolvers.Note("black.junkemailfilter.com", white.ReturnCode) != "whitelist" {
@@ -184,5 +184,27 @@ func TestReputationCodesStayCleanWhenTheyAreNotAListing(t *testing.T) {
 	blocked := ask("bl.score.senderscore.com", "127.255.255.255")
 	if blocked.Status != Error || resolvers.Note("bl.score.senderscore.com", blocked.ReturnCode) != "query blocked" {
 		t.Fatalf("blocked query = %+v", blocked)
+	}
+}
+
+type recordingDNS struct {
+	host  string
+	addrs []netip.Addr
+}
+
+func (r *recordingDNS) Lookup(_ context.Context, host string) ([]netip.Addr, error) {
+	r.host = host
+	return r.addrs, nil
+}
+
+func TestQueryZoneIsLookedUpWhileThePublicZoneReadsTheAnswer(t *testing.T) {
+	ctx := context.Background()
+	dns := &recordingDNS{addrs: []netip.Addr{netip.MustParseAddr("127.0.0.2")}}
+	result := Query(ctx, dns, "domain", "multi.uribl.com", "paid.uribl.test", "example.com")
+	if result.Status != Listed || resolvers.Note("multi.uribl.com", result.ReturnCode) != "black" {
+		t.Fatalf("result = %+v", result)
+	}
+	if dns.host != "example.com.paid.uribl.test" {
+		t.Fatalf("host = %s", dns.host)
 	}
 }

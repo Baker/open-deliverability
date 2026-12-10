@@ -61,7 +61,10 @@ func Web(route *routing.Router, cfg *config.Config) {
 
 	admin := signedIn.Prefix("/admin").Middleware(middleware.Admin{})
 	admin.Get("/blocklists", blocklists.Index).Name("blocklists.index")
+	admin.Post("/blocklists", blocklists.Store).Name("blocklists.store")
+	admin.Post("/blocklists/{blocklist}/edit", blocklists.Edit).Name("blocklists.edit")
 	admin.Post("/blocklists/{blocklist}", blocklists.Update).Name("blocklists.update")
+	admin.Delete("/blocklists/{blocklist}", blocklists.Destroy).Name("blocklists.destroy")
 	admin.Get("/seed-inboxes", seedinboxes.Index).Name("seed-inboxes.index")
 	admin.Post("/seed-inboxes", seedinboxes.Store).Name("seed-inboxes.store")
 	admin.Delete("/seed-inboxes/{seed_inbox}", seedinboxes.Destroy).Name("seed-inboxes.destroy")

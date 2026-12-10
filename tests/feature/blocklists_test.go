@@ -5,7 +5,10 @@ import (
 	"net"
 	"net/netip"
 	"net/url"
+	"os"
+	"path/filepath"
 	"strconv"
+	"strings"
 	"testing"
 	"time"
 
@@ -47,7 +50,16 @@ func TestThePublicFleetIsSeeded(t *testing.T) {
 	if err != nil || both != 2 {
 		t.Fatalf("spfbl rows = %d err=%v", both, err)
 	}
+	zen, err := model.Query[models.Blocklist]().WhereEq("zone", "zen.spamhaus.org").First(client.Context())
+	if err != nil || zen.DelistURL == nil || *zen.DelistURL != spamhausDelist {
+		t.Fatalf("zen delist = %v err=%v", zen.DelistURL, err)
+	}
+	if seeders.Catalog[0].DelistURL == nil || *seeders.Catalog[0].DelistURL != spamhausDelist {
+		t.Fatal("catalog is missing the Spamhaus delist URL")
+	}
 }
+
+const spamhausDelist = "https://check.spamhaus.org/listed/?searchterm={target}"
 
 func TestAnAdminCanToggleABlockList(t *testing.T) {
 	client := tests.New(t)
@@ -283,4 +295,242 @@ func TestTurningEveryListOffDropsTheDashboardScan(t *testing.T) {
 
 func (failDNS) Lookup(context.Context, string) ([]netip.Addr, error) {
 	return nil, &net.DNSError{Err: "server misbehaving", IsTemporary: true}
+}
+
+func TestACreatedListIsQueried(t *testing.T) {
+	client := tests.New(t)
+	admin, team := member(client, true)
+	client.ActingAs(&admin).Post("/admin/blocklists", url.Values{
+		"name": {"Example"},
+		"kind": {"ip"},
+		"zone": {"bl.example.test"},
+	}).AssertRedirect("/admin/blocklists")
+
+	list, err := model.Query[models.Blocklist]().WhereEq("zone", "bl.example.test").First(client.Context())
+	if err != nil || !list.Enabled || list.Kind != "ip" {
+		t.Fatalf("list = %+v err=%v", list, err)
+	}
+	ip := models.MonitoredIP{TeamID: team.ID, Address: "203.0.113.90", LastStatus: "unknown"}
+	if err := model.Create(client.Context(), &ip); err != nil {
+		t.Fatal(err)
+	}
+	host, err := dnsbl.Host("ip", "bl.example.test", ip.Address)
+	if err != nil {
+		t.Fatal(err)
+	}
+	services.From(client.Context()).DNS = mapDNS{hosts: map[string][]netip.Addr{
+		host: {netip.MustParseAddr("127.0.0.2")},
+	}}
+	client.Attempt(jobs.CheckBlocklists{MonitoredIPID: &ip.ID}).AssertSucceeded()
+
+	row, err := model.Query[models.BlocklistCheck]().WhereEq("blocklist_id", list.ID).First(client.Context())
+	if err != nil || row.Status != dnsbl.Listed {
+		t.Fatalf("check = %+v err=%v", row, err)
+	}
+}
+
+func TestAQueryZoneIsLookedUpAndThePublicZoneReadsTheAnswer(t *testing.T) {
+	client := tests.New(t)
+	user, team := member(client, false)
+	uribl, err := model.Query[models.Blocklist]().WhereEq("zone", "multi.uribl.com").WhereEq("kind", "domain").First(client.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := model.Update(client.Context(), &uribl, db.Values{"query_zone": "paid.uribl.test"}); err != nil {
+		t.Fatal(err)
+	}
+	domain := models.MonitoredDomain{TeamID: team.ID, Domain: "example.com", LastStatus: "unknown"}
+	if err := model.Create(client.Context(), &domain); err != nil {
+		t.Fatal(err)
+	}
+	paid, err := dnsbl.Host("domain", "paid.uribl.test", domain.Domain)
+	if err != nil {
+		t.Fatal(err)
+	}
+	services.From(client.Context()).DNS = mapDNS{hosts: map[string][]netip.Addr{
+		paid: {netip.MustParseAddr("127.0.0.2")},
+	}}
+	client.Attempt(jobs.CheckBlocklists{MonitoredDomainID: &domain.ID}).AssertSucceeded()
+
+	client.ActingAs(&user).Get("/monitored-domains/"+itoa(domain.ID)).AssertOK().
+		AssertProp("checks.2.blocklist.zone", "multi.uribl.com").
+		AssertProp("checks.2.status", "listed").
+		AssertProp("checks.2.note", "black").
+		AssertPropMissing("checks.2.blocklist.query_zone")
+}
+
+func TestTheMonitorDelistLinkUsesTheStoredURL(t *testing.T) {
+	client := tests.New(t)
+	user, team := member(client, false)
+	ip := models.MonitoredIP{TeamID: team.ID, Address: "203.0.113.91", LastStatus: "unknown"}
+	if err := model.Create(client.Context(), &ip); err != nil {
+		t.Fatal(err)
+	}
+	host, err := dnsbl.Host("ip", "zen.spamhaus.org", ip.Address)
+	if err != nil {
+		t.Fatal(err)
+	}
+	services.From(client.Context()).DNS = mapDNS{hosts: map[string][]netip.Addr{
+		host: {netip.MustParseAddr("127.0.0.2")},
+	}}
+	client.Attempt(jobs.CheckBlocklists{MonitoredIPID: &ip.ID}).AssertSucceeded()
+
+	client.ActingAs(&user).Get("/monitored-ips/"+itoa(ip.ID)).AssertOK().
+		AssertProp("checks.0.blocklist.zone", "zen.spamhaus.org").
+		AssertProp("checks.0.blocklist.delist_url", spamhausDelist).
+		AssertProp("listings.0.zone", "zen.spamhaus.org").
+		AssertProp("listings.0.delist_url", spamhausDelist)
+}
+
+func TestAnAdminCanEditAndDeleteABlockList(t *testing.T) {
+	client := tests.New(t)
+	admin, team := member(client, true)
+	ip := models.MonitoredIP{TeamID: team.ID, Address: "203.0.113.92", LastStatus: "unknown"}
+	if err := model.Create(client.Context(), &ip); err != nil {
+		t.Fatal(err)
+	}
+	host, err := dnsbl.Host("ip", "zen.spamhaus.org", ip.Address)
+	if err != nil {
+		t.Fatal(err)
+	}
+	services.From(client.Context()).DNS = mapDNS{hosts: map[string][]netip.Addr{
+		host: {netip.MustParseAddr("127.0.0.2")},
+	}}
+	client.Attempt(jobs.CheckBlocklists{MonitoredIPID: &ip.ID}).AssertSucceeded()
+
+	psbl, err := model.Query[models.Blocklist]().WhereEq("zone", "psbl.surriel.com").First(client.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	client.ActingAs(&admin).Post("/admin/blocklists/"+itoa(psbl.ID)+"/edit", url.Values{
+		"name":       {"PSBL renamed"},
+		"kind":       {"ip"},
+		"zone":       {"psbl.surriel.com"},
+		"query_zone": {"paid.psbl.test"},
+		"delist_url": {"https://psbl.org/remove?ip={target}"},
+	}).AssertRedirect("/admin/blocklists")
+	stored, err := model.Find[models.Blocklist](client.Context(), psbl.ID)
+	if err != nil || stored.Name != "PSBL renamed" || stored.QueryZone == nil || *stored.QueryZone != "paid.psbl.test" {
+		t.Fatalf("edited = %+v err=%v", stored, err)
+	}
+	if stored.DelistURL == nil || *stored.DelistURL != "https://psbl.org/remove?ip={target}" {
+		t.Fatalf("delist = %v", stored.DelistURL)
+	}
+	client.ActingAs(&admin).Post("/admin/blocklists/"+itoa(psbl.ID)+"/edit", url.Values{
+		"name":       {"PSBL renamed"},
+		"kind":       {"ip"},
+		"zone":       {"psbl.surriel.com"},
+		"query_zone": {""},
+		"delist_url": {""},
+	}).AssertRedirect("/admin/blocklists")
+	stored, err = model.Find[models.Blocklist](client.Context(), psbl.ID)
+	if err != nil || stored.QueryZone != nil || stored.DelistURL != nil {
+		t.Fatalf("cleared = %+v err=%v", stored, err)
+	}
+
+	zen, err := model.Query[models.Blocklist]().WhereEq("zone", "zen.spamhaus.org").First(client.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	client.ActingAs(&admin).Delete("/admin/blocklists/" + itoa(zen.ID)).AssertRedirect("/admin/blocklists")
+	if _, err := model.Find[models.Blocklist](client.Context(), zen.ID); err == nil {
+		t.Fatal("zen still exists")
+	}
+	left, err := model.Query[models.BlocklistCheck]().WhereEq("blocklist_id", zen.ID).Count(client.Context())
+	if err != nil || left != 0 {
+		t.Fatalf("zen checks = %d err=%v", left, err)
+	}
+	cleared, err := model.Find[models.MonitoredIP](client.Context(), ip.ID)
+	if err != nil || cleared.LastStatus != dnsbl.Clean {
+		t.Fatalf("last status = %s err=%v", cleared.LastStatus, err)
+	}
+	client.ActingAs(&admin).Get("/monitored-ips/"+itoa(ip.ID)).AssertOK().
+		AssertProp("listings", []any{})
+}
+
+func TestADuplicateZoneAndKindIsRejected(t *testing.T) {
+	client := tests.New(t)
+	admin, _ := member(client, true)
+	client.ActingAs(&admin).Post("/admin/blocklists", url.Values{
+		"name": {"Again"},
+		"kind": {"ip"},
+		"zone": {"zen.spamhaus.org"},
+	}).AssertInvalidIn("create", "zone")
+	client.ActingAs(&admin).Post("/admin/blocklists", url.Values{
+		"name":       {"Bad"},
+		"kind":       {"ip"},
+		"zone":       {"bl.bad.test"},
+		"delist_url": {"javascript:alert(1)"},
+		"query_zone": {"not a zone"},
+	}).AssertInvalidIn("create", "delist_url", "query_zone")
+
+	spamcop, err := model.Query[models.Blocklist]().WhereEq("zone", "bl.spamcop.net").First(client.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	client.ActingAs(&admin).Post("/admin/blocklists/"+itoa(spamcop.ID)+"/edit", url.Values{
+		"name": {"SpamCop"},
+		"kind": {"ip"},
+		"zone": {"zen.spamhaus.org"},
+	}).AssertInvalidIn("edit-"+itoa(spamcop.ID), "zone")
+}
+
+func TestARegularUserCannotChangeTheCatalog(t *testing.T) {
+	client := tests.New(t)
+	user, _ := member(client, false)
+	list, err := model.Query[models.Blocklist]().WhereEq("zone", "psbl.surriel.com").First(client.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	fields := url.Values{"name": {"Nope"}, "kind": {"ip"}, "zone": {"bl.nope.test"}}
+	client.ActingAs(&user).Post("/admin/blocklists", fields).AssertForbidden()
+	client.ActingAs(&user).Post("/admin/blocklists/"+itoa(list.ID)+"/edit", fields).AssertForbidden()
+	client.ActingAs(&user).Delete("/admin/blocklists/" + itoa(list.ID)).AssertForbidden()
+	client.Post("/admin/blocklists", fields).AssertRedirect("/login")
+}
+
+func TestExportWritesTheCatalogInIDOrder(t *testing.T) {
+	client := tests.New(t)
+	zen, err := model.Query[models.Blocklist]().WhereEq("zone", "zen.spamhaus.org").First(client.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := model.Update(client.Context(), &zen, db.Values{
+		"name":       "Renamed ZEN",
+		"query_zone": "paid.zen.example",
+	}); err != nil {
+		t.Fatal(err)
+	}
+	psbl, err := model.Query[models.Blocklist]().WhereEq("zone", "psbl.surriel.com").First(client.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := model.Update(client.Context(), &psbl, db.Values{"enabled": false}); err != nil {
+		t.Fatal(err)
+	}
+	extra := models.Blocklist{Name: "ZZ Export", Zone: "zz.export.test", Kind: "ip", Enabled: true}
+	if err := model.Create(client.Context(), &extra); err != nil {
+		t.Fatal(err)
+	}
+
+	path := filepath.Join(t.TempDir(), "blocklists.go")
+	client.CommandArgs([]string{"blocklists:export", path}).AssertSuccessful().AssertErrorOutputContains("Wrote")
+	body, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	text := string(body)
+	for _, piece := range []string{"Renamed ZEN", "paid.zen.example", spamhausDelist, "Enabled: false", "ZZ Export"} {
+		if !strings.Contains(text, piece) {
+			t.Fatalf("export missing %q", piece)
+		}
+	}
+	renamed := strings.Index(text, "Renamed ZEN")
+	spamcop := strings.Index(text, "SpamCop")
+	dbl := strings.Index(text, "Spamhaus DBL")
+	hostkarma := strings.Index(text, "hostkarma.junkemailfilter.com")
+	added := strings.Index(text, "zz.export.test")
+	if renamed < 0 || spamcop < renamed || dbl < spamcop || hostkarma < dbl || added < hostkarma {
+		t.Fatalf("order renamed=%d spamcop=%d dbl=%d hostkarma=%d added=%d", renamed, spamcop, dbl, hostkarma, added)
+	}
 }

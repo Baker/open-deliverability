@@ -20,6 +20,7 @@ export default function ConfirmSubmit({
 }) {
     const dialog = useRef<HTMLDialogElement>(null);
     const formId = useId();
+    const titleId = useId();
 
     function confirmAndClose() {
         const top = window.scrollY;
@@ -42,6 +43,7 @@ export default function ConfirmSubmit({
             </button>
             <dialog
                 ref={dialog}
+                aria-labelledby={titleId}
                 className="fixed! top-1/2! right-auto! bottom-auto! left-1/2! m-0! h-fit! w-[min(28rem,calc(100vw-2rem))]! -translate-x-1/2 -translate-y-1/2 rounded-lg border border-stone-200 bg-white p-6 text-stone-900 shadow-lg backdrop:bg-stone-900/40"
                 onClick={(event) => {
                     if (event.target === dialog.current) {
@@ -49,7 +51,9 @@ export default function ConfirmSubmit({
                     }
                 }}
             >
-                <h3 className="font-serif text-2xl">{title}</h3>
+                <h3 id={titleId} className="font-serif text-2xl">
+                    {title}
+                </h3>
                 <div className="mt-3 space-y-3 text-sm leading-relaxed text-stone-600">{children}</div>
                 <Form
                     id={formId}

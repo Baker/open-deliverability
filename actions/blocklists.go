@@ -83,7 +83,7 @@ func queryLists(ctx context.Context, kind, target string, lists []models.Blockli
 			defer group.Done()
 			slots <- struct{}{}
 			defer func() { <-slots }()
-			results[i] = listResult{list: list, outcome: dnsbl.Query(ctx, resolver, kind, list.Zone, target)}
+			results[i] = listResult{list: list, outcome: dnsbl.Query(ctx, resolver, kind, list.Zone, zoneText(list.QueryZone), target)}
 		}()
 	}
 	group.Wait()
@@ -165,6 +165,13 @@ func storeStatus(ctx context.Context, record any, kind string, id int64, current
 	default:
 		return nil
 	}
+}
+
+func zoneText(zone *string) string {
+	if zone == nil {
+		return ""
+	}
+	return *zone
 }
 
 func createCheck(ctx context.Context, parent any, check *models.BlocklistCheck) error {

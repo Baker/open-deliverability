@@ -9,6 +9,8 @@ const quiet = {
     zone: 'zen.spamhaus.org',
     kind: 'ip',
     enabled: true,
+    query_zone: '',
+    delist_url: '',
     queries: 10,
     errors: 1,
     average_ms: 20,
@@ -25,6 +27,8 @@ function page(overrides: Partial<typeof quiet>, extra: Partial<typeof quiet> = {
                     zone: 'dbl.spamhaus.org',
                     kind: 'domain',
                     enabled: false,
+                    query_zone: '',
+                    delist_url: '',
                     queries: 0,
                     errors: 0,
                     average_ms: 0,
@@ -55,6 +59,8 @@ describe('block list admin', () => {
             zone: `${name}.example`,
             kind: 'ip',
             enabled,
+            query_zone: '',
+            delist_url: '',
             queries: 10,
             errors,
             average_ms: 1,
@@ -78,10 +84,23 @@ describe('block list admin', () => {
     });
 
     it('colors a zone by its error rate', () => {
-        expect(page({ errors: 6 }).includes('text-red-700')).toBe(true);
-        expect(page({ errors: 3 }).includes('text-amber-700')).toBe(true);
-        expect(page({ errors: 2 }).includes('text-red-700')).toBe(false);
-        expect(page({ errors: 2 }).includes('text-amber-700')).toBe(false);
-        expect(page({ queries: 0, errors: 0 }).includes('text-red-700')).toBe(false);
+        expect(page({ errors: 6 }).includes('font-medium text-red-700')).toBe(true);
+        expect(page({ errors: 3 }).includes('font-medium text-amber-700')).toBe(true);
+        expect(page({ errors: 2 }).includes('font-medium text-red-700')).toBe(false);
+        expect(page({ errors: 2 }).includes('font-medium text-amber-700')).toBe(false);
+        expect(page({ queries: 0, errors: 0 }).includes('font-medium text-red-700')).toBe(false);
+    });
+
+    it('shows a query zone and a delist URL when the list has them', () => {
+        const html = page({
+            query_zone: 'paid.zen.example',
+            delist_url: 'https://check.spamhaus.org/listed/?searchterm={target}',
+        });
+
+        expect(html).toContain('Queried as paid.zen.example');
+        expect(html).toContain('https://check.spamhaus.org/listed/?searchterm={target}');
+        expect(html).toContain('Add this block list?');
+        expect(html).toContain('Edit Spamhaus ZEN?');
+        expect(html).toContain('Remove Spamhaus ZEN?');
     });
 });
