@@ -1,0 +1,80 @@
+package inboundparse
+
+import (
+	"encoding/json"
+	"strings"
+	"time"
+
+	"go.laravel.com/queue"
+	"go.laravel.com/validation"
+	"go.laravel.com/validation/rule"
+	"go.laravel.com/web"
+
+	"app/actions"
+	"app/jobs"
+)
+
+type mailAddress struct {
+	Name    string `json:"Name"`
+	Address string `json:"Address"`
+}
+
+type Payload struct {
+	Timestamp             time.Time           `json:"timestamp"`
+	From                  []mailAddress       `json:"from"`
+	To                    []mailAddress       `json:"to"`
+	Subject               string              `json:"subject"`
+	MessageID             string              `json:"message_id"`
+	Headers               map[string][]string `json:"headers"`
+	TextBody              string              `json:"text_body"`
+	HTMLBody              string              `json:"html_body"`
+	EnrichedTextBody      string              `json:"enriched_text_body"`
+	Attachments           json.RawMessage     `json:"attachments"`
+	InlineFiles           json.RawMessage     `json:"inline_files"`
+	AuthenticationResults map[string]any      `json:"authentication_results"`
+}
+
+func (f *Payload) Rules() validation.Rules {
+	return validation.For(f,
+		rule.Field(&f.MessageID, rule.Required, rule.Max(998)),
+		rule.Field(&f.To, rule.Required),
+	)
+}
+
+func Store(r *web.Request) *web.Response {
+	form, err := r.Validate[Payload]()
+	if err != nil {
+		return web.Fail(err)
+	}
+
+	recipients := make([]string, 0, len(form.To))
+	for _, address := range form.To {
+		recipients = append(recipients, address.Address)
+	}
+	from := ""
+	if len(form.From) > 0 {
+		from = form.From[0].Address
+	}
+
+	_, placements, created, err := actions.OpenSeedTest(r, actions.InboundMessage{
+		From:                  from,
+		To:                    recipients,
+		Subject:               form.Subject,
+		MessageID:             strings.TrimSpace(form.MessageID),
+		ReceivedAt:            form.Timestamp,
+		Headers:               form.Headers,
+		AuthenticationResults: form.AuthenticationResults,
+		TextBody:              form.TextBody,
+	})
+	if err != nil {
+		return web.Fail(err)
+	}
+	if created {
+		for _, placement := range placements {
+			if _, err := queue.Dispatch(r, jobs.PollSeedPlacement{Placement: placement}); err != nil {
+				return web.Fail(err)
+			}
+		}
+	}
+	return web.NoContent()
+}

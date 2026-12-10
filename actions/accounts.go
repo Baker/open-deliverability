@@ -1,0 +1,199 @@
+package actions
+
+import (
+	"context"
+	"crypto/rand"
+	"encoding/hex"
+	"fmt"
+	"strings"
+
+	"go.laravel.com/db"
+	"go.laravel.com/hash"
+	"go.laravel.com/model"
+
+	"app/database/factories"
+	"app/models"
+	"app/services"
+)
+
+// SeedAddressCount is how many active trigger addresses a brand keeps.
+const SeedAddressCount = 4
+
+type Registration struct {
+	Name     string
+	Email    string
+	Password string
+}
+
+func Register(ctx context.Context, form Registration) (models.User, error) {
+	hashed, err := hash.Make(ctx, form.Password)
+	if err != nil {
+		return models.User{}, err
+	}
+
+	count, err := model.Query[models.User]().Count(ctx)
+	if err != nil {
+		return models.User{}, err
+	}
+
+	team := models.Team{Name: form.Name}
+	if err := model.Create(ctx, &team); err != nil {
+		return models.User{}, err
+	}
+
+	user := models.User{
+		Name:          form.Name,
+		Email:         form.Email,
+		Password:      hashed,
+		CurrentTeamID: &team.ID,
+		Role:          models.RoleOwner,
+		IsAdmin:       count == 0,
+	}
+	if err := model.Create(ctx, &user); err != nil {
+		return models.User{}, err
+	}
+
+	if _, err := EnsureSeedAddresses(ctx, team.ID); err != nil {
+		return models.User{}, err
+	}
+
+	return user, nil
+}
+
+// LocalPassword is the shared password for the local admin and regular user.
+const LocalPassword = "password"
+
+// LocalAccounts are the operator and the regular account used in local development.
+func LocalAccounts() []LocalAccount {
+	return []LocalAccount{
+		{Name: "Admin", Email: "admin@example.com", Team: "Admin", Admin: true},
+		{Name: "Regular User", Email: "user@example.com", Team: "Regular", Admin: false},
+	}
+}
+
+// LocalAccount is one local development login.
+type LocalAccount struct {
+	Name  string
+	Email string
+	Team  string
+	Admin bool
+}
+
+// EnsureLocalUsers creates any missing local accounts and their trigger addresses.
+func EnsureLocalUsers(ctx context.Context) error {
+	for _, account := range LocalAccounts() {
+		if _, err := EnsureLocalUser(ctx, account); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// EnsureLocalUser creates account when that email is not already registered.
+// It reports whether it created the account.
+func EnsureLocalUser(ctx context.Context, account LocalAccount) (bool, error) {
+	exists, err := model.Query[models.User]().WhereEq("email", account.Email).Exists(ctx)
+	if err != nil || exists {
+		return false, err
+	}
+
+	team, err := factories.Team.Create(ctx, func(team *models.Team) {
+		team.Name = account.Team
+	})
+	if err != nil {
+		return false, err
+	}
+	hashed, err := hash.Make(ctx, LocalPassword)
+	if err != nil {
+		return false, err
+	}
+	_, err = factories.User.Create(ctx, func(user *models.User) {
+		user.Name = account.Name
+		user.Email = account.Email
+		user.Password = hashed
+		user.IsAdmin = account.Admin
+		user.Role = models.RoleOwner
+		user.CurrentTeamID = &team.ID
+	})
+	if err != nil {
+		return false, err
+	}
+	_, err = EnsureSeedAddresses(ctx, team.ID)
+	return err == nil, err
+}
+
+// EnsureSeedAddresses creates active trigger addresses until the brand has SeedAddressCount of them.
+func EnsureSeedAddresses(ctx context.Context, teamID int64) ([]models.SeedAddress, error) {
+	existing, err := model.Query[models.SeedAddress]().
+		WhereEq("team_id", teamID).
+		WhereEq("active", true).
+		OrderBy("id").
+		Get(ctx)
+	if err != nil {
+		return nil, err
+	}
+	for len(existing) < SeedAddressCount {
+		address, err := TriggerAddress(services.From(ctx).SeedTriggerDomain)
+		if err != nil {
+			return nil, err
+		}
+		seed := models.SeedAddress{TeamID: teamID, Address: address, Active: true}
+		if err := model.Create(ctx, &seed); err != nil {
+			return nil, err
+		}
+		existing = append(existing, seed)
+	}
+	return existing, nil
+}
+
+// RotateSeedAddresses retires every active trigger address for the team and replaces each one.
+func RotateSeedAddresses(ctx context.Context, teamID int64) ([]models.SeedAddress, error) {
+	return db.TransactionValue(ctx, func(ctx context.Context) ([]models.SeedAddress, error) {
+		current, err := model.Query[models.SeedAddress]().
+			WhereEq("team_id", teamID).
+			WhereEq("active", true).
+			OrderBy("id").
+			Get(ctx)
+		if err != nil {
+			return nil, err
+		}
+
+		next := make([]models.SeedAddress, 0, len(current))
+		for i := range current {
+			replacement, err := RotateSeedAddress(ctx, &current[i])
+			if err != nil {
+				return nil, err
+			}
+			next = append(next, replacement)
+		}
+		return next, nil
+	})
+}
+
+// RotateSeedAddress retires one active trigger address and issues a replacement.
+func RotateSeedAddress(ctx context.Context, current *models.SeedAddress) (models.SeedAddress, error) {
+	if err := model.Update(ctx, current, db.Values{"active": false}); err != nil {
+		return models.SeedAddress{}, err
+	}
+	address, err := TriggerAddress(services.From(ctx).SeedTriggerDomain)
+	if err != nil {
+		return models.SeedAddress{}, err
+	}
+	next := models.SeedAddress{TeamID: current.TeamID, Address: address, Active: true}
+	if err := model.Create(ctx, &next); err != nil {
+		return models.SeedAddress{}, err
+	}
+	return next, nil
+}
+
+func TriggerAddress(domain string) (string, error) {
+	domain = strings.Trim(strings.ToLower(strings.TrimSpace(domain)), ".")
+	if domain == "" {
+		return "", fmt.Errorf("seed trigger domain is not configured")
+	}
+	buf := make([]byte, 8)
+	if _, err := rand.Read(buf); err != nil {
+		return "", err
+	}
+	return hex.EncodeToString(buf) + "@" + domain, nil
+}

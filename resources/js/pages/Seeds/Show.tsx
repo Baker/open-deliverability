@@ -1,0 +1,129 @@
+import { Link } from '@inertiajs/react';
+import type { ReactNode } from 'react';
+
+import { pageLayout } from '../../components/Layout';
+import Status from '../../components/Status';
+
+type SeedTest = {
+    id: number;
+    subject: string;
+    from_address: string;
+    message_id: string;
+    status: string;
+    received_at: string;
+    text_preview: string | null;
+    headers: Record<string, string[]> | null;
+    authentication_results: Record<string, AuthRow> | null;
+};
+
+type AuthRow = { result?: string; valid?: boolean };
+
+type Placement = {
+    id: number;
+    provider: string;
+    address: string;
+    status: string;
+    folder: string | null;
+    headers: Record<string, string[]> | null;
+    metadata: {
+        internal_date?: string;
+        flags?: string[];
+        labels?: string[];
+        size?: number;
+    } | null;
+    checked_at: string | null;
+};
+
+type Props = { test: SeedTest; placements: Placement[] };
+
+export default function Show({ test, placements }: Props) {
+    const auth = test.authentication_results ?? {};
+
+    return (
+        <div>
+            <Link href="/seed-tests" className="text-sm text-stone-500 hover:text-stone-800">
+                Seed tests
+            </Link>
+            <div className="mt-3 flex flex-wrap items-start justify-between gap-4">
+                <div>
+                    <h1 className="font-serif text-3xl">{test.subject || '(no subject)'}</h1>
+                    <p className="mt-2 text-sm text-stone-600">
+                        {test.from_address} · <span className="font-mono">{test.message_id}</span>
+                    </p>
+                </div>
+                <Status value={test.status} />
+            </div>
+
+            <article className="mt-8 rounded-lg border border-stone-200 bg-white p-5">
+                <h2 className="font-medium">Received at the seed MX</h2>
+                <dl className="mt-4 grid gap-3 text-sm sm:grid-cols-4">
+                    <Auth label="SPF" value={authValue(auth.spf)} />
+                    <Auth label="DKIM" value={authValue(auth.dkim)} />
+                    <Auth label="DKIM2" value={authValue(auth.dkim2)} />
+                    <Auth label="DMARC" value={authValue(auth.dmarc)} />
+                </dl>
+                {test.text_preview && (
+                    <p className="mt-4 text-sm whitespace-pre-wrap text-stone-700">{test.text_preview}</p>
+                )}
+                <Headers headers={test.headers} />
+            </article>
+
+            <div className="mt-6 grid gap-4">
+                {placements.map((placement) => (
+                    <article key={placement.id} className="rounded-lg border border-stone-200 bg-white p-5">
+                        <div className="flex items-center justify-between gap-4">
+                            <div>
+                                <h2 className="font-medium">
+                                    {placement.provider} · {placement.address}
+                                </h2>
+                                <p className="mt-1 text-sm text-stone-500">
+                                    {placement.folder ?? 'Not seen yet'}
+                                    {placement.metadata?.size ? ` · ${placement.metadata.size} bytes` : ''}
+                                    {placement.metadata?.flags?.length
+                                        ? ` · ${placement.metadata.flags.join(', ')}`
+                                        : ''}
+                                    {placement.metadata?.internal_date
+                                        ? ` · ${new Date(placement.metadata.internal_date).toLocaleString()}`
+                                        : ''}
+                                </p>
+                            </div>
+                            <Status value={placement.status} />
+                        </div>
+                        <Headers headers={placement.headers} />
+                    </article>
+                ))}
+            </div>
+        </div>
+    );
+}
+
+Show.layout = (page: ReactNode) => pageLayout(page);
+
+function authValue(row: AuthRow | undefined) {
+    if (!row) return '—';
+    if (row.result) return row.result;
+    if (typeof row.valid === 'boolean') return row.valid ? 'pass' : 'fail';
+    return '—';
+}
+
+function Auth({ label, value }: { label: string; value: string }) {
+    return (
+        <div>
+            <dt className="text-stone-500">{label}</dt>
+            <dd className="font-medium">{value}</dd>
+        </div>
+    );
+}
+
+function Headers({ headers }: { headers: Record<string, string[]> | null }) {
+    const lines = Object.entries(headers ?? {}).flatMap(([key, values]) => values.map((value) => `${key}: ${value}`));
+    if (lines.length === 0) return null;
+    return (
+        <details className="mt-4">
+            <summary className="cursor-pointer text-sm text-stone-500">Headers</summary>
+            <pre className="mt-3 overflow-x-auto rounded-md bg-stone-50 p-3 text-xs leading-relaxed text-stone-800">
+                {lines.join('\n')}
+            </pre>
+        </details>
+    );
+}

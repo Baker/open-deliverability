@@ -1,0 +1,7 @@
+allowBuilds:
+    '@vgpu/adapter-node': true
+    webgpu: true
+overrides:
+    vite@*: npm:@voidzero-dev/vite-plus-core@8.3.8001
+    vitest@*: 5.1.1
+    '@modelcontextprotocol/server': 2.5.0

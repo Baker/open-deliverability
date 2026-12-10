@@ -1,0 +1,59 @@
+package jobs
+
+import (
+	"context"
+	"time"
+
+	"go.laravel.com/model"
+	"go.laravel.com/queue"
+
+	"app/actions"
+	"app/models"
+)
+
+type CheckBlocklists struct {
+	MonitoredIPID     *int64
+	MonitoredDomainID *int64
+}
+
+func (CheckBlocklists) JobOptions() queue.Options {
+	return queue.Options{Timeout: 10 * time.Minute}
+}
+
+func (j CheckBlocklists) Handle(ctx context.Context) error {
+	if j.MonitoredIPID != nil {
+		ip, err := model.Find[models.MonitoredIP](ctx, *j.MonitoredIPID)
+		if err != nil {
+			return err
+		}
+		return actions.CheckIP(ctx, &ip)
+	}
+	if j.MonitoredDomainID != nil {
+		domain, err := model.Find[models.MonitoredDomain](ctx, *j.MonitoredDomainID)
+		if err != nil {
+			return err
+		}
+		return actions.CheckDomain(ctx, &domain)
+	}
+
+	ips, err := model.Query[models.MonitoredIP]().Get(ctx)
+	if err != nil {
+		return err
+	}
+	for _, ip := range ips {
+		if err := actions.CheckIP(ctx, &ip); err != nil {
+			return err
+		}
+	}
+
+	domains, err := model.Query[models.MonitoredDomain]().Get(ctx)
+	if err != nil {
+		return err
+	}
+	for _, domain := range domains {
+		if err := actions.CheckDomain(ctx, &domain); err != nil {
+			return err
+		}
+	}
+	return nil
+}

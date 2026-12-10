@@ -1,0 +1,70 @@
+package routes
+
+import (
+	"net/http"
+
+	"go.laravel.com/auth"
+	"go.laravel.com/config"
+	"go.laravel.com/routing"
+	"go.laravel.com/web"
+
+	"app/handlers/dashboard"
+	"app/handlers/monitoreddomainchecks"
+	"app/handlers/monitoreddomains"
+	"app/handlers/monitoredipchecks"
+	"app/handlers/monitoredips"
+	"app/handlers/monitors"
+	"app/handlers/registrations"
+	"app/handlers/seedaddresses"
+	"app/handlers/seedaddressrotations"
+	"app/handlers/seedinboxes"
+	"app/handlers/seedinboxtests"
+	"app/handlers/seedlistexports"
+	"app/handlers/seedlists"
+	"app/handlers/seedtests"
+	"app/handlers/sessions"
+	"app/handlers/welcome"
+	"app/middleware"
+)
+
+func Web(route *routing.Router, cfg *config.Config) {
+	route.Get("/", welcome.Show).Name("home")
+
+	guests := route.Middleware(auth.RedirectIfAuthenticated{})
+	guests.Get("/login", sessions.Create).Name("login")
+	guests.Post("/login", sessions.Store)
+	guests.Get("/register", registrations.Create).Name("register")
+	guests.Post("/register", registrations.Store)
+
+	signedIn := route.Middleware(auth.Authenticate{})
+	signedIn.Post("/logout", sessions.Destroy).Name("logout")
+	signedIn.Get("/dashboard", dashboard.Show).Name("dashboard")
+	signedIn.Get("/monitors", monitors.Index).Name("monitors.index")
+
+	signedIn.Post("/monitored-ips", monitoredips.Store).Name("monitored-ips.store")
+	signedIn.Get("/monitored-ips/{monitored_ip}", monitoredips.Show).Name("monitored-ips.show")
+	signedIn.Delete("/monitored-ips/{monitored_ip}", monitoredips.Destroy).Name("monitored-ips.destroy")
+	signedIn.Post("/monitored-ips/{monitored_ip}/checks", monitoredipchecks.Store).Name("monitored-ip-checks.store")
+
+	signedIn.Post("/monitored-domains", monitoreddomains.Store).Name("monitored-domains.store")
+	signedIn.Get("/monitored-domains/{monitored_domain}", monitoreddomains.Show).Name("monitored-domains.show")
+	signedIn.Delete("/monitored-domains/{monitored_domain}", monitoreddomains.Destroy).Name("monitored-domains.destroy")
+	signedIn.Post("/monitored-domains/{monitored_domain}/checks", monitoreddomainchecks.Store).Name("monitored-domain-checks.store")
+
+	signedIn.Get("/seed-list", seedlists.Show).Name("seed-list.show")
+	signedIn.Get("/seed-list.csv", seedlistexports.Show).Name("seed-list.csv")
+	signedIn.Post("/seed-addresses/{seed_address}/rotations", seedaddresses.Store).Name("seed-addresses.rotate")
+	signedIn.Post("/seed-address-rotations", seedaddressrotations.Store).Name("seed-address-rotations.store")
+	signedIn.Get("/seed-tests", seedtests.Index).Name("seed-tests.index")
+	signedIn.Get("/seed-tests/{seed_test}", seedtests.Show).Name("seed-tests.show")
+
+	admin := signedIn.Prefix("/admin").Middleware(middleware.Admin{})
+	admin.Get("/seed-inboxes", seedinboxes.Index).Name("seed-inboxes.index")
+	admin.Post("/seed-inboxes", seedinboxes.Store).Name("seed-inboxes.store")
+	admin.Delete("/seed-inboxes/{seed_inbox}", seedinboxes.Destroy).Name("seed-inboxes.destroy")
+	admin.Post("/seed-inboxes/{seed_inbox}/tests", seedinboxtests.Store).Name("seed-inbox-tests.store")
+
+	route.Fallback(func(*web.Request) *web.Response {
+		return web.Abort(http.StatusNotFound)
+	})
+}
