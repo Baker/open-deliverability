@@ -12,6 +12,7 @@ import (
 	"go.laravel.com/model"
 	"go.laravel.com/web"
 
+	"app/actions"
 	"app/dnsbl"
 	"app/models"
 )
@@ -160,29 +161,9 @@ func recentScans(r *web.Request, teamID int64) ([]recentScan, error) {
 }
 
 func latestScan(ctx context.Context, kind string, id int64, target, href string) (recentScan, bool, error) {
-	rows, err := model.Query[models.BlocklistCheck]().
-		WhereEq("target_type", kind).
-		WhereEq("target_id", id).
-		Latest("checked_at").
-		OrderByDesc("id").
-		Limit(64).
-		Get(ctx)
-	if err != nil {
+	statuses, when, ok, err := actions.EnabledScan(ctx, kind, id)
+	if err != nil || !ok {
 		return recentScan{}, false, err
-	}
-	if len(rows) == 0 {
-		return recentScan{}, false, nil
-	}
-
-	when := rows[0].CheckedAt
-	seen := make(map[int64]struct{}, len(rows))
-	statuses := make([]string, 0, len(rows))
-	for _, row := range rows {
-		if _, ok := seen[row.BlocklistID]; ok {
-			break
-		}
-		seen[row.BlocklistID] = struct{}{}
-		statuses = append(statuses, row.Status)
 	}
 	listed := 0
 	for _, status := range statuses {

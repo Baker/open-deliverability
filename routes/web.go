@@ -8,6 +8,7 @@ import (
 	"go.laravel.com/routing"
 	"go.laravel.com/web"
 
+	"app/handlers/blocklists"
 	"app/handlers/dashboard"
 	"app/handlers/monitoreddomainchecks"
 	"app/handlers/monitoreddomains"
@@ -59,6 +60,8 @@ func Web(route *routing.Router, cfg *config.Config) {
 	signedIn.Get("/seed-tests/{seed_test}", seedtests.Show).Name("seed-tests.show")
 
 	admin := signedIn.Prefix("/admin").Middleware(middleware.Admin{})
+	admin.Get("/blocklists", blocklists.Index).Name("blocklists.index")
+	admin.Post("/blocklists/{blocklist}", blocklists.Update).Name("blocklists.update")
 	admin.Get("/seed-inboxes", seedinboxes.Index).Name("seed-inboxes.index")
 	admin.Post("/seed-inboxes", seedinboxes.Store).Name("seed-inboxes.store")
 	admin.Delete("/seed-inboxes/{seed_inbox}", seedinboxes.Destroy).Name("seed-inboxes.destroy")

@@ -2,6 +2,8 @@ package actions
 
 import (
 	"context"
+	"sync"
+	"time"
 
 	"go.laravel.com/date"
 	"go.laravel.com/db"
@@ -11,6 +13,8 @@ import (
 	"app/models"
 	"app/services"
 )
+
+const lookupParallelism = 8
 
 func CheckIP(ctx context.Context, ip *models.MonitoredIP) error {
 	return checkTarget(ctx, "ip", ip.Address, ip)
@@ -26,18 +30,23 @@ func checkTarget(ctx context.Context, kind, target string, parent any) error {
 		return err
 	}
 
-	statuses := make([]string, 0, len(lists))
+	results := queryLists(ctx, kind, target, lists)
 	now := date.Now(ctx)
-	for _, list := range lists {
-		result := dnsbl.Query(ctx, services.From(ctx).DNS, kind, list.Zone, target)
-		statuses = append(statuses, result.Status)
+	statuses := make([]string, 0, len(results))
+	for _, result := range results {
+		statuses = append(statuses, result.outcome.Status)
 		check := models.BlocklistCheck{
-			BlocklistID: list.ID,
-			Status:      result.Status,
+			BlocklistID: result.list.ID,
+			Status:      result.outcome.Status,
+			DurationMS:  result.outcome.Duration.Milliseconds(),
 			CheckedAt:   now,
 		}
-		if result.ReturnCode != "" {
-			check.ReturnCode = &result.ReturnCode
+		if result.outcome.ReturnCode != "" {
+			check.ReturnCode = &result.outcome.ReturnCode
+		}
+		if result.outcome.Error != "" {
+			reason := result.outcome.Error
+			check.Error = &reason
 		}
 		if err := createCheck(ctx, parent, &check); err != nil {
 			return err
@@ -50,6 +59,109 @@ func checkTarget(ctx context.Context, kind, target string, parent any) error {
 		return model.Update(ctx, record, db.Values{"last_status": rollup})
 	case *models.MonitoredDomain:
 		return model.Update(ctx, record, db.Values{"last_status": rollup})
+	default:
+		return nil
+	}
+}
+
+type listResult struct {
+	list    models.Blocklist
+	outcome dnsbl.Result
+}
+
+func queryLists(ctx context.Context, kind, target string, lists []models.Blocklist) []listResult {
+	results := make([]listResult, len(lists))
+	if len(lists) == 0 {
+		return results
+	}
+	resolver := services.From(ctx).DNS
+	slots := make(chan struct{}, lookupParallelism)
+	var group sync.WaitGroup
+	for i, list := range lists {
+		group.Add(1)
+		go func() {
+			defer group.Done()
+			slots <- struct{}{}
+			defer func() { <-slots }()
+			results[i] = listResult{list: list, outcome: dnsbl.Query(ctx, resolver, kind, list.Zone, target)}
+		}()
+	}
+	group.Wait()
+	return results
+}
+
+// EnabledScan is the newest check of each list still turned on. A disabled list
+// is skipped, and the scan ends at the first repeated enabled list.
+func EnabledScan(ctx context.Context, kind string, targetID int64) (statuses []string, when time.Time, ok bool, err error) {
+	rows, err := model.Query[models.BlocklistCheck]().
+		With("blocklist").
+		WhereEq("target_type", kind).
+		WhereEq("target_id", targetID).
+		Latest("checked_at").
+		OrderByDesc("id").
+		Limit(256).
+		Get(ctx)
+	if err != nil || len(rows) == 0 {
+		return nil, time.Time{}, false, err
+	}
+	seen := make(map[int64]struct{}, len(rows))
+	for _, row := range rows {
+		if row.Blocklist != nil && !row.Blocklist.Enabled {
+			continue
+		}
+		if _, dup := seen[row.BlocklistID]; dup {
+			break
+		}
+		if !ok {
+			when = row.CheckedAt
+			ok = true
+		}
+		seen[row.BlocklistID] = struct{}{}
+		statuses = append(statuses, row.Status)
+	}
+	return statuses, when, ok, nil
+}
+
+// RefreshLastStatus stores the rollup of each monitor's enabled lists.
+func RefreshLastStatus(ctx context.Context) error {
+	ips, err := model.Query[models.MonitoredIP]().Get(ctx)
+	if err != nil {
+		return err
+	}
+	for i := range ips {
+		if err := storeStatus(ctx, &ips[i], ips[i].MorphName(), ips[i].ID, ips[i].LastStatus); err != nil {
+			return err
+		}
+	}
+	domains, err := model.Query[models.MonitoredDomain]().Get(ctx)
+	if err != nil {
+		return err
+	}
+	for i := range domains {
+		if err := storeStatus(ctx, &domains[i], domains[i].MorphName(), domains[i].ID, domains[i].LastStatus); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func storeStatus(ctx context.Context, record any, kind string, id int64, current string) error {
+	statuses, _, ok, err := EnabledScan(ctx, kind, id)
+	if err != nil {
+		return err
+	}
+	status := "unknown"
+	if ok {
+		status = dnsbl.Rollup(statuses)
+	}
+	if status == current {
+		return nil
+	}
+	switch row := record.(type) {
+	case *models.MonitoredIP:
+		return model.Update(ctx, row, db.Values{"last_status": status})
+	case *models.MonitoredDomain:
+		return model.Update(ctx, row, db.Values{"last_status": status})
 	default:
 		return nil
 	}

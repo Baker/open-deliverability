@@ -24,6 +24,9 @@ func CurrentChecks(checks []models.BlocklistCheck) []models.BlocklistCheck {
 	latest := make([]models.BlocklistCheck, 0)
 	index := map[int64]int{}
 	for _, check := range checks {
+		if check.Blocklist != nil && !check.Blocklist.Enabled {
+			continue
+		}
 		if at, ok := index[check.BlocklistID]; ok {
 			latest[at] = check
 			continue

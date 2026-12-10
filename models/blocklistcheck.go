@@ -12,6 +12,8 @@ type BlocklistCheck struct {
 	TargetID    int64     `json:"target_id"`
 	Status      string    `json:"status"`
 	ReturnCode  *string   `json:"return_code"`
+	DurationMS  int64     `json:"duration_ms" db:",default"`
+	Error       *string   `json:"error"`
 	Note        string    `json:"note,omitempty" db:"-"`
 	CheckedAt   time.Time `json:"checked_at"`
 	CreatedAt   time.Time `json:"created_at"`

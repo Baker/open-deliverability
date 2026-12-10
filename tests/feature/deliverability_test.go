@@ -215,8 +215,8 @@ func TestCheckingAnIPRecordsTheRollup(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if updated.LastStatus != "error" {
-		t.Fatalf("last status = %s, want error", updated.LastStatus)
+	if updated.LastStatus != "clean" {
+		t.Fatalf("last status = %s, want clean", updated.LastStatus)
 	}
 }
 
@@ -239,7 +239,7 @@ func TestURIBLBlockedQueryIsNotAListing(t *testing.T) {
 
 	client.Attempt(jobs.CheckBlocklists{MonitoredDomainID: &domain.ID}).AssertSucceeded()
 	client.ActingAs(&user).Get("/monitored-domains/"+itoa(domain.ID)).AssertOK().
-		AssertProp("monitor.last_status", "error").
+		AssertProp("monitor.last_status", "clean").
 		AssertProp("checks.2.status", "error").
 		AssertProp("checks.2.return_code", "127.0.0.1").
 		AssertProp("checks.2.note", "query blocked").
@@ -275,7 +275,7 @@ func TestSURBLBlockedQueryIsNotAListing(t *testing.T) {
 
 	client.Attempt(jobs.CheckBlocklists{MonitoredDomainID: &domain.ID}).AssertSucceeded()
 	client.ActingAs(&user).Get("/monitored-domains/"+itoa(domain.ID)).AssertOK().
-		AssertProp("monitor.last_status", "error").
+		AssertProp("monitor.last_status", "clean").
 		AssertProp("checks.1.status", "error").
 		AssertProp("checks.1.return_code", "127.0.0.1").
 		AssertProp("checks.1.note", "query blocked").
@@ -358,12 +358,12 @@ func TestDashboardKeepsTheLatestScanSeparate(t *testing.T) {
 	client.ActingAs(&user).Get("/dashboard").AssertOK().
 		AssertProp("checks.0.target", "203.0.113.10").
 		AssertProp("checks.0.listed", 0).
-		AssertProp("checks.0.total", 4).
+		AssertProp("checks.0.total", enabledCount(t, client, "ip")).
 		AssertProp("checks.0.status", "clean").
 		AssertProp("checks.0.href", "/monitored-ips/"+itoa(ip.ID)).
 		AssertProp("checks.1.target", "news.example.com").
 		AssertProp("checks.1.listed", 0).
-		AssertProp("checks.1.total", 3).
+		AssertProp("checks.1.total", enabledCount(t, client, "domain")).
 		AssertProp("checks.1.status", "clean").
 		AssertProp("checks.1.href", "/monitored-domains/"+itoa(domain.ID)).
 		AssertPropMissing("checks.2")
@@ -723,7 +723,7 @@ func TestPagesShowBlocklistAndPlacementResults(t *testing.T) {
 		AssertProp("listed.0.target", "example.com").
 		AssertProp("checks.0.target", "example.com").
 		AssertProp("checks.0.listed", 1).
-		AssertProp("checks.0.total", 3).
+		AssertProp("checks.0.total", enabledCount(t, client, "domain")).
 		AssertProp("checks.0.status", "listed").
 		AssertProp("checks.0.href", "/monitored-domains/"+itoa(domain.ID)).
 		AssertPropMissing("checks.1")
@@ -848,7 +848,7 @@ func TestIPPageShowsListingHistory(t *testing.T) {
 		AssertProp("checks.0.status", "listed").
 		AssertProp("checks.0.return_code", "127.0.0.10").
 		AssertProp("checks.0.blocklist.zone", "zen.spamhaus.org").
-		AssertPropMissing("checks.4").
+		AssertPropMissing("checks."+strconv.Itoa(enabledCount(t, client, "ip"))).
 		AssertProp("listings.0.name", "Spamhaus ZEN").
 		AssertProp("listings.0.zone", "zen.spamhaus.org").
 		AssertProp("listings.0.return_code", "127.0.0.10").
@@ -926,7 +926,7 @@ func TestDomainPageShowsListingHistory(t *testing.T) {
 		AssertProp("checks.0.status", "listed").
 		AssertProp("checks.0.return_code", "127.0.0.10").
 		AssertProp("checks.0.blocklist.zone", "dbl.spamhaus.org").
-		AssertPropMissing("checks.3").
+		AssertPropMissing("checks."+strconv.Itoa(enabledCount(t, client, "domain"))).
 		AssertProp("listings.0.name", "Spamhaus DBL").
 		AssertProp("listings.0.return_code", "127.0.0.10").
 		AssertProp("listings.0.started_at", rows[4].CheckedAt).

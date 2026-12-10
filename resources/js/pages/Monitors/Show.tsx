@@ -179,6 +179,8 @@ function removalPage(zone?: string, target?: string) {
             return 'https://www.barracudacentral.org/rbl/removal-request';
         case 'psbl.surriel.com':
             return `https://psbl.org/remove?ip=${value}`;
+        case 'bl.0spam.org':
+            return 'https://0spam.org/';
         case 'multi.surbl.org':
             return 'https://www.surbl.org/surbl-analysis';
         case 'black.uribl.com':

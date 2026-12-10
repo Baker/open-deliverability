@@ -10,4 +10,5 @@ var All = []db.Migration{
 	{Name: "0001_01_01_000004_allow_multiple_seed_addresses", Run: allowMultipleSeedAddresses},
 	{Name: "0001_01_01_000005_query_uribl_multi", Run: queryURIBLMulti},
 	{Name: "0001_01_01_000006_read_surbl_multi", Run: readSURBLMulti},
+	{Name: "0001_01_01_000007_expand_blocklist_catalog", Run: expandBlocklistCatalog},
 }

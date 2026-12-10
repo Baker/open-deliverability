@@ -31,21 +31,48 @@ func (Net) Lookup(ctx context.Context, host string) ([]netip.Addr, error) {
 type Result struct {
 	Status     string
 	ReturnCode string
+	Error      string
+	Duration   time.Duration
 }
 
 func Query(ctx context.Context, resolver Resolver, kind, zone, target string) Result {
 	host, err := Host(kind, zone, target)
 	if err != nil {
-		return Result{Status: Error}
+		return Result{Status: Error, Error: "invalid target"}
 	}
 
 	lookupCtx, cancel := context.WithTimeout(ctx, 4*time.Second)
 	defer cancel()
 
+	start := time.Now()
 	addrs, err := resolver.Lookup(lookupCtx, host)
 	result := Interpret(addrs, err)
+	result.Duration = time.Since(start)
+	if result.Status == Error && err != nil {
+		result.Error = lookupFailure(err)
+	}
 	result.Status, _ = resolvers.Apply(zone, result.Status, result.ReturnCode)
 	return result
+}
+
+func lookupFailure(err error) string {
+	if errors.Is(err, context.DeadlineExceeded) {
+		return "timed out"
+	}
+	var dnsErr *net.DNSError
+	if errors.As(err, &dnsErr) {
+		if dnsErr.IsNotFound {
+			return ""
+		}
+		if dnsErr.IsTimeout {
+			return "timed out"
+		}
+	}
+	msg := err.Error()
+	if len(msg) > 180 {
+		msg = msg[:180]
+	}
+	return msg
 }
 
 func Host(kind, zone, target string) (string, error) {
@@ -111,24 +138,25 @@ func Interpret(addrs []netip.Addr, lookupErr error) Result {
 }
 
 func Rollup(statuses []string) string {
-	listed, failed := false, false
+	if len(statuses) == 0 {
+		return "unknown"
+	}
+	listed, answered := false, false
 	for _, status := range statuses {
 		switch status {
 		case Listed:
 			listed = true
-		case Error:
-			failed = true
+		case Clean:
+			answered = true
 		}
 	}
 	switch {
 	case listed:
 		return Listed
-	case failed:
-		return Error
-	case len(statuses) == 0:
-		return "unknown"
-	default:
+	case answered:
 		return Clean
+	default:
+		return Error
 	}
 }
 

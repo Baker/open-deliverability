@@ -121,6 +121,15 @@ func TestRollupAndQuery(t *testing.T) {
 	if Rollup(nil) != "unknown" || Rollup([]string{Clean}) != Clean {
 		t.Fatal("rollup")
 	}
+	if Rollup([]string{Clean, Error, Clean}) != Clean {
+		t.Fatal("a failed lookup does not erase a clean answer")
+	}
+	if Rollup([]string{Error, Error}) != Error {
+		t.Fatal("every lookup failed")
+	}
+	if Rollup([]string{Listed, Error}) != Listed {
+		t.Fatal("a listing wins over a failed lookup")
+	}
 	ctx := context.Background()
 	if Query(ctx, stubDNS{}, "ip", "", "203.0.113.10").Status != Error {
 		t.Fatal("missing zone")
@@ -143,5 +152,37 @@ func TestRollupAndQuery(t *testing.T) {
 	cancel()
 	if _, err := (Net{}).Lookup(cancelled, "example.com"); err == nil {
 		t.Fatal("a cancelled lookup should fail")
+	}
+}
+
+func TestReputationCodesStayCleanWhenTheyAreNotAListing(t *testing.T) {
+	ctx := context.Background()
+	ask := func(zone, code string) Result {
+		t.Helper()
+		return Query(ctx, stubDNS{addrs: []netip.Addr{netip.MustParseAddr(code)}}, "ip", zone, "203.0.113.10")
+	}
+	white := ask("black.junkemailfilter.com", "127.0.0.1")
+	if white.Status != Clean || resolvers.Note("black.junkemailfilter.com", white.ReturnCode) != "whitelist" {
+		t.Fatalf("whitelist = %+v", white)
+	}
+	black := ask("black.junkemailfilter.com", "127.0.0.2")
+	if black.Status != Listed || resolvers.Note("black.junkemailfilter.com", black.ReturnCode) != "blacklist" {
+		t.Fatalf("blacklist = %+v", black)
+	}
+	neutral := ask("rep.mailspike.net", "127.0.0.15")
+	if neutral.Status != Clean || resolvers.Note("rep.mailspike.net", neutral.ReturnCode) != "neutral" {
+		t.Fatalf("neutral = %+v", neutral)
+	}
+	wave := ask("bl.mailspike.net", "127.0.0.2")
+	if wave.Status != Listed || resolvers.Note("bl.mailspike.net", wave.ReturnCode) != "spam wave" {
+		t.Fatalf("spam wave = %+v", wave)
+	}
+	score := ask("bl.score.senderscore.com", "127.0.0.6")
+	if score.Status != Listed || resolvers.Note("bl.score.senderscore.com", score.ReturnCode) != "no auth, pristine" {
+		t.Fatalf("sender score = %+v", score)
+	}
+	blocked := ask("bl.score.senderscore.com", "127.255.255.255")
+	if blocked.Status != Error || resolvers.Note("bl.score.senderscore.com", blocked.ReturnCode) != "query blocked" {
+		t.Fatalf("blocked query = %+v", blocked)
 	}
 }
