@@ -1,12 +1,15 @@
 import { Form } from '@inertiajs/react';
 import { useId, useRef, type ReactNode } from 'react';
 
+import Tip, { iconButtonClass } from './Tip';
+
 export default function ConfirmSubmit({
     action,
     title,
     label,
     confirm,
     danger,
+    icon,
     fields,
     children,
 }: {
@@ -15,6 +18,7 @@ export default function ConfirmSubmit({
     label: string;
     confirm: string;
     danger?: boolean;
+    icon: ReactNode;
     fields: Record<string, string>;
     children: ReactNode;
 }) {
@@ -34,13 +38,16 @@ export default function ConfirmSubmit({
 
     return (
         <>
-            <button
-                type="button"
-                onClick={() => dialog.current?.showModal()}
-                className="rounded-md border border-stone-300 px-3 py-1.5 text-sm hover:bg-stone-50"
-            >
-                {label}
-            </button>
+            <Tip label={label}>
+                <button
+                    type="button"
+                    aria-label={label}
+                    onClick={() => dialog.current?.showModal()}
+                    className={iconButtonClass(danger)}
+                >
+                    {icon}
+                </button>
+            </Tip>
             <dialog
                 ref={dialog}
                 aria-labelledby={titleId}

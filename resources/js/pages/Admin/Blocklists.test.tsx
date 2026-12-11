@@ -1,7 +1,7 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 
-import Blocklists from './Blocklists';
+import Blocklists, { listMatches } from './Blocklists';
 
 const quiet = {
     id: 1,
@@ -91,16 +91,47 @@ describe('block list admin', () => {
         expect(page({ queries: 0, errors: 0 }).includes('font-medium text-red-700')).toBe(false);
     });
 
-    it('shows a query zone and a delist URL when the list has them', () => {
+    it('shows a query zone and keeps the delist URL in the edit form', () => {
         const html = page({
             query_zone: 'paid.zen.example',
             delist_url: 'https://check.spamhaus.org/listed/?searchterm={target}',
         });
 
         expect(html).toContain('Queried as paid.zen.example');
-        expect(html).toContain('https://check.spamhaus.org/listed/?searchterm={target}');
-        expect(html).toContain('Add this block list?');
+        expect(html).toContain('value="https://check.spamhaus.org/listed/?searchterm={target}"');
+        expect(html).not.toContain('<p class="truncate text-sm text-stone-500">');
+        expect(html).toContain('Add a list');
         expect(html).toContain('Edit Spamhaus ZEN?');
         expect(html).toContain('Remove Spamhaus ZEN?');
+        expect(html).toContain('aria-label="Edit"');
+        expect(html).toContain('aria-label="Remove"');
+        expect(html).toContain('aria-label="Disable"');
+        expect(html).toContain('aria-label="Enable"');
+        expect(html).toContain('aria-label="Filter lists"');
+        expect(html).toContain('Failing');
+    });
+
+    it('matches a list by name, zone, and status', () => {
+        const zen = { ...quiet, query_zone: 'paid.zen.example', errors: 6 };
+        const dbl = {
+            ...quiet,
+            id: 2,
+            name: 'Spamhaus DBL',
+            zone: 'dbl.spamhaus.org',
+            kind: 'domain',
+            enabled: false,
+            query_zone: '',
+            errors: 0,
+        };
+
+        expect(listMatches(zen, 'SPAM', 'all')).toBe(true);
+        expect(listMatches(zen, 'paid.zen', 'all')).toBe(true);
+        expect(listMatches(zen, 'dbl', 'all')).toBe(false);
+        expect(listMatches(dbl, '', 'disabled')).toBe(true);
+        expect(listMatches(zen, '', 'disabled')).toBe(false);
+        expect(listMatches(zen, '', 'failing')).toBe(true);
+        expect(listMatches({ ...zen, enabled: false }, '', 'failing')).toBe(false);
+        expect(listMatches(zen, 'spam', 'enabled')).toBe(true);
+        expect(listMatches(dbl, 'spam', 'enabled')).toBe(false);
     });
 });
