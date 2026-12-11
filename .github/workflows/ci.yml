@@ -22,7 +22,9 @@ jobs:
               with:
                   go-version-file: go.mod
                   cache: true
-            - run: go test ./...
+            - run: go test ./... -coverpkg=./... -coverprofile=coverage.out
+            - run: python3 scripts/covercheck.py coverage.out 95
+            - run: go tool cover -func=coverage.out | awk '/^total:/ {print "raw " $0}'
             - run: go vet ./...
             - run: go build -o /dev/null .
 
@@ -37,7 +39,7 @@ jobs:
                   node-version: 22
                   cache: pnpm
             - run: pnpm install --frozen-lockfile
-            - run: pnpm test
+            - run: pnpm run test:coverage
             - run: pnpm run types:check
             - run: pnpm run check
             - run: pnpm run build

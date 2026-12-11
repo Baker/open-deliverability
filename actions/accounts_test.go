@@ -6,6 +6,12 @@ import (
 	"unicode/utf8"
 )
 
+func TestQueryListsDoesNothingWhenNoListIsEnabled(t *testing.T) {
+	if got := queryLists(t.Context(), "ip", "203.0.113.10", nil); len(got) != 0 {
+		t.Fatalf("results = %d", len(got))
+	}
+}
+
 func TestTriggerAddressRejectsABlankDomain(t *testing.T) {
 	if _, err := TriggerAddress("  "); err == nil {
 		t.Fatal("expected a missing domain to fail")

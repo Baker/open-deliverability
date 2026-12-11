@@ -489,6 +489,12 @@ func TestARegularUserCannotChangeTheCatalog(t *testing.T) {
 	client.Post("/admin/blocklists", fields).AssertRedirect("/login")
 }
 
+func TestExportFailsWhenTheDestinationIsNotAFile(t *testing.T) {
+	client := tests.New(t)
+
+	client.CommandArgs([]string{"blocklists:export", t.TempDir()}).AssertFailed()
+}
+
 func TestExportWritesTheCatalogInIDOrder(t *testing.T) {
 	client := tests.New(t)
 	zen, err := model.Query[models.Blocklist]().WhereEq("zone", "zen.spamhaus.org").First(client.Context())

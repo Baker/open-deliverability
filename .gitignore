@@ -10,3 +10,5 @@
 /storage/framework/air-schedule
 /storage/*.sqlite
 /storage/*.sqlite-*
+coverage.out
+coverage/

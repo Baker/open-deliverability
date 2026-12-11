@@ -13,6 +13,7 @@
         "build:ssr": "vp build && vp build --ssr",
         "ssr": "node bootstrap/ssr/app.js",
         "test": "LARAVEL_BYPASS_ENV_CHECK=1 vp test run",
+        "test:coverage": "LARAVEL_BYPASS_ENV_CHECK=1 vp test run --coverage",
         "types:check": "tsc --noEmit",
         "check": "vp check",
         "check:fix": "vp check --fix"
@@ -34,7 +35,9 @@
     "devDependencies": {
         "@types/node": "^22.13.5",
         "@vgpu/wgsl": "^0.6.0",
+        "@vitest/coverage-v8": "5.1.1",
         "concurrently": "^10.0.6",
+        "happy-dom": "^21.0.4",
         "laravel-vite-plugin": "^3.2.0",
         "vite-plus": "1.8.0",
         "vitest": "5.1.1"

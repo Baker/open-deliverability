@@ -2,8 +2,10 @@ package dnsbl
 
 import (
 	"context"
+	"errors"
 	"net"
 	"net/netip"
+	"strings"
 	"testing"
 
 	"app/dnsbl/resolvers"
@@ -152,6 +154,24 @@ func TestRollupAndQuery(t *testing.T) {
 	cancel()
 	if _, err := (Net{}).Lookup(cancelled, "example.com"); err == nil {
 		t.Fatal("a cancelled lookup should fail")
+	}
+}
+
+func TestLookupFailureDescribesTheError(t *testing.T) {
+	if lookupFailure(context.DeadlineExceeded) != "timed out" {
+		t.Fatal("deadline")
+	}
+	if lookupFailure(&net.DNSError{IsNotFound: true}) != "" {
+		t.Fatal("not found")
+	}
+	if lookupFailure(&net.DNSError{IsTimeout: true}) != "timed out" {
+		t.Fatal("dns timeout")
+	}
+	if lookupFailure(errors.New("nope")) != "nope" {
+		t.Fatal("message")
+	}
+	if got := lookupFailure(errors.New(strings.Repeat("x", 200))); len(got) != 180 {
+		t.Fatalf("truncated length = %d", len(got))
 	}
 }
 
