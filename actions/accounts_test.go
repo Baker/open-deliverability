@@ -7,7 +7,7 @@ import (
 )
 
 func TestQueryListsDoesNothingWhenNoListIsEnabled(t *testing.T) {
-	if got := queryLists(t.Context(), "ip", "203.0.113.10", nil); len(got) != 0 {
+	if got := queryLists(t.Context(), "ipv4", "203.0.113.10", nil); len(got) != 0 {
 		t.Fatalf("results = %d", len(got))
 	}
 }

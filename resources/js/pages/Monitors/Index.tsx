@@ -83,7 +83,12 @@ function AddMonitor({
     fields: { label: string; name: string }[];
 }) {
     return (
-        <Form action={action} method="post" className="mt-4 rounded-lg border border-stone-200 bg-white p-4">
+        <Form
+            action={action}
+            method="post"
+            resetOnSuccess
+            className="mt-4 rounded-lg border border-stone-200 bg-white p-4"
+        >
             {({ errors, processing }) => (
                 <div className="flex flex-col gap-3 sm:flex-row sm:items-start">
                     {fields.map((field) => (

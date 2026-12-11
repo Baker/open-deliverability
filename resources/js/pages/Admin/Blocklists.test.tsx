@@ -7,7 +7,7 @@ const quiet = {
     id: 1,
     name: 'Spamhaus ZEN',
     zone: 'zen.spamhaus.org',
-    kind: 'ip',
+    kind: 'ipv4',
     enabled: true,
     query_zone: '',
     delist_url: '',
@@ -19,7 +19,8 @@ const quiet = {
 function page(overrides: Partial<typeof quiet>, extra: Partial<typeof quiet> = {}) {
     return renderToStaticMarkup(
         <Blocklists
-            ips={[{ ...quiet, ...overrides }]}
+            ipv4={[{ ...quiet, ...overrides }]}
+            ipv6={[]}
             domains={[
                 {
                     id: 2,
@@ -57,7 +58,7 @@ describe('block list admin', () => {
             id: name.length,
             name,
             zone: `${name}.example`,
-            kind: 'ip',
+            kind: 'ipv4',
             enabled,
             query_zone: '',
             delist_url: '',
@@ -67,13 +68,14 @@ describe('block list admin', () => {
         });
         const html = renderToStaticMarkup(
             <Blocklists
-                ips={[
+                ipv4={[
                     row('Middle', 0, true),
                     row('Zebra', 9, true),
                     row('Alpha', 4, true),
                     row('Aaron', 10, false),
                     row('Beta', 10, false),
                 ]}
+                ipv6={[]}
                 domains={[]}
                 problems={[]}
             />,
@@ -101,6 +103,9 @@ describe('block list admin', () => {
         expect(html).toContain('value="https://check.spamhaus.org/listed/?searchterm={target}"');
         expect(html).not.toContain('<p class="truncate text-sm text-stone-500">');
         expect(html).toContain('Add a list');
+        expect(html).toContain('value="ipv4"');
+        expect(html).toContain('value="ipv6"');
+        expect(html).toContain('IPv6 lists');
         expect(html).toContain('Edit Spamhaus ZEN?');
         expect(html).toContain('Remove Spamhaus ZEN?');
         expect(html).toContain('aria-label="Edit"');

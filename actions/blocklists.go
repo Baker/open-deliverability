@@ -2,6 +2,7 @@ package actions
 
 import (
 	"context"
+	"fmt"
 	"sync"
 	"time"
 
@@ -17,7 +18,10 @@ import (
 const lookupParallelism = 8
 
 func CheckIP(ctx context.Context, ip *models.MonitoredIP) error {
-	return checkTarget(ctx, "ip", ip.Address, ip)
+	if ip.Kind != "ipv4" && ip.Kind != "ipv6" {
+		return fmt.Errorf("monitored ip %d has no address family", ip.ID)
+	}
+	return checkTarget(ctx, ip.Kind, ip.Address, ip)
 }
 
 func CheckDomain(ctx context.Context, domain *models.MonitoredDomain) error {

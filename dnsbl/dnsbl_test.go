@@ -133,13 +133,13 @@ func TestRollupAndQuery(t *testing.T) {
 		t.Fatal("a listing wins over a failed lookup")
 	}
 	ctx := context.Background()
-	if Query(ctx, stubDNS{}, "ip", "", "", "203.0.113.10").Status != Error {
+	if Query(ctx, stubDNS{}, "ipv4", "", "", "203.0.113.10").Status != Error {
 		t.Fatal("missing zone")
 	}
 	if Query(ctx, stubDNS{}, "nope", "zen.spamhaus.org", "", "203.0.113.10").Status != Error {
 		t.Fatal("unknown kind")
 	}
-	if Query(ctx, stubDNS{}, "ip", "zen.spamhaus.org", "", "not-an-ip").Status != Error {
+	if Query(ctx, stubDNS{}, "ipv4", "zen.spamhaus.org", "", "not-an-ip").Status != Error {
 		t.Fatal("bad address")
 	}
 	listed := Query(ctx, stubDNS{addrs: []netip.Addr{netip.MustParseAddr("127.0.0.2")}}, "domain", "dbl.spamhaus.org", "", "Example.COM.")
@@ -179,7 +179,7 @@ func TestReputationCodesStayCleanWhenTheyAreNotAListing(t *testing.T) {
 	ctx := context.Background()
 	ask := func(zone, code string) Result {
 		t.Helper()
-		return Query(ctx, stubDNS{addrs: []netip.Addr{netip.MustParseAddr(code)}}, "ip", zone, "", "203.0.113.10")
+		return Query(ctx, stubDNS{addrs: []netip.Addr{netip.MustParseAddr(code)}}, "ipv4", zone, "", "203.0.113.10")
 	}
 	white := ask("black.junkemailfilter.com", "127.0.0.1")
 	if white.Status != Clean || resolvers.Note("black.junkemailfilter.com", white.ReturnCode) != "whitelist" {
@@ -226,5 +226,14 @@ func TestQueryZoneIsLookedUpWhileThePublicZoneReadsTheAnswer(t *testing.T) {
 	}
 	if dns.host != "example.com.paid.uribl.test" {
 		t.Fatalf("host = %s", dns.host)
+	}
+
+	keyed := &recordingDNS{addrs: []netip.Addr{netip.MustParseAddr("127.0.0.11")}}
+	policy := Query(ctx, keyed, "ipv4", "dynamic.mail.abusix.zone", "abc123.dynamic.mail.abusix.zone", "203.0.113.10")
+	if policy.Status != Listed || resolvers.Note("dynamic.mail.abusix.zone", policy.ReturnCode) != "generic reverse DNS" {
+		t.Fatalf("abusix = %+v", policy)
+	}
+	if keyed.host != "10.113.0.203.abc123.dynamic.mail.abusix.zone" {
+		t.Fatalf("abusix host = %s", keyed.host)
 	}
 }

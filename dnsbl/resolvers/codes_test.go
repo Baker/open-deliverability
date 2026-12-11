@@ -49,6 +49,38 @@ func TestReputationListsPublishTheirCodes(t *testing.T) {
 	}
 }
 
+func TestAbusixDecodesReturnCodes(t *testing.T) {
+	cases := []struct {
+		zone   string
+		code   string
+		status string
+		note   string
+	}{
+		{"black.mail.abusix.zone", "127.0.0.2", "listed", "trap"},
+		{"black.mail.abusix.zone", "127.0.0.3", "listed", "low reputation"},
+		{"black.mail.abusix.zone", "127.0.0.200", "listed", "manual"},
+		{"exploit.mail.abusix.zone", "127.0.0.4", "listed", "exploit"},
+		{"authbl.mail.abusix.zone", "127.0.0.4", "listed", "exploit"},
+		{"dynamic.mail.abusix.zone", "127.0.0.11", "listed", "generic reverse DNS"},
+		{"dynamic.mail.abusix.zone", "127.0.0.12", "listed", "no reverse DNS"},
+		{"dblack.mail.abusix.zone", "127.0.1.1", "listed", "message body"},
+		{"dblack.mail.abusix.zone", "127.0.1.2", "listed", "new domain"},
+		{"dblack.mail.abusix.zone", "127.0.1.3", "listed", "short link"},
+		{"Black.mail.abusix.zone.", "127.0.0.2", "listed", "trap"},
+		{"black.mail.abusix.zone", "127.0.0.9", "listed", ""},
+		{"black.mail.abusix.zone", "127.0.2.1", "listed", ""},
+		{"black.mail.abusix.zone", "127.255.255.254", "error", ""},
+		{"black.mail.abusix.zone", "nope", "listed", ""},
+		{"zen.spamhaus.org", "127.0.0.2", "listed", ""},
+	}
+	for _, tc := range cases {
+		status, note := Apply(tc.zone, tc.status, tc.code)
+		if status != tc.status || note != tc.note || Note(tc.zone, tc.code) != tc.note {
+			t.Fatalf("%s %s = %q %q, want %q %q", tc.zone, tc.code, status, note, tc.status, tc.note)
+		}
+	}
+}
+
 func TestURIBLDecodesEveryBit(t *testing.T) {
 	bits := []struct {
 		bit  int

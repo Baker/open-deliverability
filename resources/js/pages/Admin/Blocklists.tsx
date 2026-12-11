@@ -52,11 +52,22 @@ export function listMatches(list: List, query: string, status: FilterStatus): bo
     return true;
 }
 
-export default function Blocklists({ ips, domains, problems }: { ips: List[]; domains: List[]; problems: Problem[] }) {
+export default function Blocklists({
+    ipv4,
+    ipv6,
+    domains,
+    problems,
+}: {
+    ipv4: List[];
+    ipv6: List[];
+    domains: List[];
+    problems: Problem[];
+}) {
     const [query, setQuery] = useState('');
     const [status, setStatus] = useState<FilterStatus>('all');
     const filtering = query.trim() !== '' || status !== 'all';
-    const ipLists = ips.filter((list) => listMatches(list, query, status));
+    const ipv4Lists = ipv4.filter((list) => listMatches(list, query, status));
+    const ipv6Lists = ipv6.filter((list) => listMatches(list, query, status));
     const domainLists = domains.filter((list) => listMatches(list, query, status));
     const needle = query.trim().toLowerCase();
     const shownProblems = needle
@@ -76,13 +87,16 @@ export default function Blocklists({ ips, domains, problems }: { ips: List[]; do
                 <AddList />
             </div>
             <ListFilter query={query} status={status} onQuery={setQuery} onStatus={setStatus} />
-            {ipLists.length > 0 || !filtering ? (
-                <ListGroup title="IP lists" lists={ipLists} filtered={filtering} />
+            {ipv4Lists.length > 0 || !filtering ? (
+                <ListGroup title="IPv4 lists" lists={ipv4Lists} filtered={filtering} />
+            ) : null}
+            {ipv6Lists.length > 0 || !filtering ? (
+                <ListGroup title="IPv6 lists" lists={ipv6Lists} filtered={filtering} />
             ) : null}
             {domainLists.length > 0 || !filtering ? (
                 <ListGroup title="Domain lists" lists={domainLists} filtered={filtering} />
             ) : null}
-            {filtering && ipLists.length === 0 && domainLists.length === 0 && (
+            {filtering && ipv4Lists.length === 0 && ipv6Lists.length === 0 && domainLists.length === 0 && (
                 <p className="mt-8 text-sm text-stone-500">No lists match.</p>
             )}
 
@@ -229,8 +243,9 @@ function ListFields({
             </label>
             <label className="text-sm">
                 Kind
-                <select name="kind" defaultValue={list?.kind ?? 'ip'} className={`${fieldClass} bg-white`}>
-                    <option value="ip">IP</option>
+                <select name="kind" defaultValue={list?.kind ?? 'ipv4'} className={`${fieldClass} bg-white`}>
+                    <option value="ipv4">IPv4</option>
+                    <option value="ipv6">IPv6</option>
                     <option value="domain">Domain</option>
                 </select>
                 {errors.kind && <span className="mt-1 block text-red-700">{errors.kind}</span>}

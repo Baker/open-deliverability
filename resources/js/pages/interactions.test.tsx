@@ -44,7 +44,7 @@ const list = {
     id: 1,
     name: 'Spamhaus ZEN',
     zone: 'zen.spamhaus.org',
-    kind: 'ip',
+    kind: 'ipv4',
     enabled: true,
     query_zone: '',
     delist_url: '',
@@ -57,7 +57,8 @@ describe('row actions', () => {
     it('opens the block list dialogs and filters the rows', () => {
         render(
             <Blocklists
-                ips={[list, { ...list, id: 2, name: 'PSBL', zone: 'psbl.surriel.com', enabled: false }]}
+                ipv4={[list, { ...list, id: 2, name: 'PSBL', zone: 'psbl.surriel.com', enabled: false }]}
+                ipv6={[]}
                 domains={[]}
                 problems={[
                     {

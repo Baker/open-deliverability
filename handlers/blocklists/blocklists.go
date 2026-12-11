@@ -47,7 +47,7 @@ func (f *ListForm) Rules(r *web.Request) (validation.Rules, error) {
 	}
 	return validation.For(f,
 		rule.Field(&f.Name, rule.Required, rule.Max(255)),
-		rule.Field(&f.Kind, rule.Required, rule.In("ip", "domain")),
+		rule.Field(&f.Kind, rule.Required, rule.In("ipv4", "ipv6", "domain")),
 		rule.Field(&f.Zone, rule.Required, rule.Max(255), unique),
 		rule.Field(&f.QueryZone, rule.Max(255), dnsZone{}),
 		rule.Field(&f.DelistURL, rule.Max(2000), delistURL{}),
@@ -186,7 +186,8 @@ func Index(r *web.Request) *web.Response {
 		return web.Fail(err)
 	}
 
-	ips := make([]listRow, 0)
+	ipv4 := make([]listRow, 0)
+	ipv6 := make([]listRow, 0)
 	domains := make([]listRow, 0)
 	for _, list := range lists {
 		row := listRow{
@@ -200,14 +201,18 @@ func Index(r *web.Request) *web.Response {
 				row.AverageMS = int(stats.duration / int64(stats.queries))
 			}
 		}
-		if list.Kind == "domain" {
+		switch list.Kind {
+		case "ipv6":
+			ipv6 = append(ipv6, row)
+		case "domain":
 			domains = append(domains, row)
-			continue
+		default:
+			ipv4 = append(ipv4, row)
 		}
-		ips = append(ips, row)
 	}
 	return inertia.Render("Admin/Blocklists", inertia.Props{
-		"ips":      ips,
+		"ipv4":     ipv4,
+		"ipv6":     ipv6,
 		"domains":  domains,
 		"problems": problems,
 	})

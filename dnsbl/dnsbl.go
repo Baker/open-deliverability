@@ -22,12 +22,6 @@ type Resolver interface {
 	Lookup(ctx context.Context, host string) ([]netip.Addr, error)
 }
 
-type Net struct{}
-
-func (Net) Lookup(ctx context.Context, host string) ([]netip.Addr, error) {
-	return net.DefaultResolver.LookupNetIP(ctx, "ip", host)
-}
-
 type Result struct {
 	Status     string
 	ReturnCode string
@@ -87,12 +81,14 @@ func Host(kind, zone, target string) (string, error) {
 	}
 
 	switch kind {
-	case "ip":
-		addr, err := netip.ParseAddr(target)
+	case "ipv4", "ipv6":
+		addr, err := parseIP(target)
 		if err != nil {
 			return "", err
 		}
-		addr = addr.Unmap()
+		if (kind == "ipv4" && !addr.Is4()) || (kind == "ipv6" && addr.Is4()) {
+			return "", fmt.Errorf("dnsbl: %s does not match %s", addr, kind)
+		}
 		reversed, err := reverseIP(addr)
 		if err != nil {
 			return "", err
@@ -162,6 +158,26 @@ func Rollup(statuses []string) string {
 	default:
 		return Error
 	}
+}
+
+// IPKind is ipv4 for an IPv4 address, including one written as an IPv4-mapped IPv6 address.
+func IPKind(target string) (string, error) {
+	addr, err := parseIP(target)
+	if err != nil {
+		return "", err
+	}
+	if addr.Is4() {
+		return "ipv4", nil
+	}
+	return "ipv6", nil
+}
+
+func parseIP(target string) (netip.Addr, error) {
+	addr, err := netip.ParseAddr(strings.TrimSpace(target))
+	if err != nil {
+		return netip.Addr{}, err
+	}
+	return addr.Unmap(), nil
 }
 
 func reverseIP(addr netip.Addr) (string, error) {
