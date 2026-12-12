@@ -51,12 +51,12 @@ describe('layout', () => {
         expect(renderToStaticMarkup(<Layout>Hi</Layout>)).toContain('Create account');
 
         page.props.auth.user = { id: 1, name: 'Ada', email: 'ada@example.com', is_admin: false };
-        expect(renderToStaticMarkup(<Layout>Hi</Layout>)).not.toContain('Block lists');
+        expect(renderToStaticMarkup(<Layout>Hi</Layout>)).not.toContain('Blocklists');
 
         page.props.auth.user = { id: 1, name: 'Ada', email: 'ada@example.com', is_admin: true };
         page.flash = { toast: 'Saved.' };
         const html = renderToStaticMarkup(<Layout>Hi</Layout>);
-        expect(html).toContain('Block lists');
+        expect(html).toContain('Blocklists');
         expect(html).toContain('Saved.');
         expect(renderToStaticMarkup(pageLayout('Hi'))).toContain('Hi');
         for (const Page of pages) {

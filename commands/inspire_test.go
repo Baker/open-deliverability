@@ -3,7 +3,7 @@ package commands
 import "testing"
 
 func TestCommandsDescribeThemselves(t *testing.T) {
-	if (&ExportBlocklists{}).Description() != "Write the block lists from the database into the seeder" {
+	if (&ExportBlocklists{}).Description() != "Write the blocklists from the database into the seeder" {
 		t.Fatal("export description")
 	}
 	if (&DevUsers{}).Description() != "Create the local admin and a regular user" {

@@ -8,7 +8,7 @@ How the shared panel and the per-account trigger addresses get into the database
 
 - [Load the seed list](seed-list-testing/loading-the-seed-list.md)
 
-## Block lists
+## Blocklists
 
 Invaluement, Abusix, and SpamRATS are in the catalog and turned off. Each needs a query zone before a check means anything.
 

@@ -6,7 +6,7 @@ The key comes from a free registration at [spamrats.com/subscription.php](https:
 
 ## Paste the key into the query zone
 
-Sign in as an admin and open Block lists at `/admin/blocklists`. Edit the row. Set Query zone to your key, a dot, and that row's public zone. Save, then enable the row.
+Sign in as an admin and open Blocklists at `/admin/blocklists`. Edit the row. Set Query zone to your key, a dot, and that row's public zone. Save, then enable the row.
 
 For a key `abc123` the spam list's query zone is `abc123.spam.spamrats.com`. A check for `1.2.3.4` looks up `4.3.2.1.abc123.spam.spamrats.com`.
 

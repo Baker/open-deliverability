@@ -6,7 +6,7 @@ The key comes from your account at [app.abusix.com](https://app.abusix.com/). Th
 
 ## Paste the key into the query zone
 
-Sign in as an admin and open Block lists at `/admin/blocklists`. Edit the row. Set Query zone to your key, a dot, and that row's public zone. Save, then enable the row.
+Sign in as an admin and open Blocklists at `/admin/blocklists`. Edit the row. Set Query zone to your key, a dot, and that row's public zone. Save, then enable the row.
 
 For a key `abc123` the spam list's query zone is `abc123.black.mail.abusix.zone`. A check for `1.2.3.4` looks up `4.3.2.1.abc123.black.mail.abusix.zone`. An IPv6 check uses that same query zone with the reversed nibbles of the address. A domain check looks up `example.com.abc123.dblack.mail.abusix.zone`.
 

@@ -60,4 +60,40 @@ describe('last checked', () => {
         expect(html).not.toContain('Last checked');
         expect(html).not.toContain('History');
     });
+
+    it('puts a hit ahead of a clean lookup', () => {
+        const html = page([
+            {
+                id: 1,
+                status: 'clean',
+                return_code: null,
+                checked_at: checkedAt,
+                blocklist: { name: 'PSBL', zone: 'psbl.surriel.com' },
+            },
+            {
+                id: 2,
+                status: 'listed',
+                return_code: '127.0.0.2',
+                checked_at: checkedAt,
+                blocklist: { name: 'Spamhaus ZEN', zone: 'zen.spamhaus.org' },
+            },
+        ]);
+
+        expect(html.indexOf('Spamhaus ZEN')).toBeLessThan(html.indexOf('PSBL'));
+    });
+
+    it('leaves an unreadable check time off the status', () => {
+        const html = page([
+            {
+                id: 1,
+                status: 'clean',
+                return_code: null,
+                checked_at: 'not-a-date',
+                blocklist: { name: 'PSBL', zone: 'psbl.surriel.com' },
+            },
+        ]);
+
+        expect(html.match(/Last checked/g)?.length).toBe(1);
+        expect(html).not.toContain('role="tooltip"');
+    });
 });

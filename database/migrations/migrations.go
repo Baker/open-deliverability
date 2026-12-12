@@ -17,4 +17,5 @@ var All = []db.Migration{
 	{Name: "0001_01_01_000011_split_blocklist_ip_kinds", Run: splitBlocklistIPKinds},
 	{Name: "0001_01_01_000012_remember_monitored_ip_kind", Run: rememberMonitoredIPKind},
 	{Name: "0001_01_01_000013_disable_spamrats", Run: disableSpamRATS},
+	{Name: "0001_01_01_000014_fill_remaining_blocklist_delist_urls", Run: fillRemainingBlocklistDelistURLs},
 }

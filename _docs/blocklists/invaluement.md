@@ -12,7 +12,7 @@ Rsync feeds are a different product. This app only does DNS lookups, so Direct Q
 
 ## Paste it into the query zone
 
-Sign in as an admin and open Block lists at `/admin/blocklists`. Edit the row. Put the assigned hostname in Query zone and save. Then enable that row.
+Sign in as an admin and open Blocklists at `/admin/blocklists`. Edit the row. Put the assigned hostname in Query zone and save. Then enable that row.
 
 The public zone stays as the name of the list. The check uses the query zone instead.
 

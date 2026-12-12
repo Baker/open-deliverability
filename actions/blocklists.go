@@ -94,8 +94,9 @@ func queryLists(ctx context.Context, kind, target string, lists []models.Blockli
 	return results
 }
 
-// EnabledScan is the newest check of each list still turned on. A disabled list
-// is skipped, and the scan ends at the first repeated enabled list.
+// EnabledScan is the newest sweep of each list still turned on. A disabled list
+// is skipped. Answers a few seconds apart are one sweep, and a listed answer in
+// that sweep wins.
 func EnabledScan(ctx context.Context, kind string, targetID int64) (statuses []string, when time.Time, ok bool, err error) {
 	rows, err := model.Query[models.BlocklistCheck]().
 		With("blocklist").
@@ -103,27 +104,47 @@ func EnabledScan(ctx context.Context, kind string, targetID int64) (statuses []s
 		WhereEq("target_id", targetID).
 		Latest("checked_at").
 		OrderByDesc("id").
-		Limit(256).
+		Limit(1024).
 		Get(ctx)
 	if err != nil || len(rows) == 0 {
 		return nil, time.Time{}, false, err
 	}
-	seen := make(map[int64]struct{}, len(rows))
+	status := map[int64]string{}
+	newest := map[int64]time.Time{}
+	order := make([]int64, 0)
 	for _, row := range rows {
 		if row.Blocklist != nil && !row.Blocklist.Enabled {
 			continue
 		}
-		if _, dup := seen[row.BlocklistID]; dup {
-			break
+		if at, seen := newest[row.BlocklistID]; seen {
+			if at.Sub(row.CheckedAt) >= sweepGap {
+				continue
+			}
+			status[row.BlocklistID] = sweepStatus(status[row.BlocklistID], row.Status)
+			continue
 		}
 		if !ok {
 			when = row.CheckedAt
 			ok = true
 		}
-		seen[row.BlocklistID] = struct{}{}
-		statuses = append(statuses, row.Status)
+		newest[row.BlocklistID] = row.CheckedAt
+		status[row.BlocklistID] = row.Status
+		order = append(order, row.BlocklistID)
+	}
+	for _, id := range order {
+		statuses = append(statuses, status[id])
 	}
 	return statuses, when, ok, nil
+}
+
+func sweepStatus(current, next string) string {
+	if current == dnsbl.Listed || next == dnsbl.Listed {
+		return dnsbl.Listed
+	}
+	if current == dnsbl.Clean || next == dnsbl.Clean {
+		return dnsbl.Clean
+	}
+	return next
 }
 
 // RefreshLastStatus stores the rollup of each monitor's enabled lists.

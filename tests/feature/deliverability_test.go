@@ -204,6 +204,7 @@ func TestCheckingAnIPRecordsTheRollup(t *testing.T) {
 	}}
 
 	client.Attempt(jobs.CheckBlocklists{MonitoredIPID: &ip.ID}).AssertSucceeded()
+	client.Travel(time.Minute)
 
 	updated, err := model.Find[models.MonitoredIP](client.Context(), ip.ID)
 	if err != nil {
@@ -357,6 +358,7 @@ func TestDashboardKeepsTheLatestScanSeparate(t *testing.T) {
 		uribl: {netip.MustParseAddr("127.0.0.1")},
 	}}
 	client.Attempt(jobs.CheckBlocklists{MonitoredDomainID: &domain.ID}).AssertSucceeded()
+	client.Travel(time.Minute)
 	services.From(client.Context()).DNS = mapDNS{}
 	client.Attempt(jobs.CheckBlocklists{MonitoredDomainID: &domain.ID}).AssertSucceeded()
 	client.Attempt(jobs.CheckBlocklists{MonitoredIPID: &ip.ID}).AssertSucceeded()
@@ -858,13 +860,30 @@ func TestIPPageShowsListingHistory(t *testing.T) {
 		AssertProp("listings.0.name", "Spamhaus ZEN").
 		AssertProp("listings.0.zone", "zen.spamhaus.org").
 		AssertProp("listings.0.return_code", "127.0.0.10").
-		AssertProp("listings.0.started_at", rows[4].CheckedAt).
+		AssertProp("listings.0.started_at", rows[0].CheckedAt).
 		AssertPropMissing("listings.0.ended_at").
-		AssertProp("listings.1.name", "Spamhaus ZEN").
-		AssertProp("listings.1.return_code", "127.0.0.4").
-		AssertProp("listings.1.started_at", rows[0].CheckedAt).
-		AssertProp("listings.1.ended_at", rows[3].CheckedAt).
-		AssertPropMissing("listings.2")
+		AssertPropMissing("listings.1")
+
+	client.Travel(time.Minute)
+	dns.hosts = nil
+	client.Attempt(jobs.CheckBlocklists{MonitoredIPID: &ip.ID}).AssertSucceeded()
+	client.Travel(time.Minute)
+	client.Attempt(jobs.CheckBlocklists{MonitoredIPID: &ip.ID}).AssertSucceeded()
+	rows, err = model.Query[models.BlocklistCheck]().
+		WhereEq("target_type", ip.MorphName()).
+		WhereEq("target_id", ip.ID).
+		WhereEq("blocklist_id", zen.ID).
+		Oldest("checked_at").
+		OrderBy("id").
+		Get(client.Context())
+	if err != nil || len(rows) != 7 || rows[5].Status != dnsbl.Clean || rows[6].Status != dnsbl.Clean {
+		t.Fatalf("zen checks after two clears = %d err=%v", len(rows), err)
+	}
+	client.ActingAs(&user).Get("/monitored-ips/"+itoa(ip.ID)).AssertOK().
+		AssertProp("listings.0.return_code", "127.0.0.10").
+		AssertProp("listings.0.started_at", rows[0].CheckedAt).
+		AssertProp("listings.0.ended_at", rows[5].CheckedAt).
+		AssertPropMissing("listings.1")
 
 	clean := models.MonitoredIP{TeamID: team.ID, Kind: "ipv4", Address: "203.0.113.20", LastStatus: "unknown"}
 	if err := model.Create(client.Context(), &clean); err != nil {
@@ -874,6 +893,92 @@ func TestIPPageShowsListingHistory(t *testing.T) {
 	client.Attempt(jobs.CheckBlocklists{MonitoredIPID: &clean.ID}).AssertSucceeded()
 	client.ActingAs(&user).Get("/monitored-ips/"+itoa(clean.ID)).AssertOK().
 		AssertProp("listings", []any{})
+}
+
+func TestAnswersFromOneSweepAreOneListing(t *testing.T) {
+	client := tests.New(t)
+	client.Seed("blocklists")
+	user, team := member(client, false)
+	domain := models.MonitoredDomain{TeamID: team.ID, Domain: "news.example.com", LastStatus: "unknown"}
+	if err := model.Create(client.Context(), &domain); err != nil {
+		t.Fatal(err)
+	}
+	host, err := dnsbl.Host("domain", "hostkarma.junkemailfilter.com", domain.Domain)
+	if err != nil {
+		t.Fatal(err)
+	}
+	dns := &scriptedDNS{}
+	services.From(client.Context()).DNS = dns
+	check := func(code string) {
+		dns.hosts = map[string][]netip.Addr{host: {netip.MustParseAddr(code)}}
+		client.Attempt(jobs.CheckBlocklists{MonitoredDomainID: &domain.ID}).AssertSucceeded()
+	}
+
+	check("127.0.0.2")
+	client.Travel(time.Second)
+	check("127.0.0.4")
+	client.Travel(time.Second)
+	check("127.0.0.2")
+
+	list, err := model.Query[models.Blocklist]().WhereEq("zone", "hostkarma.junkemailfilter.com").First(client.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	rows, err := model.Query[models.BlocklistCheck]().
+		WhereEq("target_type", domain.MorphName()).
+		WhereEq("target_id", domain.ID).
+		WhereEq("blocklist_id", list.ID).
+		Oldest("checked_at").
+		OrderBy("id").
+		Get(client.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(rows) != 3 || rows[0].Status != dnsbl.Listed || rows[1].Status != dnsbl.Clean || rows[2].Status != dnsbl.Listed {
+		t.Fatalf("hostkarma checks = %d", len(rows))
+	}
+
+	lists, err := model.Query[models.Blocklist]().WhereEq("kind", "domain").WhereEq("enabled", true).OrderBy("id").Get(client.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	at := 0
+	for _, item := range lists {
+		if item.ID == list.ID {
+			break
+		}
+		at++
+	}
+
+	client.ActingAs(&user).Get("/monitored-domains/"+itoa(domain.ID)).AssertOK().AssertInertia("Monitors/Show").
+		AssertProp("monitor.last_status", "listed").
+		AssertProp("checks."+strconv.Itoa(at)+".status", "listed").
+		AssertProp("checks."+strconv.Itoa(at)+".return_code", "127.0.0.2").
+		AssertProp("listings.0.name", "Hostkarma domain").
+		AssertProp("listings.0.return_code", "127.0.0.2").
+		AssertProp("listings.0.note", "blacklist").
+		AssertProp("listings.0.started_at", rows[0].CheckedAt).
+		AssertPropMissing("listings.0.ended_at").
+		AssertPropMissing("listings.1")
+
+	client.Travel(time.Minute)
+	check("127.0.0.4")
+	rows, err = model.Query[models.BlocklistCheck]().
+		WhereEq("target_type", domain.MorphName()).
+		WhereEq("target_id", domain.ID).
+		WhereEq("blocklist_id", list.ID).
+		Oldest("checked_at").
+		OrderBy("id").
+		Get(client.Context())
+	if err != nil || len(rows) != 4 {
+		t.Fatalf("hostkarma checks = %d err=%v", len(rows), err)
+	}
+	client.ActingAs(&user).Get("/monitored-domains/"+itoa(domain.ID)).AssertOK().
+		AssertProp("monitor.last_status", "clean").
+		AssertProp("checks."+strconv.Itoa(at)+".status", "clean").
+		AssertProp("listings.0.started_at", rows[0].CheckedAt).
+		AssertProp("listings.0.ended_at", rows[3].CheckedAt).
+		AssertPropMissing("listings.1")
 }
 
 func TestDomainPageShowsListingHistory(t *testing.T) {
@@ -935,12 +1040,9 @@ func TestDomainPageShowsListingHistory(t *testing.T) {
 		AssertPropMissing("checks."+strconv.Itoa(enabledCount(t, client, "domain"))).
 		AssertProp("listings.0.name", "Spamhaus DBL").
 		AssertProp("listings.0.return_code", "127.0.0.10").
-		AssertProp("listings.0.started_at", rows[4].CheckedAt).
+		AssertProp("listings.0.started_at", rows[0].CheckedAt).
 		AssertPropMissing("listings.0.ended_at").
-		AssertProp("listings.1.return_code", "127.0.0.4").
-		AssertProp("listings.1.started_at", rows[0].CheckedAt).
-		AssertProp("listings.1.ended_at", rows[3].CheckedAt).
-		AssertPropMissing("listings.2")
+		AssertPropMissing("listings.1")
 
 	clean := models.MonitoredDomain{TeamID: team.ID, Domain: "clean.example.com", LastStatus: "unknown"}
 	if err := model.Create(client.Context(), &clean); err != nil {

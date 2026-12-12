@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"go.laravel.com/date"
+	"go.laravel.com/db"
 	"go.laravel.com/laraveltest"
 	"go.laravel.com/model"
 
@@ -140,6 +141,64 @@ func TestDashboardKeepsTheEightNewestScans(t *testing.T) {
 		AssertProp("checks.0.target", newest).
 		AssertProp("checks.7.target", eighth).
 		AssertPropMissing("checks.8")
+}
+
+func TestDashboardCountsWhereSeedMailLanded(t *testing.T) {
+	client := tests.New(t)
+	user, team := member(client, false)
+	address := models.SeedAddress{TeamID: team.ID, Address: "trigger@seed.test", Active: true}
+	if err := model.Create(client.Context(), &address); err != nil {
+		t.Fatal(err)
+	}
+	seedTest := models.SeedTest{
+		TeamID:                team.ID,
+		SeedAddressID:         address.ID,
+		MessageID:             "<launch@example.com>",
+		FromAddress:           "news@example.com",
+		Subject:               "Launch",
+		ReceivedAt:            date.Now(client.Context()),
+		Headers:               db.NewJSON(map[string][]string{"subject": {"Launch"}}),
+		AuthenticationResults: db.NewJSON(map[string]any{"spf": "pass"}),
+		Status:                "open",
+	}
+	if err := model.Create(client.Context(), &seedTest); err != nil {
+		t.Fatal(err)
+	}
+	gmail := newInbox()
+	gmail.Address = "seed@gmail.com"
+	if err := model.Create(client.Context(), &gmail); err != nil {
+		t.Fatal(err)
+	}
+	yahoo := newInbox()
+	yahoo.Address = "seed@yahoo.com"
+	yahoo.Username = "seed@yahoo.com"
+	if err := model.Create(client.Context(), &yahoo); err != nil {
+		t.Fatal(err)
+	}
+	inbox := models.SeedPlacement{
+		SeedTestID: seedTest.ID, SeedInboxID: gmail.ID, Status: "inbox",
+		Metadata: db.NewJSON(models.PlacementMetadata{}), Headers: db.NewJSON(map[string][]string{}),
+	}
+	spam := models.SeedPlacement{
+		SeedTestID: seedTest.ID, SeedInboxID: yahoo.ID, Status: "spam",
+		Metadata: db.NewJSON(models.PlacementMetadata{}), Headers: db.NewJSON(map[string][]string{}),
+	}
+	if err := model.Create(client.Context(), &inbox); err != nil {
+		t.Fatal(err)
+	}
+	if err := model.Create(client.Context(), &spam); err != nil {
+		t.Fatal(err)
+	}
+
+	client.ActingAs(&user).Get("/dashboard").AssertOK().
+		AssertProp("tests.0.subject", "Launch").
+		AssertProp("tests.0.from_address", "news@example.com").
+		AssertProp("tests.0.placements_count", 2).
+		AssertProp("tests.0.placements.inbox", 1).
+		AssertProp("tests.0.placements.spam", 1).
+		AssertPropMissing("tests.0.headers").
+		AssertPropMissing("tests.0.authentication_results").
+		AssertPropMissing("tests.1")
 }
 
 func recordScan(t *testing.T, client *laraveltest.Client, domain *models.MonitoredDomain, statuses []string) time.Time {

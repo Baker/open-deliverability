@@ -40,7 +40,7 @@ export default function Layout({ children }: { children: ReactNode }) {
                                 {user.is_admin && (
                                     <>
                                         <Link href="/admin/blocklists" className="hover:text-stone-600">
-                                            Block lists
+                                            Blocklists
                                         </Link>
                                         <Link href="/admin/seed-inboxes" className="hover:text-stone-600">
                                             Inboxes

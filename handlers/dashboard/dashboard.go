@@ -8,6 +8,7 @@ import (
 	"strings"
 	"time"
 
+	"go.laravel.com/db"
 	"go.laravel.com/inertia"
 	"go.laravel.com/model"
 	"go.laravel.com/web"
@@ -31,6 +32,16 @@ type recentScan struct {
 	Total     int       `json:"total"`
 	Status    string    `json:"status"`
 	CheckedAt time.Time `json:"checked_at"`
+}
+
+type recentTest struct {
+	ID              int64          `json:"id"`
+	Subject         string         `json:"subject"`
+	FromAddress     string         `json:"from_address"`
+	Status          string         `json:"status"`
+	ReceivedAt      time.Time      `json:"received_at"`
+	PlacementsCount int            `json:"placements_count"`
+	Placements      map[string]int `json:"placements"`
 }
 
 func Show(r *web.Request) *web.Response {
@@ -72,6 +83,10 @@ func Show(r *web.Request) *web.Response {
 	if err != nil {
 		return web.Fail(err)
 	}
+	recent, err := recentTests(r, tests)
+	if err != nil {
+		return web.Fail(err)
+	}
 
 	return inertia.Render("Dashboard", inertia.Props{
 		"counts": map[string]int{
@@ -82,8 +97,66 @@ func Show(r *web.Request) *web.Response {
 		},
 		"listed": listed,
 		"checks": scans,
-		"tests":  tests,
+		"tests":  recent,
 	})
+}
+
+func recentTests(ctx context.Context, tests []models.SeedTest) ([]recentTest, error) {
+	ids := make([]int64, len(tests))
+	for i, test := range tests {
+		ids[i] = test.ID
+	}
+	tallies, err := placementTallies(ctx, ids)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]recentTest, 0, len(tests))
+	for _, test := range tests {
+		placements := tallies[test.ID]
+		if placements == nil {
+			placements = map[string]int{}
+		}
+		out = append(out, recentTest{
+			ID:              test.ID,
+			Subject:         test.Subject,
+			FromAddress:     test.FromAddress,
+			Status:          test.Status,
+			ReceivedAt:      test.ReceivedAt,
+			PlacementsCount: test.PlacementsCount,
+			Placements:      placements,
+		})
+	}
+	return out, nil
+}
+
+type placementTally struct {
+	SeedTestID int64
+	Status     string
+	Total      int
+}
+
+func placementTallies(ctx context.Context, ids []int64) (map[int64]map[string]int, error) {
+	tallies := map[int64]map[string]int{}
+	if len(ids) == 0 {
+		return tallies, nil
+	}
+	var rows []placementTally
+	err := db.Table("seed_placements").
+		Select("seed_test_id", "status").
+		SelectRaw("count(*) as total").
+		WhereIn("seed_test_id", ids).
+		GroupBy("seed_test_id", "status").
+		GetInto(ctx, &rows)
+	if err != nil {
+		return nil, err
+	}
+	for _, row := range rows {
+		if tallies[row.SeedTestID] == nil {
+			tallies[row.SeedTestID] = map[string]int{}
+		}
+		tallies[row.SeedTestID][row.Status] = row.Total
+	}
+	return tallies, nil
 }
 
 func listedNow(r *web.Request, teamID int64) ([]listedMonitor, error) {

@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"go.laravel.com/date"
 	"go.laravel.com/db"
 	"go.laravel.com/model"
 
@@ -210,6 +211,164 @@ func TestATimedOutLookupStoresTheReason(t *testing.T) {
 	client.ActingAs(&admin).Get("/admin/blocklists").AssertOK().
 		AssertSee("timed out").
 		AssertSee(`"queries":1,"errors":1`)
+}
+
+func TestTheAdminChartsGroupLookupsByTime(t *testing.T) {
+	client := tests.New(t)
+	admin, team := member(client, true)
+	ip := models.MonitoredIP{TeamID: team.ID, Kind: "ipv4", Address: "203.0.113.90", LastStatus: "unknown"}
+	if err := model.Create(client.Context(), &ip); err != nil {
+		t.Fatal(err)
+	}
+	zen, err := model.Query[models.Blocklist]().WhereEq("zone", "zen.spamhaus.org").WhereEq("kind", "ipv4").First(client.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	when := date.Now(client.Context())
+	reason := "timed out"
+	checks := []models.BlocklistCheck{
+		{BlocklistID: zen.ID, Status: dnsbl.Error, DurationMS: 80, CheckedAt: when, Error: &reason},
+		{BlocklistID: zen.ID, Status: dnsbl.Clean, DurationMS: 40, CheckedAt: when},
+	}
+	for i := range checks {
+		if err := model.CreateRelated(client.Context(), &ip, "checks", &checks[i]); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	id := strconv.FormatInt(zen.ID, 10)
+	client.ActingAs(&admin).Get("/admin/blocklists").AssertOK().
+		AssertProp("trends.day.23.queries", 2).
+		AssertProp("trends.day.23.errors", 1).
+		AssertProp("trends.day.23.average_ms", 60).
+		AssertProp("trends.day.0.queries", 0).
+		AssertPropMissing("trends.day.24").
+		AssertProp("trends.week.27.queries", 2).
+		AssertPropMissing("trends.week.28").
+		AssertProp("trends.month.29.queries", 2).
+		AssertPropMissing("trends.month.30").
+		AssertProp("activity.day."+id+".queries", 2).
+		AssertProp("activity.day."+id+".errors", 1).
+		AssertProp("activity.day."+id+".average_ms", 60).
+		AssertProp("activity.week."+id+".queries", 2).
+		AssertProp("activity.month."+id+".queries", 2).
+		AssertProp("standouts.day", []any{})
+}
+
+func TestAFailingListIsDrawnApartFromTheFleet(t *testing.T) {
+	client := tests.New(t)
+	admin, team := member(client, true)
+	ip := models.MonitoredIP{TeamID: team.ID, Kind: "ipv4", Address: "203.0.113.91", LastStatus: "unknown"}
+	if err := model.Create(client.Context(), &ip); err != nil {
+		t.Fatal(err)
+	}
+	zen, err := model.Query[models.Blocklist]().WhereEq("zone", "zen.spamhaus.org").WhereEq("kind", "ipv4").First(client.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	psbl, err := model.Query[models.Blocklist]().WhereEq("zone", "psbl.surriel.com").First(client.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	when := date.Now(client.Context())
+	reason := "timed out"
+	for range 4 {
+		failed := models.BlocklistCheck{BlocklistID: zen.ID, Status: dnsbl.Error, DurationMS: 80, CheckedAt: when, Error: &reason}
+		clean := models.BlocklistCheck{BlocklistID: psbl.ID, Status: dnsbl.Clean, DurationMS: 20, CheckedAt: when}
+		if err := model.CreateRelated(client.Context(), &ip, "checks", &failed); err != nil {
+			t.Fatal(err)
+		}
+		if err := model.CreateRelated(client.Context(), &ip, "checks", &clean); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	client.ActingAs(&admin).Get("/admin/blocklists").AssertOK().
+		AssertProp("standouts.day.0.name", "Spamhaus ZEN").
+		AssertProp("standouts.day.0.enabled", true).
+		AssertProp("standouts.day.0.points.23.queries", 4).
+		AssertProp("standouts.day.0.points.23.errors", 4).
+		AssertProp("standouts.week.0.name", "Spamhaus ZEN").
+		AssertProp("standouts.month.0.name", "Spamhaus ZEN").
+		AssertPropMissing("standouts.day.1")
+}
+
+func TestADisabledListIsLeftOffTheChart(t *testing.T) {
+	client := tests.New(t)
+	admin, team := member(client, true)
+	ip := models.MonitoredIP{TeamID: team.ID, Kind: "ipv4", Address: "203.0.113.92", LastStatus: "unknown"}
+	if err := model.Create(client.Context(), &ip); err != nil {
+		t.Fatal(err)
+	}
+	zen, err := model.Query[models.Blocklist]().WhereEq("zone", "zen.spamhaus.org").WhereEq("kind", "ipv4").First(client.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := model.Update(client.Context(), &zen, db.Values{"enabled": false}); err != nil {
+		t.Fatal(err)
+	}
+	when := date.Now(client.Context())
+	reason := "timed out"
+	for range 4 {
+		failed := models.BlocklistCheck{BlocklistID: zen.ID, Status: dnsbl.Error, DurationMS: 80, CheckedAt: when, Error: &reason}
+		if err := model.CreateRelated(client.Context(), &ip, "checks", &failed); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	client.ActingAs(&admin).Get("/admin/blocklists").AssertOK().
+		AssertProp("standouts.day", []any{}).
+		AssertProp("standouts.week", []any{}).
+		AssertProp("standouts.month", []any{}).
+		AssertProp("trends.day.23.queries", 0).
+		AssertProp("activity.day."+itoa(zen.ID)+".queries", 4)
+}
+
+func TestAListTwiceAsSlowAsTheFleetIsDrawnApart(t *testing.T) {
+	client := tests.New(t)
+	admin, team := member(client, true)
+	ip := models.MonitoredIP{TeamID: team.ID, Kind: "ipv4", Address: "203.0.113.93", LastStatus: "unknown"}
+	if err := model.Create(client.Context(), &ip); err != nil {
+		t.Fatal(err)
+	}
+	zen, err := model.Query[models.Blocklist]().WhereEq("zone", "zen.spamhaus.org").WhereEq("kind", "ipv4").First(client.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	psbl, err := model.Query[models.Blocklist]().WhereEq("zone", "psbl.surriel.com").First(client.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	spamcop, err := model.Query[models.Blocklist]().WhereEq("zone", "bl.spamcop.net").First(client.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	when := date.Now(client.Context())
+	reason := "timed out"
+	for range 4 {
+		slow := models.BlocklistCheck{BlocklistID: zen.ID, Status: dnsbl.Clean, DurationMS: 80, CheckedAt: when}
+		failed := models.BlocklistCheck{BlocklistID: spamcop.ID, Status: dnsbl.Error, DurationMS: 20, CheckedAt: when, Error: &reason}
+		if err := model.CreateRelated(client.Context(), &ip, "checks", &slow); err != nil {
+			t.Fatal(err)
+		}
+		if err := model.CreateRelated(client.Context(), &ip, "checks", &failed); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for range 20 {
+		fast := models.BlocklistCheck{BlocklistID: psbl.ID, Status: dnsbl.Clean, DurationMS: 10, CheckedAt: when}
+		if err := model.CreateRelated(client.Context(), &ip, "checks", &fast); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	client.ActingAs(&admin).Get("/admin/blocklists").AssertOK().
+		AssertProp("standouts.day.0.name", "SpamCop").
+		AssertProp("standouts.day.1.name", "Spamhaus ZEN").
+		AssertProp("standouts.day.1.points.23.average_ms", 80).
+		AssertProp("trends.day.23.queries", 28).
+		AssertProp("trends.day.23.average_ms", 21).
+		AssertPropMissing("standouts.day.2")
 }
 
 func TestRollupTreatsOneFailureAsCleanAndEveryFailureAsError(t *testing.T) {

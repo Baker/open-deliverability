@@ -41,19 +41,21 @@ function page(overrides: Partial<typeof quiet>, extra: Partial<typeof quiet> = {
     );
 }
 
-describe('block list admin', () => {
+describe('blocklist admin', () => {
     it('asks before disabling or enabling a list', () => {
         const html = page({});
 
         expect(html).toContain('Disable Spamhaus ZEN?');
         expect(html).toContain('zen.spamhaus.org is left out of the next check for every account.');
         expect(html).toContain('Enable Spamhaus DBL?');
+        expect(html).toContain('rounded-full bg-stone-200');
+        expect(html).toContain('>Off<');
         expect(html).toContain('dbl.spamhaus.org is included in the next check for every account.');
         expect(html).toContain('value="false"');
         expect(html).toContain('value="true"');
     });
 
-    it('puts enabled problem lists first and sorts the rest by name', () => {
+    it('puts failing lists first and off lists last', () => {
         const row = (name: string, errors: number, enabled: boolean) => ({
             id: name.length,
             name,
@@ -80,7 +82,7 @@ describe('block list admin', () => {
                 problems={[]}
             />,
         );
-        const order = ['Alpha', 'Zebra', 'Aaron', 'Beta', 'Middle'].map((name) => html.indexOf(`>${name}<`));
+        const order = ['Alpha', 'Zebra', 'Middle', 'Aaron', 'Beta'].map((name) => html.indexOf(`>${name}<`));
         expect(order.every((index) => index >= 0)).toBe(true);
         expect([...order].sort((a, b) => a - b)).toEqual(order);
     });
@@ -114,6 +116,126 @@ describe('block list admin', () => {
         expect(html).toContain('aria-label="Enable"');
         expect(html).toContain('aria-label="Filter lists"');
         expect(html).toContain('Failing');
+    });
+
+    it('charts latency and error rate for the day', () => {
+        const html = renderToStaticMarkup(
+            <Blocklists
+                ipv4={[{ ...quiet, queries: 10, errors: 1, average_ms: 20 }]}
+                ipv6={[]}
+                domains={[]}
+                problems={[]}
+                activity={{ day: { '1': { queries: 8, errors: 4, average_ms: 87 } } }}
+                trends={{
+                    day: [
+                        {
+                            at: '2026-12-12T04:00:00Z',
+                            queries: 8,
+                            errors: 4,
+                            average_ms: 87,
+                            duration_ms: 696,
+                        },
+                    ],
+                }}
+            />,
+        );
+
+        expect(html).toContain('Latency');
+        expect(html).toContain('Error rate');
+        expect(html).toContain('87 ms');
+        expect(html).toContain('50%');
+        expect(html).toContain('30 days');
+        expect(html).toContain('Last 24 hours.');
+        expect(html).toContain('aria-pressed="true"');
+    });
+
+    it('draws a failing list apart from the fleet', () => {
+        const html = renderToStaticMarkup(
+            <Blocklists
+                ipv4={[quiet]}
+                ipv6={[]}
+                domains={[]}
+                problems={[]}
+                trends={{
+                    day: [
+                        {
+                            at: '2026-12-12T04:00:00Z',
+                            queries: 12,
+                            errors: 8,
+                            average_ms: 40,
+                            duration_ms: 480,
+                        },
+                    ],
+                }}
+                standouts={{
+                    day: [
+                        {
+                            id: 9,
+                            name: 'URIBL',
+                            points: [
+                                {
+                                    at: '2026-12-12T04:00:00Z',
+                                    queries: 8,
+                                    errors: 8,
+                                    average_ms: 200,
+                                    duration_ms: 1600,
+                                },
+                            ],
+                        },
+                    ],
+                }}
+            />,
+        );
+
+        expect(html).toContain('All lists');
+        expect(html).toContain('URIBL');
+        expect(html).toContain('100% · 200 ms');
+        expect(html).toContain('bg-red-700');
+        expect(html).toContain('50+ ms');
+    });
+
+    it('leaves a disabled list off the chart', () => {
+        const html = renderToStaticMarkup(
+            <Blocklists
+                ipv4={[]}
+                ipv6={[]}
+                domains={[]}
+                problems={[]}
+                trends={{
+                    day: [
+                        {
+                            at: '2026-12-12T04:00:00Z',
+                            queries: 4,
+                            errors: 0,
+                            average_ms: 40,
+                            duration_ms: 160,
+                        },
+                    ],
+                }}
+                standouts={{
+                    day: [
+                        {
+                            id: 4,
+                            name: 'SpamRATS',
+                            enabled: false,
+                            points: [
+                                {
+                                    at: '2026-12-12T04:00:00Z',
+                                    queries: 4,
+                                    errors: 4,
+                                    average_ms: 3800,
+                                    duration_ms: 15200,
+                                },
+                            ],
+                        },
+                    ],
+                }}
+            />,
+        );
+
+        expect(html).not.toContain('SpamRATS');
+        expect(html).not.toContain('3800 ms');
+        expect(html).not.toContain('50+ ms');
     });
 
     it('matches a list by name, zone, and status', () => {

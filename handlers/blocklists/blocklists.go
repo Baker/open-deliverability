@@ -177,7 +177,11 @@ func Index(r *web.Request) *web.Response {
 	if err != nil {
 		return web.Fail(err)
 	}
-	summary, err := summarize(r, date.Now(r).Add(-24*time.Hour))
+	labels := make(map[int64]listLabel, len(lists))
+	for _, list := range lists {
+		labels[list.ID] = listLabel{Name: list.Name, Enabled: list.Enabled}
+	}
+	trends, activity, standouts, err := lookupTrends(r, date.Now(r), labels)
 	if err != nil {
 		return web.Fail(err)
 	}
@@ -194,12 +198,10 @@ func Index(r *web.Request) *web.Response {
 			ID: list.ID, Name: list.Name, Zone: list.Zone, Kind: list.Kind, Enabled: list.Enabled,
 			QueryZone: textOf(list.QueryZone), DelistURL: textOf(list.DelistURL),
 		}
-		if stats, ok := summary[list.ID]; ok {
-			row.Queries = stats.queries
-			row.Errors = stats.errors
-			if stats.queries > 0 {
-				row.AverageMS = int(stats.duration / int64(stats.queries))
-			}
+		if stats, ok := activity["day"][list.ID]; ok {
+			row.Queries = stats.Queries
+			row.Errors = stats.Errors
+			row.AverageMS = stats.AverageMS
 		}
 		switch list.Kind {
 		case "ipv6":
@@ -211,10 +213,13 @@ func Index(r *web.Request) *web.Response {
 		}
 	}
 	return inertia.Render("Admin/Blocklists", inertia.Props{
-		"ipv4":     ipv4,
-		"ipv6":     ipv6,
-		"domains":  domains,
-		"problems": problems,
+		"ipv4":      ipv4,
+		"ipv6":      ipv6,
+		"domains":   domains,
+		"problems":  problems,
+		"trends":    trends,
+		"activity":  activity,
+		"standouts": standouts,
 	})
 }
 
@@ -236,7 +241,7 @@ func Update(r *web.Request) *web.Response {
 	if err := actions.RefreshLastStatus(r); err != nil {
 		return web.Fail(err)
 	}
-	inertia.Flash(r, "toast", "Block list updated.")
+	inertia.Flash(r, "toast", "Blocklist updated.")
 	return web.RedirectRoute("blocklists.index")
 }
 
@@ -262,7 +267,7 @@ func Store(r *web.Request) *web.Response {
 	if err := actions.RefreshLastStatus(r); err != nil {
 		return web.Fail(err)
 	}
-	inertia.Flash(r, "toast", "Block list added.")
+	inertia.Flash(r, "toast", "Blocklist added.")
 	return web.RedirectRoute("blocklists.index")
 }
 
@@ -290,7 +295,7 @@ func Edit(r *web.Request) *web.Response {
 	if err := actions.RefreshLastStatus(r); err != nil {
 		return web.Fail(err)
 	}
-	inertia.Flash(r, "toast", "Block list saved.")
+	inertia.Flash(r, "toast", "Blocklist saved.")
 	return web.RedirectRoute("blocklists.index")
 }
 
@@ -308,32 +313,239 @@ func Destroy(r *web.Request) *web.Response {
 	if err := actions.RefreshLastStatus(r); err != nil {
 		return web.Fail(err)
 	}
-	inertia.Flash(r, "toast", "Block list removed.")
+	inertia.Flash(r, "toast", "Blocklist removed.")
 	return web.RedirectRoute("blocklists.index")
 }
 
-type listStats struct {
+type trendPoint struct {
+	At         time.Time `json:"at"`
+	Queries    int       `json:"queries"`
+	Errors     int       `json:"errors"`
+	AverageMS  int       `json:"average_ms"`
+	DurationMS int64     `json:"duration_ms"`
+}
+
+type listActivity struct {
+	Queries   int `json:"queries"`
+	Errors    int `json:"errors"`
+	AverageMS int `json:"average_ms"`
+	duration  int64
+}
+
+type lookupSample struct {
+	BlocklistID int64
+	CheckedAt   time.Time
+	DurationMS  int64
+	Status      string
+}
+
+type bucketStats struct {
 	queries  int
 	errors   int
 	duration int64
 }
 
-func summarize(ctx context.Context, since time.Time) (map[int64]listStats, error) {
-	checks, err := model.Query[models.BlocklistCheck]().WhereGe("checked_at", since).Get(ctx)
-	if err != nil {
-		return nil, err
-	}
-	summary := make(map[int64]listStats, len(checks))
-	for _, check := range checks {
-		stats := summary[check.BlocklistID]
-		stats.queries++
-		stats.duration += check.DurationMS
-		if check.Status == dnsbl.Error {
-			stats.errors++
+type listLabel struct {
+	Name    string
+	Enabled bool
+}
+
+type standout struct {
+	ID      int64        `json:"id"`
+	Name    string       `json:"name"`
+	Enabled bool         `json:"enabled"`
+	Points  []trendPoint `json:"points"`
+}
+
+type trendWindow struct {
+	name    string
+	start   time.Time
+	step    time.Duration
+	buckets int
+	points  []trendPoint
+	lists   map[int64]*listActivity
+	rows    map[int64][]bucketStats
+}
+
+func lookupTrends(ctx context.Context, now time.Time, labels map[int64]listLabel) (map[string][]trendPoint, map[string]map[int64]listActivity, map[string][]standout, error) {
+	windows := openWindows(now)
+	earliest := windows[0].start
+	for _, window := range windows[1:] {
+		if window.start.Before(earliest) {
+			earliest = window.start
 		}
-		summary[check.BlocklistID] = stats
 	}
-	return summary, nil
+	var samples []lookupSample
+	err := db.Table("blocklist_checks").
+		Select("blocklist_id", "checked_at", "duration_ms", "status").
+		WhereGe("checked_at", earliest).
+		GetInto(ctx, &samples)
+	if err != nil {
+		return nil, nil, nil, err
+	}
+	for _, sample := range samples {
+		enabled := labels[sample.BlocklistID].Enabled
+		for _, window := range windows {
+			window.add(sample, enabled)
+		}
+	}
+	trends := make(map[string][]trendPoint, len(windows))
+	activity := make(map[string]map[int64]listActivity, len(windows))
+	standouts := make(map[string][]standout, len(windows))
+	for _, window := range windows {
+		trends[window.name] = window.points
+		activity[window.name] = window.finish()
+		standouts[window.name] = window.standouts(labels)
+	}
+	return trends, activity, standouts, nil
+}
+
+func openWindows(now time.Time) []*trendWindow {
+	specs := []struct {
+		name    string
+		buckets int
+		step    time.Duration
+	}{
+		{name: "day", buckets: 24, step: time.Hour},
+		{name: "week", buckets: 28, step: 6 * time.Hour},
+		{name: "month", buckets: 30, step: 24 * time.Hour},
+	}
+	windows := make([]*trendWindow, len(specs))
+	for i, spec := range specs {
+		end := now.Truncate(spec.step).Add(spec.step)
+		start := end.Add(-spec.step * time.Duration(spec.buckets))
+		points := make([]trendPoint, spec.buckets)
+		for n := range points {
+			points[n].At = start.Add(spec.step * time.Duration(n))
+		}
+		windows[i] = &trendWindow{
+			name: spec.name, start: start, step: spec.step, buckets: spec.buckets,
+			points: points, lists: map[int64]*listActivity{}, rows: map[int64][]bucketStats{},
+		}
+	}
+	return windows
+}
+
+func (w *trendWindow) add(sample lookupSample, enabled bool) {
+	index := int(sample.CheckedAt.Sub(w.start) / w.step)
+	if index < 0 || index >= w.buckets {
+		return
+	}
+	if enabled {
+		point := &w.points[index]
+		point.Queries++
+		point.DurationMS += sample.DurationMS
+		if sample.Status == dnsbl.Error {
+			point.Errors++
+		}
+	}
+	stats := w.lists[sample.BlocklistID]
+	if stats == nil {
+		stats = &listActivity{}
+		w.lists[sample.BlocklistID] = stats
+	}
+	stats.Queries++
+	stats.duration += sample.DurationMS
+	rows := w.rows[sample.BlocklistID]
+	if rows == nil {
+		rows = make([]bucketStats, w.buckets)
+		w.rows[sample.BlocklistID] = rows
+	}
+	rows[index].queries++
+	rows[index].duration += sample.DurationMS
+	if sample.Status == dnsbl.Error {
+		stats.Errors++
+		rows[index].errors++
+	}
+}
+
+// A list is drawn on its own when it is on, enough lookups failed, or it is
+// at least twice as slow as the lists that are still on. A disabled list
+// stays out of that line.
+func (w *trendWindow) standouts(labels map[int64]listLabel) []standout {
+	var fleetQueries int
+	var fleetDuration int64
+	for _, point := range w.points {
+		fleetQueries += point.Queries
+		fleetDuration += point.DurationMS
+	}
+	fleetAvg := 0
+	if fleetQueries > 0 {
+		fleetAvg = int(fleetDuration / int64(fleetQueries))
+	}
+	type candidate struct {
+		id      int64
+		rate    int
+		latency int
+	}
+	picked := make([]candidate, 0)
+	for id, stats := range w.lists {
+		if !labels[id].Enabled || stats.Queries < 4 {
+			continue
+		}
+		rate := (stats.Errors*100 + stats.Queries/2) / stats.Queries
+		slow := fleetAvg > 0 && stats.AverageMS >= fleetAvg*2
+		if rate < 30 && !slow {
+			continue
+		}
+		picked = append(picked, candidate{id: id, rate: rate, latency: stats.AverageMS})
+	}
+	slices.SortFunc(picked, func(a, b candidate) int {
+		if (a.rate >= 30) != (b.rate >= 30) {
+			if a.rate >= 30 {
+				return -1
+			}
+			return 1
+		}
+		if a.rate >= 30 {
+			if c := cmp.Compare(b.rate, a.rate); c != 0 {
+				return c
+			}
+		}
+		if c := cmp.Compare(b.latency, a.latency); c != 0 {
+			return c
+		}
+		return cmp.Compare(a.id, b.id)
+	})
+	if len(picked) > 8 {
+		picked = picked[:8]
+	}
+	out := make([]standout, 0, len(picked))
+	for _, item := range picked {
+		points := make([]trendPoint, w.buckets)
+		rows := w.rows[item.id]
+		for i := range points {
+			points[i].At = w.points[i].At
+			if i >= len(rows) {
+				continue
+			}
+			points[i].Queries = rows[i].queries
+			points[i].Errors = rows[i].errors
+			points[i].DurationMS = rows[i].duration
+			if rows[i].queries > 0 {
+				points[i].AverageMS = int(rows[i].duration / int64(rows[i].queries))
+			}
+		}
+		label := labels[item.id]
+		out = append(out, standout{ID: item.id, Name: label.Name, Enabled: label.Enabled, Points: points})
+	}
+	return out
+}
+
+func (w *trendWindow) finish() map[int64]listActivity {
+	for i := range w.points {
+		if w.points[i].Queries > 0 {
+			w.points[i].AverageMS = int(w.points[i].DurationMS / int64(w.points[i].Queries))
+		}
+	}
+	out := make(map[int64]listActivity, len(w.lists))
+	for id, stats := range w.lists {
+		if stats.Queries > 0 {
+			stats.AverageMS = int(stats.duration / int64(stats.Queries))
+		}
+		out[id] = *stats
+	}
+	return out
 }
 
 func problems(ctx context.Context) ([]problemRow, error) {

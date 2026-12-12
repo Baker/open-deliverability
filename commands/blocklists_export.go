@@ -19,7 +19,7 @@ type ExportBlocklists struct{}
 
 func (*ExportBlocklists) Name() string { return "blocklists:export" }
 func (*ExportBlocklists) Description() string {
-	return "Write the block lists from the database into the seeder"
+	return "Write the blocklists from the database into the seeder"
 }
 
 func (*ExportBlocklists) Arguments() []laravel.Argument {
@@ -45,7 +45,7 @@ func (*ExportBlocklists) Run(ctx context.Context, c *console.Console) error {
 	if err := os.WriteFile(path, body, 0o644); err != nil {
 		return err
 	}
-	c.Successf("Wrote %d block lists to %s.", len(lists), path)
+	c.Successf("Wrote %d blocklists to %s.", len(lists), path)
 	return nil
 }
 

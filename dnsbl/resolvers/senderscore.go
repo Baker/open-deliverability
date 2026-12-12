@@ -9,7 +9,7 @@ func init() {
 	Register(readSenderScore, "bl.score.senderscore.com")
 }
 
-// Flag bits used by the Sender Score block list. 127.255.255.255 is a blocked query,
+// Flag bits used by the Sender Score blocklist. 127.255.255.255 is a blocked query,
 // documented at https://knowledge.validity.com/hc/en-us/articles/20961730681243
 // and mapped in https://github.com/rspamd/rspamd/blob/master/conf/modules.d/rbl.conf.
 func readSenderScore(status, code string) (string, string) {
