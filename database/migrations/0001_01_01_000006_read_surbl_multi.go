@@ -7,7 +7,8 @@ import (
 )
 
 func readSURBLMulti(ctx context.Context) error {
-	ids, err := db.Table("blocklists").WhereEq("zone", "multi.surbl.org").Pluck[int64](ctx, "id")
+	var ids []int64
+	err := db.Table("blocklists").WhereEq("zone", "multi.surbl.org").Select("id").GetInto(ctx, &ids)
 	if err != nil {
 		return err
 	}

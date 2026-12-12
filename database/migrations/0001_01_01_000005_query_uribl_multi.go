@@ -16,7 +16,8 @@ func queryURIBLMulti(ctx context.Context) error {
 		return err
 	}
 
-	ids, err := db.Table("blocklists").WhereEq("zone", "multi.uribl.com").Pluck[int64](ctx, "id")
+	var ids []int64
+	err := db.Table("blocklists").WhereEq("zone", "multi.uribl.com").Select("id").GetInto(ctx, &ids)
 	if err != nil {
 		return err
 	}
