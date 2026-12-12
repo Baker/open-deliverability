@@ -29,7 +29,7 @@ func TestDashboardOmitsMonitorsThatHaveNotBeenScanned(t *testing.T) {
 	client.ActingAs(&user).Get("/dashboard").AssertOK().
 		AssertProp("checks.0.target", "news.example.com").
 		AssertProp("checks.0.listed", 0).
-		AssertProp("checks.0.total", 3).
+		AssertProp("checks.0.total", enabledCount(t, client, "domain")).
 		AssertProp("checks.0.status", "clean").
 		AssertProp("checks.0.href", "/monitored-domains/"+itoa(scanned.ID)).
 		AssertPropMissing("checks.1")
@@ -50,18 +50,20 @@ func TestDashboardCountsHitsAndKeepsErrorsOutOfTheHitCount(t *testing.T) {
 	if err := model.Create(client.Context(), &mixed); err != nil {
 		t.Fatal(err)
 	}
-	recordScan(t, client, &mixed, []string{"listed", "error", "listed"})
+	mixedPattern := []string{"listed", "error", "listed"}
+	recordScan(t, client, &mixed, mixedPattern)
+	domains := enabledCount(t, client, "domain")
 
 	client.ActingAs(&user).Get("/dashboard").AssertOK().
 		AssertProp("checks.0.target", "mixed.example.com").
-		AssertProp("checks.0.listed", 2).
-		AssertProp("checks.0.total", 3).
+		AssertProp("checks.0.listed", cycleListed(mixedPattern, domains)).
+		AssertProp("checks.0.total", domains).
 		AssertProp("checks.0.status", "listed").
 		AssertProp("checks.0.href", "/monitored-domains/"+itoa(mixed.ID)).
 		AssertProp("checks.1.target", "blocked.example.com").
 		AssertProp("checks.1.listed", 0).
-		AssertProp("checks.1.total", 3).
-		AssertProp("checks.1.status", "error").
+		AssertProp("checks.1.total", domains).
+		AssertProp("checks.1.status", "clean").
 		AssertProp("checks.1.href", "/monitored-domains/"+itoa(blocked.ID))
 }
 
@@ -87,7 +89,7 @@ func TestDashboardReplacesAScanAfterTheClockMoves(t *testing.T) {
 
 	client.ActingAs(&user).Get("/dashboard").AssertOK().
 		AssertProp("checks.0.listed", 0).
-		AssertProp("checks.0.total", 3).
+		AssertProp("checks.0.total", enabledCount(t, client, "domain")).
 		AssertProp("checks.0.status", "clean").
 		AssertProp("checks.0.checked_at", stored.CheckedAt).
 		AssertPropMissing("checks.1")
@@ -146,15 +148,34 @@ func recordScan(t *testing.T, client *laraveltest.Client, domain *models.Monitor
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(lists) != len(statuses) {
-		t.Fatalf("domain lists = %d, statuses = %d", len(lists), len(statuses))
+	if len(statuses) == 0 {
+		t.Fatal("statuses")
 	}
 	when := date.Now(client.Context())
 	for i, list := range lists {
-		check := models.BlocklistCheck{BlocklistID: list.ID, Status: statuses[i], CheckedAt: when}
+		check := models.BlocklistCheck{BlocklistID: list.ID, Status: statuses[i%len(statuses)], CheckedAt: when}
 		if err := model.CreateRelated(client.Context(), domain, "checks", &check); err != nil {
 			t.Fatal(err)
 		}
 	}
 	return when
+}
+
+func enabledCount(t *testing.T, client *laraveltest.Client, kind string) int {
+	t.Helper()
+	n, err := model.Query[models.Blocklist]().WhereEq("kind", kind).WhereEq("enabled", true).Count(client.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	return n
+}
+
+func cycleListed(pattern []string, n int) int {
+	listed := 0
+	for i := range n {
+		if pattern[i%len(pattern)] == "listed" {
+			listed++
+		}
+	}
+	return listed
 }

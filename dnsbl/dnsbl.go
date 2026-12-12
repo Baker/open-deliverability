@@ -22,30 +22,55 @@ type Resolver interface {
 	Lookup(ctx context.Context, host string) ([]netip.Addr, error)
 }
 
-type Net struct{}
-
-func (Net) Lookup(ctx context.Context, host string) ([]netip.Addr, error) {
-	return net.DefaultResolver.LookupNetIP(ctx, "ip", host)
-}
-
 type Result struct {
 	Status     string
 	ReturnCode string
+	Error      string
+	Duration   time.Duration
 }
 
-func Query(ctx context.Context, resolver Resolver, kind, zone, target string) Result {
-	host, err := Host(kind, zone, target)
+func Query(ctx context.Context, resolver Resolver, kind, zone, queryZone, target string) Result {
+	lookupZone := zone
+	if strings.Trim(strings.TrimSpace(queryZone), ".") != "" {
+		lookupZone = queryZone
+	}
+	host, err := Host(kind, lookupZone, target)
 	if err != nil {
-		return Result{Status: Error}
+		return Result{Status: Error, Error: "invalid target"}
 	}
 
 	lookupCtx, cancel := context.WithTimeout(ctx, 4*time.Second)
 	defer cancel()
 
+	start := time.Now()
 	addrs, err := resolver.Lookup(lookupCtx, host)
 	result := Interpret(addrs, err)
+	result.Duration = time.Since(start)
+	if result.Status == Error && err != nil {
+		result.Error = lookupFailure(err)
+	}
 	result.Status, _ = resolvers.Apply(zone, result.Status, result.ReturnCode)
 	return result
+}
+
+func lookupFailure(err error) string {
+	if errors.Is(err, context.DeadlineExceeded) {
+		return "timed out"
+	}
+	var dnsErr *net.DNSError
+	if errors.As(err, &dnsErr) {
+		if dnsErr.IsNotFound {
+			return ""
+		}
+		if dnsErr.IsTimeout {
+			return "timed out"
+		}
+	}
+	msg := err.Error()
+	if len(msg) > 180 {
+		msg = msg[:180]
+	}
+	return msg
 }
 
 func Host(kind, zone, target string) (string, error) {
@@ -56,12 +81,14 @@ func Host(kind, zone, target string) (string, error) {
 	}
 
 	switch kind {
-	case "ip":
-		addr, err := netip.ParseAddr(target)
+	case "ipv4", "ipv6":
+		addr, err := parseIP(target)
 		if err != nil {
 			return "", err
 		}
-		addr = addr.Unmap()
+		if (kind == "ipv4" && !addr.Is4()) || (kind == "ipv6" && addr.Is4()) {
+			return "", fmt.Errorf("dnsbl: %s does not match %s", addr, kind)
+		}
 		reversed, err := reverseIP(addr)
 		if err != nil {
 			return "", err
@@ -111,25 +138,46 @@ func Interpret(addrs []netip.Addr, lookupErr error) Result {
 }
 
 func Rollup(statuses []string) string {
-	listed, failed := false, false
+	if len(statuses) == 0 {
+		return "unknown"
+	}
+	listed, answered := false, false
 	for _, status := range statuses {
 		switch status {
 		case Listed:
 			listed = true
-		case Error:
-			failed = true
+		case Clean:
+			answered = true
 		}
 	}
 	switch {
 	case listed:
 		return Listed
-	case failed:
-		return Error
-	case len(statuses) == 0:
-		return "unknown"
-	default:
+	case answered:
 		return Clean
+	default:
+		return Error
 	}
+}
+
+// IPKind is ipv4 for an IPv4 address, including one written as an IPv4-mapped IPv6 address.
+func IPKind(target string) (string, error) {
+	addr, err := parseIP(target)
+	if err != nil {
+		return "", err
+	}
+	if addr.Is4() {
+		return "ipv4", nil
+	}
+	return "ipv6", nil
+}
+
+func parseIP(target string) (netip.Addr, error) {
+	addr, err := netip.ParseAddr(strings.TrimSpace(target))
+	if err != nil {
+		return netip.Addr{}, err
+	}
+	return addr.Unmap(), nil
 }
 
 func reverseIP(addr netip.Addr) (string, error) {

@@ -38,9 +38,14 @@ export default function Layout({ children }: { children: ReactNode }) {
                                     Seed tests
                                 </Link>
                                 {user.is_admin && (
-                                    <Link href="/admin/seed-inboxes" className="hover:text-stone-600">
-                                        Inboxes
-                                    </Link>
+                                    <>
+                                        <Link href="/admin/blocklists" className="hover:text-stone-600">
+                                            Block lists
+                                        </Link>
+                                        <Link href="/admin/seed-inboxes" className="hover:text-stone-600">
+                                            Inboxes
+                                        </Link>
+                                    </>
                                 )}
                                 <Form action="/logout" method="post">
                                     <button type="submit" className="text-stone-500 hover:text-stone-800">

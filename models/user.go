@@ -70,3 +70,9 @@ func ManageSeedInboxes() auth.Ability[User] {
 		return auth.Allow(user.IsAdmin)
 	}
 }
+
+func ManageBlocklists() auth.Ability[User] {
+	return func(_ context.Context, user *User) error {
+		return auth.Allow(user.IsAdmin)
+	}
+}

@@ -7,6 +7,80 @@ import (
 	"testing"
 )
 
+func TestReputationListsPublishTheirCodes(t *testing.T) {
+	cases := []struct {
+		zone   string
+		code   string
+		status string
+		note   string
+	}{
+		{"hostkarma.junkemailfilter.com", "127.0.0.1", "clean", "whitelist"},
+		{"hostkarma.junkemailfilter.com", "127.0.0.2", "listed", "blacklist"},
+		{"hostkarma.junkemailfilter.com", "127.0.0.3", "clean", "yellow"},
+		{"hostkarma.junkemailfilter.com", "127.0.0.4", "clean", "brown"},
+		{"hostkarma.junkemailfilter.com", "127.0.0.5", "clean", "nobl"},
+		{"hostkarma.junkemailfilter.com", "127.0.0.9", "listed", ""},
+		{"hostkarma.junkemailfilter.com", "nope", "listed", ""},
+		{"z.mailspike.net", "127.0.0.2", "listed", "spam wave"},
+		{"z.mailspike.net", "127.0.0.10", "listed", ""},
+		{"z.mailspike.net", "nope", "listed", ""},
+		{"rep.mailspike.net", "127.0.0.10", "listed", "L5"},
+		{"rep.mailspike.net", "127.0.0.11", "listed", "L4"},
+		{"rep.mailspike.net", "127.0.0.12", "listed", "L3"},
+		{"rep.mailspike.net", "127.0.0.13", "clean", "L2"},
+		{"rep.mailspike.net", "127.0.0.14", "clean", "L1"},
+		{"rep.mailspike.net", "127.0.0.15", "clean", "neutral"},
+		{"rep.mailspike.net", "127.0.0.16", "clean", "H1"},
+		{"rep.mailspike.net", "127.0.0.17", "clean", "H2"},
+		{"rep.mailspike.net", "127.0.0.18", "clean", "H3"},
+		{"rep.mailspike.net", "127.0.0.19", "clean", "H4"},
+		{"rep.mailspike.net", "127.0.0.20", "clean", "H5"},
+		{"rep.mailspike.net", "127.0.0.21", "listed", ""},
+		{"bl.mailspike.net", "127.0.0.12", "listed", "L3"},
+		{"bl.score.senderscore.com", "127.0.0.31", "listed", "botnet, no auth, pristine, suspect attachments, sender score"},
+		{"bl.score.senderscore.com", "203.0.113.1", "listed", ""},
+		{"bl.score.senderscore.com", "nope", "listed", ""},
+	}
+	for _, tc := range cases {
+		status, note := Apply(tc.zone, "listed", tc.code)
+		if status != tc.status || note != tc.note {
+			t.Fatalf("%s %s = %q %q, want %q %q", tc.zone, tc.code, status, note, tc.status, tc.note)
+		}
+	}
+}
+
+func TestAbusixDecodesReturnCodes(t *testing.T) {
+	cases := []struct {
+		zone   string
+		code   string
+		status string
+		note   string
+	}{
+		{"black.mail.abusix.zone", "127.0.0.2", "listed", "trap"},
+		{"black.mail.abusix.zone", "127.0.0.3", "listed", "low reputation"},
+		{"black.mail.abusix.zone", "127.0.0.200", "listed", "manual"},
+		{"exploit.mail.abusix.zone", "127.0.0.4", "listed", "exploit"},
+		{"authbl.mail.abusix.zone", "127.0.0.4", "listed", "exploit"},
+		{"dynamic.mail.abusix.zone", "127.0.0.11", "listed", "generic reverse DNS"},
+		{"dynamic.mail.abusix.zone", "127.0.0.12", "listed", "no reverse DNS"},
+		{"dblack.mail.abusix.zone", "127.0.1.1", "listed", "message body"},
+		{"dblack.mail.abusix.zone", "127.0.1.2", "listed", "new domain"},
+		{"dblack.mail.abusix.zone", "127.0.1.3", "listed", "short link"},
+		{"Black.mail.abusix.zone.", "127.0.0.2", "listed", "trap"},
+		{"black.mail.abusix.zone", "127.0.0.9", "listed", ""},
+		{"black.mail.abusix.zone", "127.0.2.1", "listed", ""},
+		{"black.mail.abusix.zone", "127.255.255.254", "error", ""},
+		{"black.mail.abusix.zone", "nope", "listed", ""},
+		{"zen.spamhaus.org", "127.0.0.2", "listed", ""},
+	}
+	for _, tc := range cases {
+		status, note := Apply(tc.zone, tc.status, tc.code)
+		if status != tc.status || note != tc.note || Note(tc.zone, tc.code) != tc.note {
+			t.Fatalf("%s %s = %q %q, want %q %q", tc.zone, tc.code, status, note, tc.status, tc.note)
+		}
+	}
+}
+
 func TestURIBLDecodesEveryBit(t *testing.T) {
 	bits := []struct {
 		bit  int

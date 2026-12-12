@@ -10,4 +10,11 @@ var All = []db.Migration{
 	{Name: "0001_01_01_000004_allow_multiple_seed_addresses", Run: allowMultipleSeedAddresses},
 	{Name: "0001_01_01_000005_query_uribl_multi", Run: queryURIBLMulti},
 	{Name: "0001_01_01_000006_read_surbl_multi", Run: readSURBLMulti},
+	{Name: "0001_01_01_000007_expand_blocklist_catalog", Run: expandBlocklistCatalog},
+	{Name: "0001_01_01_000008_add_blocklist_links", Run: addBlocklistLinks},
+	{Name: "0001_01_01_000009_fill_blocklist_delist_urls", Run: fillBlocklistDelistURLs},
+	{Name: "0001_01_01_000010_seed_keyed_blocklists", Run: seedKeyedBlocklists},
+	{Name: "0001_01_01_000011_split_blocklist_ip_kinds", Run: splitBlocklistIPKinds},
+	{Name: "0001_01_01_000012_remember_monitored_ip_kind", Run: rememberMonitoredIPKind},
+	{Name: "0001_01_01_000013_disable_spamrats", Run: disableSpamRATS},
 }

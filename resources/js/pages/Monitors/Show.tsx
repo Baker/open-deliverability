@@ -18,7 +18,7 @@ type Check = {
     return_code: string | null;
     note?: string;
     checked_at: string;
-    blocklist?: { name: string; zone: string } | null;
+    blocklist?: { name: string; zone: string; delist_url?: string | null } | null;
 };
 
 type Listing = {
@@ -26,6 +26,7 @@ type Listing = {
     zone: string;
     return_code?: string;
     note?: string;
+    delist_url?: string;
     started_at: string;
     ended_at?: string;
 };
@@ -107,7 +108,7 @@ export default function Show({ kind, monitor, checks, listings = [] }: Props) {
                         </div>
                         <div className="flex items-center gap-3">
                             <Status value={check.status} />
-                            {check.status === 'listed' && <Delist zone={check.blocklist?.zone} target={target} />}
+                            {check.status === 'listed' && <Delist url={check.blocklist?.delist_url} target={target} />}
                         </div>
                     </li>
                 ))}
@@ -137,7 +138,7 @@ export default function Show({ kind, monitor, checks, listings = [] }: Props) {
                                             : ' · still listed'}
                                     </p>
                                 </div>
-                                {!listing.ended_at && <Delist zone={listing.zone} target={target} />}
+                                {!listing.ended_at && <Delist url={listing.delist_url} target={target} />}
                             </li>
                         ))}
                     </ul>
@@ -150,8 +151,8 @@ export default function Show({ kind, monitor, checks, listings = [] }: Props) {
 
 Show.layout = (page: ReactNode) => pageLayout(page);
 
-function Delist({ zone, target }: { zone?: string; target?: string }) {
-    const href = removalPage(zone, target);
+function Delist({ url, target }: { url?: string | null; target?: string }) {
+    const href = delistHref(url, target);
     if (!href) return null;
 
     return (
@@ -166,25 +167,7 @@ function Delist({ zone, target }: { zone?: string; target?: string }) {
     );
 }
 
-function removalPage(zone?: string, target?: string) {
-    if (!zone || !target) return null;
-    const value = encodeURIComponent(target);
-    switch (zone) {
-        case 'zen.spamhaus.org':
-        case 'dbl.spamhaus.org':
-            return `https://check.spamhaus.org/listed/?searchterm=${value}`;
-        case 'bl.spamcop.net':
-            return `https://www.spamcop.net/w3m?action=checkblock&ip=${value}`;
-        case 'b.barracudacentral.org':
-            return 'https://www.barracudacentral.org/rbl/removal-request';
-        case 'psbl.surriel.com':
-            return `https://psbl.org/remove?ip=${value}`;
-        case 'multi.surbl.org':
-            return 'https://www.surbl.org/surbl-analysis';
-        case 'black.uribl.com':
-        case 'multi.uribl.com':
-            return 'https://admin.uribl.com/?section=lookup';
-        default:
-            return null;
-    }
+function delistHref(url?: string | null, target?: string) {
+    if (!url || !target) return null;
+    return url.replaceAll('{target}', encodeURIComponent(target));
 }

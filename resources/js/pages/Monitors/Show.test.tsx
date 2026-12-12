@@ -35,6 +35,25 @@ describe('last checked', () => {
         expect(html).toContain('This IP has not been listed.');
     });
 
+    it('fills the monitored address into the delist link', () => {
+        const html = page([
+            {
+                id: 1,
+                status: 'listed',
+                return_code: '127.0.0.2',
+                checked_at: checkedAt,
+                blocklist: {
+                    name: 'Spamhaus ZEN',
+                    zone: 'zen.spamhaus.org',
+                    delist_url: 'https://check.spamhaus.org/listed/?searchterm={target}',
+                },
+            },
+        ]);
+
+        expect(html).toContain('href="https://check.spamhaus.org/listed/?searchterm=170.203.16.123"');
+        expect(html).toContain('Delist');
+    });
+
     it('leaves the time off when nothing has been checked', () => {
         const html = page([]);
 
