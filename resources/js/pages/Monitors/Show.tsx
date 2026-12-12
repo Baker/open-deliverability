@@ -1,6 +1,7 @@
 import { Form, Link } from '@inertiajs/react';
 import { useState, type ReactNode } from 'react';
 
+import TimeCell, { Time } from '../../components/TimeCell';
 import { pageLayout } from '../../components/Layout';
 import Status from '../../components/Status';
 
@@ -18,7 +19,7 @@ type Check = {
     return_code: string | null;
     note?: string;
     checked_at: string;
-    blocklist?: { name: string; zone: string } | null;
+    blocklist?: { name: string; zone: string; delist_url?: string | null } | null;
 };
 
 type Listing = {
@@ -26,6 +27,7 @@ type Listing = {
     zone: string;
     return_code?: string;
     note?: string;
+    delist_url?: string;
     started_at: string;
     ended_at?: string;
 };
@@ -37,6 +39,12 @@ type Props = {
     listings?: Listing[];
 };
 
+const headClass =
+    'border-b border-stone-950/10 py-3 pr-4 text-base font-medium whitespace-nowrap text-stone-900 last:pr-0 sm:text-sm';
+const cellClass = 'border-b border-stone-950/5 py-3 pr-4 text-base whitespace-nowrap last:pr-0 sm:text-sm';
+const linkClass =
+    'text-stone-500 hover:text-stone-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-500';
+
 export default function Show({ kind, monitor, checks, listings = [] }: Props) {
     const target = kind === 'ip' ? monitor.address : monitor.domain;
     const checkURL = kind === 'ip' ? `/monitored-ips/${monitor.id}/checks` : `/monitored-domains/${monitor.id}/checks`;
@@ -46,102 +54,194 @@ export default function Show({ kind, monitor, checks, listings = [] }: Props) {
         const name = check.blocklist?.name ?? 'List';
         if (!latest.has(name)) latest.set(name, check);
     }
+    const results = [...latest.values()].sort(byAttention);
+    const listedCount = results.filter((check) => check.status === 'listed').length;
+    const errorCount = results.filter((check) => check.status === 'error').length;
     const lastCheckedAt = checks.reduce<string | null>((latestAt, check) => {
         if (!latestAt || check.checked_at > latestAt) return check.checked_at;
         return latestAt;
     }, null);
-    const lastChecked = lastCheckedAt ? new Date(lastCheckedAt).toLocaleString() : null;
+    const lastChecked = lastCheckedAt ? formatWhen(lastCheckedAt) : null;
     const [checkedOpen, setCheckedOpen] = useState(false);
 
     return (
-        <div>
-            <Link href="/monitors" className="text-sm text-stone-500 hover:text-stone-800">
-                Monitors
-            </Link>
-            <div className="mt-3 flex flex-wrap items-center justify-between gap-4">
-                <div className="flex flex-wrap items-center gap-3">
-                    <h1 className="font-serif text-3xl">{target}</h1>
-                    {monitor.label && (
-                        <span className="rounded-full bg-stone-100 px-2.5 py-0.5 text-sm font-medium text-stone-700">
-                            {monitor.label}
-                        </span>
-                    )}
-                </div>
-                <div className="flex items-center gap-3">
-                    <span
-                        className="relative"
-                        onMouseEnter={() => setCheckedOpen(true)}
-                        onMouseLeave={() => setCheckedOpen(false)}
-                    >
-                        <Status value={monitor.last_status} />
-                        {lastChecked && (
-                            <span
-                                role="tooltip"
-                                className={`pointer-events-none absolute top-full right-0 z-10 mt-2 whitespace-nowrap rounded-md bg-stone-900 px-2.5 py-1.5 text-xs text-white shadow-lg ${checkedOpen ? 'opacity-100' : 'opacity-0'}`}
-                            >
-                                Last checked {lastChecked}
-                            </span>
-                        )}
-                    </span>
-                    <Form action={checkURL} method="post">
-                        <button
-                            type="submit"
-                            className="rounded-md bg-stone-900 px-4 py-2 text-sm text-white hover:bg-stone-700"
+        <div className="flex flex-col gap-10">
+            <header className="flex flex-col gap-3">
+                <p className="text-base sm:text-sm">
+                    <Link href="/monitors" className={linkClass}>
+                        Monitors
+                    </Link>
+                </p>
+                <div className="flex flex-wrap items-start justify-between gap-4">
+                    <div className="flex min-w-0 flex-col gap-2">
+                        <div className="flex min-w-0 flex-wrap items-center gap-3">
+                            <h1 className="font-serif text-3xl tracking-tight text-balance">{target}</h1>
+                            {monitor.label && (
+                                <p className="rounded-full bg-stone-100 px-2.5 py-0.5 text-base font-medium text-stone-700 sm:text-sm">
+                                    {monitor.label}
+                                </p>
+                            )}
+                        </div>
+                        <p className="max-w-[56ch] text-base/7 text-pretty text-stone-600 sm:text-sm/6">
+                            {kind === 'ip'
+                                ? 'Blocklist results for this sending IP.'
+                                : 'Blocklist results for this sending domain.'}
+                        </p>
+                    </div>
+                    <div className="flex items-center gap-3">
+                        <span
+                            className="relative"
+                            onMouseEnter={() => setCheckedOpen(true)}
+                            onMouseLeave={() => setCheckedOpen(false)}
                         >
-                            Check now
-                        </button>
-                    </Form>
-                </div>
-            </div>
-            <ul className="mt-8 divide-y divide-stone-200 rounded-lg border border-stone-200 bg-white">
-                {latest.size === 0 && <li className="px-4 py-6 text-sm text-stone-500">No checks yet.</li>}
-                {[...latest.entries()].map(([name, check]) => (
-                    <li key={check.id} className="flex items-center justify-between gap-4 px-4 py-3">
-                        <div>
-                            <p className="font-medium">{name}</p>
-                            <p className="text-sm text-stone-500">
-                                {check.blocklist?.zone}
-                                {check.return_code ? ` · ${check.return_code}` : ''}
-                                {check.note ? ` · ${check.note}` : ''}
-                            </p>
-                        </div>
-                        <div className="flex items-center gap-3">
-                            <Status value={check.status} />
-                            {check.status === 'listed' && <Delist zone={check.blocklist?.zone} target={target} />}
-                        </div>
-                    </li>
-                ))}
-            </ul>
-            {checks.length > 0 && (
-                <section className="mt-10">
-                    <h2 className="font-serif text-2xl">History</h2>
-                    <ul className="mt-4 divide-y divide-stone-200 rounded-lg border border-stone-200 bg-white">
-                        {listings.length === 0 && (
-                            <li className="px-4 py-6 text-sm text-stone-500">This {watched} has not been listed.</li>
-                        )}
-                        {listings.map((listing) => (
-                            <li
-                                key={`${listing.name}-${listing.started_at}`}
-                                className="flex items-center justify-between gap-4 px-4 py-3"
-                            >
-                                <div>
-                                    <p className="font-medium">{listing.name}</p>
-                                    <p className="text-sm text-stone-500">
-                                        {listing.zone}
-                                        {listing.return_code ? ` · ${listing.return_code}` : ''}
-                                        {listing.note ? ` · ${listing.note}` : ''}
-                                        {' · '}
-                                        Listed from {new Date(listing.started_at).toLocaleString()}
-                                        {listing.ended_at
-                                            ? ` until ${new Date(listing.ended_at).toLocaleString()}`
-                                            : ' · still listed'}
-                                    </p>
+                            <Status value={monitor.last_status} />
+                            {lastChecked && (
+                                <div
+                                    role="tooltip"
+                                    className={`pointer-events-none absolute top-[calc(100%+--spacing(2))] right-0 z-10 rounded-md bg-stone-900 px-2.5 py-1.5 text-white shadow-lg ${checkedOpen ? 'opacity-100' : 'opacity-0'}`}
+                                >
+                                    <p className="text-base whitespace-nowrap sm:text-sm">Last checked {lastChecked}</p>
                                 </div>
-                                {!listing.ended_at && <Delist zone={listing.zone} target={target} />}
-                            </li>
-                        ))}
-                    </ul>
-                    {lastChecked && <p className="mt-3 text-sm text-stone-400">Last checked {lastChecked}</p>}
+                            )}
+                        </span>
+                        <Form action={checkURL} method="post">
+                            <button
+                                type="submit"
+                                className="rounded-md bg-stone-900 px-3 py-2 text-sm text-white hover:bg-stone-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-500"
+                            >
+                                Check now
+                            </button>
+                        </Form>
+                    </div>
+                </div>
+            </header>
+
+            {checks.length > 0 && (
+                <div className="@container">
+                    <div className="grid grid-cols-2 gap-x-6 gap-y-6 @min-[40rem]:grid-cols-3">
+                        <Stat
+                            label="Listed"
+                            value={listedCount}
+                            detail={listedCount === 0 ? 'None listed.' : 'On a blocklist now.'}
+                            alertValue={listedCount > 0}
+                        />
+                        <Stat
+                            label="Errors"
+                            value={errorCount}
+                            detail={errorCount === 0 ? 'None failed.' : 'Lookups that failed.'}
+                        />
+                        <Stat label="Blocklists" value={results.length} detail="In this check." />
+                    </div>
+                </div>
+            )}
+
+            <section className="flex flex-col gap-4">
+                <div className="flex flex-col gap-2">
+                    <h2 className="font-serif text-2xl tracking-tight text-balance">Latest lookups</h2>
+                    <p className="max-w-[56ch] text-base/7 text-pretty text-stone-600 sm:text-sm/6">
+                        The newest lookup on each list. Hits and failures come first.
+                    </p>
+                </div>
+                {results.length === 0 ? (
+                    <p className="text-base/7 text-pretty text-stone-500 sm:text-sm/6">No checks yet.</p>
+                ) : (
+                    <DataTable>
+                        <thead>
+                            <tr>
+                                <th className={headClass}>List</th>
+                                <th className={headClass}>Zone</th>
+                                <th className={headClass}>Code</th>
+                                <th className={headClass}>Note</th>
+                                <th className={headClass}>Result</th>
+                                <th className={`${headClass} text-right`}>Delist</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {results.map((check) => (
+                                <tr key={check.id}>
+                                    <td className={`${cellClass} font-medium text-stone-900`}>
+                                        {check.blocklist?.name ?? 'List'}
+                                    </td>
+                                    <td className={`${cellClass} text-stone-600`}>{check.blocklist?.zone}</td>
+                                    <td className={`${cellClass} text-stone-600 tabular-nums`}>
+                                        {check.return_code ?? ''}
+                                    </td>
+                                    <td className={`${cellClass} text-stone-600`}>{check.note ?? ''}</td>
+                                    <td className={cellClass}>
+                                        <Status value={check.status} />
+                                    </td>
+                                    <td className={`${cellClass} text-right`}>
+                                        {check.status === 'listed' && (
+                                            <Delist url={check.blocklist?.delist_url} target={target} />
+                                        )}
+                                    </td>
+                                </tr>
+                            ))}
+                        </tbody>
+                    </DataTable>
+                )}
+            </section>
+
+            {checks.length > 0 && (
+                <section className="flex flex-col gap-4">
+                    <div className="flex flex-col gap-2">
+                        <h2 className="font-serif text-2xl tracking-tight text-balance">History</h2>
+                        <p className="max-w-[56ch] text-base/7 text-pretty text-stone-600 sm:text-sm/6">
+                            One row for each stretch on a blocklist.
+                        </p>
+                    </div>
+                    {listings.length === 0 ? (
+                        <p className="text-base/7 text-pretty text-stone-500 sm:text-sm/6">
+                            This {watched} has not been listed.
+                        </p>
+                    ) : (
+                        <DataTable>
+                            <thead>
+                                <tr>
+                                    <th className={headClass}>List</th>
+                                    <th className={headClass}>Zone</th>
+                                    <th className={headClass}>Code</th>
+                                    <th className={headClass}>Note</th>
+                                    <th className={headClass}>From</th>
+                                    <th className={headClass}>Until</th>
+                                    <th className={`${headClass} text-right`}>Delist</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {listings.map((listing) => (
+                                    <tr key={`${listing.name}-${listing.started_at}`}>
+                                        <td className={`${cellClass} font-medium text-stone-900`}>{listing.name}</td>
+                                        <td className={`${cellClass} text-stone-600`}>{listing.zone}</td>
+                                        <td className={`${cellClass} text-stone-600 tabular-nums`}>
+                                            {listing.return_code ?? ''}
+                                        </td>
+                                        <td className={`${cellClass} text-stone-600`}>{listing.note ?? ''}</td>
+                                        <TimeCell
+                                            value={listing.started_at}
+                                            className={`${cellClass} text-stone-600 tabular-nums`}
+                                        />
+                                        {listing.ended_at ? (
+                                            <TimeCell
+                                                value={listing.ended_at}
+                                                prefix="until"
+                                                className={`${cellClass} text-stone-600 tabular-nums`}
+                                            />
+                                        ) : (
+                                            <td className={`${cellClass} text-red-700 tabular-nums`}>still listed</td>
+                                        )}
+                                        <td className={`${cellClass} text-right`}>
+                                            {!listing.ended_at && <Delist url={listing.delist_url} target={target} />}
+                                        </td>
+                                    </tr>
+                                ))}
+                            </tbody>
+                        </DataTable>
+                    )}
+                    {lastCheckedAt && (
+                        <p className="text-base/7 text-pretty text-stone-500 sm:text-sm/6">
+                            Last checked <Time value={lastCheckedAt} />
+                        </p>
+                    )}
                 </section>
             )}
         </div>
@@ -150,8 +250,55 @@ export default function Show({ kind, monitor, checks, listings = [] }: Props) {
 
 Show.layout = (page: ReactNode) => pageLayout(page);
 
-function Delist({ zone, target }: { zone?: string; target?: string }) {
-    const href = removalPage(zone, target);
+function Stat({
+    label,
+    value,
+    detail,
+    alertValue,
+}: {
+    label: string;
+    value: number;
+    detail: string;
+    alertValue?: boolean;
+}) {
+    return (
+        <div className="grid min-w-0 gap-1">
+            <p className="truncate text-base text-stone-500 sm:text-sm">{label}</p>
+            <p
+                className={`truncate font-serif text-3xl tabular-nums tracking-tight sm:text-2xl ${alertValue ? 'text-red-700' : ''}`}
+            >
+                {value.toLocaleString('en-US')}
+            </p>
+            <p className="truncate text-base text-stone-500 sm:text-sm">{detail}</p>
+        </div>
+    );
+}
+
+function DataTable({ children }: { children: ReactNode }) {
+    return (
+        <div className="-mx-6 -my-2 overflow-x-auto whitespace-nowrap">
+            <div className="inline-block min-w-full px-6 py-2 align-middle">
+                <table className="w-full text-left">{children}</table>
+            </div>
+        </div>
+    );
+}
+
+function byAttention(a: Check, b: Check) {
+    const rank = (status: string) => (status === 'listed' ? 0 : status === 'error' ? 1 : 2);
+    const byStatus = rank(a.status) - rank(b.status);
+    if (byStatus !== 0) return byStatus;
+    return (a.blocklist?.name ?? '').localeCompare(b.blocklist?.name ?? '');
+}
+
+function formatWhen(value: string): string {
+    const date = new Date(value);
+    if (Number.isNaN(date.getTime())) return '';
+    return date.toLocaleString();
+}
+
+function Delist({ url, target }: { url?: string | null; target?: string }) {
+    const href = delistHref(url, target);
     if (!href) return null;
 
     return (
@@ -159,32 +306,18 @@ function Delist({ zone, target }: { zone?: string; target?: string }) {
             href={href}
             target="_blank"
             rel="noreferrer"
-            className="shrink-0 rounded-md border border-stone-300 px-2.5 py-1 text-sm text-stone-800 hover:bg-stone-50"
+            className="relative inline-flex rounded-md border border-stone-950/10 px-2.5 py-1 text-stone-800 hover:bg-stone-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-500"
         >
+            <span
+                className="pointer-fine:hidden absolute top-1/2 left-1/2 size-[max(100%,3rem)] -translate-1/2"
+                aria-hidden="true"
+            />
             Delist
         </a>
     );
 }
 
-function removalPage(zone?: string, target?: string) {
-    if (!zone || !target) return null;
-    const value = encodeURIComponent(target);
-    switch (zone) {
-        case 'zen.spamhaus.org':
-        case 'dbl.spamhaus.org':
-            return `https://check.spamhaus.org/listed/?searchterm=${value}`;
-        case 'bl.spamcop.net':
-            return `https://www.spamcop.net/w3m?action=checkblock&ip=${value}`;
-        case 'b.barracudacentral.org':
-            return 'https://www.barracudacentral.org/rbl/removal-request';
-        case 'psbl.surriel.com':
-            return `https://psbl.org/remove?ip=${value}`;
-        case 'multi.surbl.org':
-            return 'https://www.surbl.org/surbl-analysis';
-        case 'black.uribl.com':
-        case 'multi.uribl.com':
-            return 'https://admin.uribl.com/?section=lookup';
-        default:
-            return null;
-    }
+function delistHref(url?: string | null, target?: string) {
+    if (!url || !target) return null;
+    return url.replaceAll('{target}', encodeURIComponent(target));
 }

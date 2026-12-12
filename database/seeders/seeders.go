@@ -9,12 +9,12 @@ import (
 )
 
 var All = []laravel.Seeder{
-	{Name: "blocklists", Run: blocklists},
+	{Name: "blocklists", Run: Blocklists},
 	{Name: "database", Run: database},
 }
 
 func database(ctx context.Context) error {
-	if err := blocklists(ctx); err != nil {
+	if err := Blocklists(ctx); err != nil {
 		return err
 	}
 

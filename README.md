@@ -7,7 +7,7 @@ Open Deliverability is for people who send mail and want to see the result thems
 ## Why run it yourself
 
 - The seed panel is shared, and you operate it. Add a Gmail inbox, an Outlook inbox, or any IMAP mailbox. People using the app see the addresses they should mail. The passwords stay on the operator screen.
-- Blocklist checks are plain DNS lookups. The catalog is Spamhaus ZEN, SpamCop, Barracuda, PSBL, Spamhaus DBL, SURBL, and URIBL. URIBL is one query to `multi.uribl.com`: black, grey, and red are listings, and `127.0.0.1` is a blocked query, not a listing. SURBL is the same kind of query to `multi.surbl.org`, where the return code names DM, PH, MW, CT, ABUSE, and CR. A hit is listed. A miss is clean. A timeout stays an error, so a slow lookup is never reported as clean.
+- Blocklist checks are plain DNS lookups against a seeded catalog of public IPv4, IPv6, and domain lists, including Spamhaus ZEN, SpamCop, Barracuda, PSBL, Spamhaus DBL, SURBL, and URIBL. URIBL is one query to `multi.uribl.com`: black, grey, and red are listings, and `127.0.0.1` is a blocked query, not a listing. SURBL is the same kind of query to `multi.surbl.org`, where the return code names DM, PH, MW, CT, ABUSE, and CR. A hit is listed. A miss is clean. A timeout stays an error on that list. The address is listed when any list says so, and clean when at least one list answered and none listed it.
 - Every account gets four trigger addresses on your Inbound Parse domain. The owner, or an admin, can replace all four when they have been forwarded too many times. Mail already on its way to the old addresses does not start a test.
 - The first person to register runs the panel. Everyone after that sees only their own monitors and tests.
 - The stack is small on purpose. [Laravel Go](https://laravel.com/go/), Inertia, React, and SQLite. Fork it and change the catalog.
@@ -60,9 +60,29 @@ WEBHOOK_PASS=choose-a-long-secret
 
 `laravel db:seed` also creates those two accounts, and it loads the blocklist catalog. Seed `blocklists` alone if you want your own signup to be the operator. The first account created through `/register` is that operator.
 
+## Run it in Docker
+
+```bash
+docker compose up
+```
+
+The app container migrates, runs `dev:users`, and starts the same four processes as `pnpm dev`. Sign in as `admin@example.com` or `user@example.com`. Both passwords are `password`. Open http://localhost:8000.
+
+The container still reads `.env` for the application key and the database. Compose sets `SEED_TRIGGER_DOMAIN` to `seed.localhost`. The webhook user is `inbound` and the password is `local-inbound`, unless `.env` already sets `WEBHOOK_USER` and `WEBHOOK_PASS`.
+
+SMTP is on port 2525. Copy a trigger address from the seed list page, then send to it. Accounts this stack creates use `seed.localhost`. An account that already existed keeps the addresses it has.
+
+```bash
+swaks --server localhost:2525 --to <trigger>@seed.localhost --from you@example.com
+```
+
+That does not need a public MX. Mail from the internet still needs port 25 and DNS. IMAP inboxes stay real mailboxes. Add them from the Inboxes page. The steps are in [`_docs/seed-list-testing/loading-the-seed-list.md`](_docs/seed-list-testing/loading-the-seed-list.md).
+
+Set `INBOUNDPARSE_CONTEXT` to a local checkout, such as `../inboundparse`, when Compose should build that directory instead of the GitHub repository.
+
 ## What it costs
 
-DNSBL queries go to the public lists. There is no API key and no per-lookup fee in this app.
+DNSBL queries go to the public lists. Those need no API key. Invaluement, Abusix, and SpamRATS are in the catalog and turned off. Each needs the query zone from that vendor before you enable it. The steps are in [`_docs/README.md`](_docs/README.md).
 
 Seed tests need real mailboxes. A Gmail or Outlook account with IMAP enabled, or a mailbox you own. You pay for those the same way you do today.
 

@@ -16,14 +16,33 @@ type Listing struct {
 	Zone       string     `json:"zone"`
 	ReturnCode string     `json:"return_code,omitempty"`
 	Note       string     `json:"note,omitempty"`
+	DelistURL  string     `json:"delist_url,omitempty"`
 	StartedAt  time.Time  `json:"started_at"`
 	EndedAt    *time.Time `json:"ended_at,omitempty"`
+	// pendingEnd is a clean check that the next check may undo by finding the block again.
+	pendingEnd *time.Time
 }
+
+// sweepGap joins answers from one check. They land within a few seconds.
+// The next check is minutes later.
+const sweepGap = time.Minute
 
 func CurrentChecks(checks []models.BlocklistCheck) []models.BlocklistCheck {
 	latest := make([]models.BlocklistCheck, 0)
 	index := map[int64]int{}
+	seen := map[int64]time.Time{}
 	for _, check := range checks {
+		if check.Blocklist != nil && !check.Blocklist.Enabled {
+			continue
+		}
+		if at, ok := index[check.BlocklistID]; ok && check.CheckedAt.Sub(seen[check.BlocklistID]) < sweepGap {
+			seen[check.BlocklistID] = check.CheckedAt
+			if check.Status == dnsbl.Listed || latest[at].Status != dnsbl.Listed {
+				latest[at] = check
+			}
+			continue
+		}
+		seen[check.BlocklistID] = check.CheckedAt
 		if at, ok := index[check.BlocklistID]; ok {
 			latest[at] = check
 			continue
@@ -42,42 +61,32 @@ func CurrentChecks(checks []models.BlocklistCheck) []models.BlocklistCheck {
 
 func Listings(checks []models.BlocklistCheck) []Listing {
 	open := map[int64]*Listing{}
+	runs := map[int64]*sweep{}
 	var closed []Listing
-	for _, check := range checks {
-		name, zone := "List", ""
-		if check.Blocklist != nil {
-			name, zone = check.Blocklist.Name, check.Blocklist.Zone
+	for i := range checks {
+		check := &checks[i]
+		run := runs[check.BlocklistID]
+		if run != nil && check.CheckedAt.Sub(run.last) >= sweepGap {
+			finishSweep(run, open, &closed)
+			run = nil
 		}
-		switch check.Status {
-		case dnsbl.Listed:
-			current := open[check.BlocklistID]
-			if current == nil {
-				item := Listing{Name: name, Zone: zone, StartedAt: check.CheckedAt}
-				if check.ReturnCode != nil {
-					item.ReturnCode = *check.ReturnCode
-					item.Note = resolvers.Note(zone, item.ReturnCode)
-				}
-				open[check.BlocklistID] = &item
-				continue
-			}
-			if check.ReturnCode != nil {
-				current.ReturnCode = *check.ReturnCode
-				current.Note = resolvers.Note(zone, current.ReturnCode)
-			}
-		case dnsbl.Clean:
-			current := open[check.BlocklistID]
-			if current == nil {
-				continue
-			}
-			ended := check.CheckedAt
-			current.EndedAt = &ended
-			closed = append(closed, *current)
-			delete(open, check.BlocklistID)
+		if run == nil {
+			run = newSweep(check)
+			runs[check.BlocklistID] = run
 		}
+		run.add(check)
+	}
+	for _, run := range runs {
+		finishSweep(run, open, &closed)
 	}
 
 	all := closed
 	for _, item := range open {
+		if item.pendingEnd != nil {
+			ended := *item.pendingEnd
+			item.EndedAt = &ended
+			item.pendingEnd = nil
+		}
 		all = append(all, *item)
 	}
 	slices.SortFunc(all, func(a, b Listing) int {
@@ -93,6 +102,88 @@ func Listings(checks []models.BlocklistCheck) []Listing {
 		return []Listing{}
 	}
 	return all
+}
+
+type sweep struct {
+	id      int64
+	name    string
+	zone    string
+	delist  string
+	last    time.Time
+	listed  bool
+	opened  time.Time
+	code    string
+	clean   bool
+	cleared time.Time
+}
+
+func newSweep(check *models.BlocklistCheck) *sweep {
+	run := &sweep{id: check.BlocklistID, name: "List"}
+	if check.Blocklist != nil {
+		run.name = check.Blocklist.Name
+		run.zone = check.Blocklist.Zone
+		run.delist = zoneText(check.Blocklist.DelistURL)
+	}
+	return run
+}
+
+func (run *sweep) add(check *models.BlocklistCheck) {
+	run.last = check.CheckedAt
+	switch check.Status {
+	case dnsbl.Listed:
+		if !run.listed {
+			run.opened = check.CheckedAt
+		}
+		run.listed = true
+		if check.ReturnCode != nil {
+			run.code = *check.ReturnCode
+		}
+	case dnsbl.Clean:
+		if !run.clean {
+			run.cleared = check.CheckedAt
+		}
+		run.clean = true
+	}
+}
+
+func finishSweep(run *sweep, open map[int64]*Listing, closed *[]Listing) {
+	if run.listed {
+		current := open[run.id]
+		if current == nil {
+			item := Listing{Name: run.name, Zone: run.zone, DelistURL: run.delist, StartedAt: run.opened}
+			if run.code != "" {
+				item.ReturnCode = run.code
+				item.Note = resolvers.Note(run.zone, run.code)
+			}
+			open[run.id] = &item
+			return
+		}
+		current.pendingEnd = nil
+		if run.code != "" {
+			current.ReturnCode = run.code
+			current.Note = resolvers.Note(run.zone, run.code)
+		}
+		return
+	}
+	if !run.clean {
+		return
+	}
+	current := open[run.id]
+	if current == nil {
+		return
+	}
+	// One clean check is not a delisting. The next check often finds the same block.
+	// A second clean check ends it, at the time of the first one.
+	if current.pendingEnd != nil {
+		ended := *current.pendingEnd
+		current.EndedAt = &ended
+		current.pendingEnd = nil
+		*closed = append(*closed, *current)
+		delete(open, run.id)
+		return
+	}
+	cleared := run.cleared
+	current.pendingEnd = &cleared
 }
 
 func note(check *models.BlocklistCheck) string {

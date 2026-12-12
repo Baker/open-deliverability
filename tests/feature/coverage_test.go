@@ -93,8 +93,8 @@ func TestMonitorsCanBeAddedCheckedAndRemoved(t *testing.T) {
 	signedIn.Post("/monitored-ips", url.Values{"label": {"Edge"}, "address": {"198.51.100.10"}}).AssertRedirect("/monitors")
 
 	ip, err := model.Query[models.MonitoredIP]().WhereEq("team_id", team.ID).First(client.Context())
-	if err != nil {
-		t.Fatal(err)
+	if err != nil || ip.Kind != "ipv4" {
+		t.Fatalf("kind = %s err=%v", ip.Kind, err)
 	}
 	signedIn.Post("/monitored-ips/"+itoa(ip.ID)+"/checks", nil).AssertRedirect("/monitored-ips/" + itoa(ip.ID))
 	signedIn.Get("/dashboard").AssertOK().AssertSee("198.51.100.10")
@@ -125,7 +125,7 @@ func TestTheSweepChecksEveryMonitor(t *testing.T) {
 	client := tests.New(t)
 	client.Seed("blocklists")
 	_, team := member(client, false)
-	ip := models.MonitoredIP{TeamID: team.ID, Address: "203.0.113.10", LastStatus: "unknown"}
+	ip := models.MonitoredIP{TeamID: team.ID, Kind: "ipv4", Address: "203.0.113.10", LastStatus: "unknown"}
 	domain := models.MonitoredDomain{TeamID: team.ID, Domain: "example.com", LastStatus: "unknown"}
 	if err := model.Create(client.Context(), &ip); err != nil {
 		t.Fatal(err)
@@ -133,7 +133,7 @@ func TestTheSweepChecksEveryMonitor(t *testing.T) {
 	if err := model.Create(client.Context(), &domain); err != nil {
 		t.Fatal(err)
 	}
-	host, err := dnsbl.Host("ip", "zen.spamhaus.org", ip.Address)
+	host, err := dnsbl.Host("ipv4", "zen.spamhaus.org", ip.Address)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -350,7 +350,7 @@ func TestASweepFailsWhenABlocklistDisappears(t *testing.T) {
 	client := tests.New(t)
 	client.Seed("blocklists")
 	_, team := member(client, false)
-	ip := models.MonitoredIP{TeamID: team.ID, Address: "203.0.113.10", LastStatus: "unknown"}
+	ip := models.MonitoredIP{TeamID: team.ID, Kind: "ipv4", Address: "203.0.113.10", LastStatus: "unknown"}
 	if err := model.Create(client.Context(), &ip); err != nil {
 		t.Fatal(err)
 	}

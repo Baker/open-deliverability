@@ -3,6 +3,7 @@ import type { ReactNode } from 'react';
 
 import { pageLayout } from '../../components/Layout';
 import Status from '../../components/Status';
+import { Time } from '../../components/TimeCell';
 
 type SeedTest = {
     id: number;
@@ -82,9 +83,12 @@ export default function Show({ test, placements }: Props) {
                                     {placement.metadata?.flags?.length
                                         ? ` · ${placement.metadata.flags.join(', ')}`
                                         : ''}
-                                    {placement.metadata?.internal_date
-                                        ? ` · ${new Date(placement.metadata.internal_date).toLocaleString()}`
-                                        : ''}
+                                    {placement.metadata?.internal_date && (
+                                        <>
+                                            {' · '}
+                                            <Time value={placement.metadata.internal_date} />
+                                        </>
+                                    )}
                                 </p>
                             </div>
                             <Status value={placement.status} />

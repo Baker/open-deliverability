@@ -10,6 +10,7 @@ import (
 	"go.laravel.com/web"
 
 	"app/actions"
+	"app/dnsbl"
 	"app/models"
 )
 
@@ -35,7 +36,11 @@ func Store(r *web.Request) *web.Response {
 		return web.Fail(err)
 	}
 
-	ip := models.MonitoredIP{TeamID: teamID, Label: form.Label, Address: form.Address, LastStatus: "unknown"}
+	kind, err := dnsbl.IPKind(form.Address)
+	if err != nil {
+		return web.Fail(err)
+	}
+	ip := models.MonitoredIP{TeamID: teamID, Label: form.Label, Address: form.Address, Kind: kind, LastStatus: "unknown"}
 	if err := model.Create(r, &ip); err != nil {
 		return web.Fail(err)
 	}

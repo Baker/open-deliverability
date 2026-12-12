@@ -27,6 +27,18 @@ export default defineConfig({
         tailwindcss(),
         wgslVitePlugin(),
     ]),
+    test: {
+        coverage: {
+            provider: 'v8',
+            reporter: ['text', 'text-summary'],
+            include: ['resources/js/**/*.{ts,tsx}'],
+            exclude: ['resources/js/**/*.test.{ts,tsx}', 'resources/js/app.tsx', 'resources/js/welcome/terrain.ts'],
+            thresholds: {
+                statements: 95,
+                lines: 95,
+            },
+        },
+    },
     server: {
         // localhost is IPv6-first here, so listen on both families. Pages opened
         // by another host load these files through the app, which avoids a

@@ -7,6 +7,7 @@ type MonitoredIP struct {
 	TeamID     int64     `json:"team_id"`
 	Label      string    `json:"label"`
 	Address    string    `json:"address"`
+	Kind       string    `json:"kind"`
 	LastStatus string    `json:"last_status"`
 	CreatedAt  time.Time `json:"created_at"`
 	UpdatedAt  time.Time `json:"updated_at"`

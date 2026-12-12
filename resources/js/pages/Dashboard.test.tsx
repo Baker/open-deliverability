@@ -33,7 +33,8 @@ describe('recent checks', () => {
 
         expect(html).toContain('href="/monitored-ips/2"');
         expect(html).toContain('203.0.113.10');
-        expect(html).toContain(new Date(checkedAt).toLocaleString());
+        expect(html).toMatch(/ago|yesterday/);
+        expect(html).not.toContain(new Date(checkedAt).toLocaleString());
         expect(html).toContain('0/4');
         expect(html).toContain('clean');
         expect(html).toContain('href="/monitored-domains/4"');
@@ -62,5 +63,69 @@ describe('recent checks', () => {
         expect(html).toContain('1/4');
         expect(html).toContain('error');
         expect(html).toContain('href="/monitored-ips/9"');
+    });
+
+    it('shows which monitors are listed and that a lookup error is not a hit', () => {
+        const html = renderToStaticMarkup(
+            <Dashboard
+                counts={{ ips: 2, domains: 1, listed_ips: 1, listed_domains: 0 }}
+                listed={[{ kind: 'ip', id: 1, label: 'Mail', target: '203.0.113.10' }]}
+                checks={[]}
+                tests={[
+                    {
+                        id: 3,
+                        subject: 'Launch',
+                        from_address: 'news@example.com',
+                        status: 'open',
+                        received_at: '',
+                        placements_count: 2,
+                        placements: { spam: 1, inbox: 2 },
+                    },
+                ]}
+            />,
+        );
+
+        expect(html).toContain('Mail');
+        expect(html).toContain('>IP<');
+        expect(html).toContain('1 listed.');
+        expect(html).toContain('None listed.');
+        expect(html).toContain('text-red-700');
+        expect(html).toContain('A lookup error is not a hit.');
+        expect(html).toContain('2 inbox, 1 spam');
+        expect(html).toContain('href="/seed-tests/3"');
+    });
+
+    it('counts several listings and a seed that has not reported a folder', () => {
+        const html = renderToStaticMarkup(
+            <Dashboard
+                counts={{ ips: 4, domains: 2, listed_ips: 2, listed_domains: 0 }}
+                listed={[{ kind: 'cidr', id: 9, label: '', target: '203.0.113.0/24' }]}
+                checks={[]}
+                tests={[
+                    {
+                        id: 1,
+                        subject: 'One',
+                        from_address: 'a@b.c',
+                        status: 'open',
+                        received_at: '',
+                        placements_count: 1,
+                    },
+                    {
+                        id: 2,
+                        subject: 'Many',
+                        from_address: 'c@d.e',
+                        status: 'open',
+                        received_at: '',
+                        placements_count: 4,
+                        placements: {},
+                    },
+                ]}
+            />,
+        );
+
+        expect(html).toContain('2 listed.');
+        expect(html).toContain('cidr');
+        expect(html).toContain('1 seed inbox');
+        expect(html).toContain('4 seed inboxes');
     });
 });
