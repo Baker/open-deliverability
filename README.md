@@ -60,6 +60,26 @@ WEBHOOK_PASS=choose-a-long-secret
 
 `laravel db:seed` also creates those two accounts, and it loads the blocklist catalog. Seed `blocklists` alone if you want your own signup to be the operator. The first account created through `/register` is that operator.
 
+## Run it in Docker
+
+```bash
+docker compose up
+```
+
+The app container migrates, runs `dev:users`, and starts the same four processes as `pnpm dev`. Sign in as `admin@example.com` or `user@example.com`. Both passwords are `password`. Open http://localhost:8000.
+
+The container still reads `.env` for the application key and the database. Compose sets `SEED_TRIGGER_DOMAIN` to `seed.localhost`. The webhook user is `inbound` and the password is `local-inbound`, unless `.env` already sets `WEBHOOK_USER` and `WEBHOOK_PASS`.
+
+SMTP is on port 2525. Copy a trigger address from the seed list page, then send to it. Accounts this stack creates use `seed.localhost`. An account that already existed keeps the addresses it has.
+
+```bash
+swaks --server localhost:2525 --to <trigger>@seed.localhost --from you@example.com
+```
+
+That does not need a public MX. Mail from the internet still needs port 25 and DNS. IMAP inboxes stay real mailboxes. Add them from the Inboxes page. The steps are in [`_docs/seed-list-testing/loading-the-seed-list.md`](_docs/seed-list-testing/loading-the-seed-list.md).
+
+Set `INBOUNDPARSE_CONTEXT` to a local checkout, such as `../inboundparse`, when Compose should build that directory instead of the GitHub repository.
+
 ## What it costs
 
 DNSBL queries go to the public lists. Those need no API key. Invaluement, Abusix, and SpamRATS are in the catalog and turned off. Each needs the query zone from that vendor before you enable it. The steps are in [`_docs/README.md`](_docs/README.md).

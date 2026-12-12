@@ -1,0 +1,34 @@
+# Toolchain for local development. The repository is bind-mounted at /app
+# so the server, queue, scheduler, and Vite share one filesystem.
+FROM node:22-bookworm AS node
+
+FROM golang:1.27-bookworm
+
+RUN apt-get update \
+	&& apt-get install -y --no-install-recommends ca-certificates curl git \
+	&& rm -rf /var/lib/apt/lists/*
+
+ENV COREPACK_ENABLE_DOWNLOAD_PROMPT=0
+
+COPY --from=node /usr/local/bin/node /usr/local/bin/node
+COPY --from=node /usr/local/lib/node_modules /usr/local/lib/node_modules
+RUN ln -sf ../lib/node_modules/npm/bin/npm-cli.js /usr/local/bin/npm \
+	&& ln -sf ../lib/node_modules/npm/bin/npx-cli.js /usr/local/bin/npx \
+	&& ln -sf ../lib/node_modules/corepack/dist/corepack.js /usr/local/bin/corepack \
+	&& corepack enable \
+	&& corepack prepare pnpm@12.8.1 --activate \
+	&& pnpm config set store-dir /pnpm/store
+
+# The repo is bind-mounted and owned by the host user, so Go's VCS stamp
+# fails inside the container. The running app does not need that stamp.
+ENV GOCACHE=/go/build-cache \
+	GOMODCACHE=/go/pkg/mod \
+	GOFLAGS=-buildvcs=false \
+	npm_config_store_dir=/pnpm/store
+
+WORKDIR /app
+
+COPY docker/dev-entrypoint.sh /usr/local/bin/dev-entrypoint
+RUN chmod +x /usr/local/bin/dev-entrypoint
+
+ENTRYPOINT ["dev-entrypoint"]

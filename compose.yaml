@@ -1,0 +1,51 @@
+# One app container runs the server, queue, scheduler, and Vite. SQLite and
+# Vite's public/hot file need those processes on the same filesystem.
+# Set INBOUNDPARSE_CONTEXT to a local checkout, such as ../inboundparse,
+# to build that tree instead of the GitHub repository.
+
+x-webhook: &webhook
+    WEBHOOK_USER: ${WEBHOOK_USER:-inbound}
+    WEBHOOK_PASS: ${WEBHOOK_PASS:-local-inbound}
+
+services:
+    app:
+        build:
+            context: .
+            dockerfile: Dockerfile.dev
+        ports:
+            - '8000:8000'
+            - '5173:5173'
+        volumes:
+            - .:/app
+            - go-mod:/go/pkg/mod
+            - go-build:/go/build-cache
+            - pnpm-store:/pnpm/store
+        environment:
+            <<: *webhook
+            SERVER_HOST: 0.0.0.0
+            APP_ENV: local
+            APP_URL: http://localhost:8000
+            SEED_TRIGGER_DOMAIN: seed.localhost
+        # Blocklist lookups use this container's resolver. If a sweep comes back
+        # SERVFAIL, set dns to an uplink resolver. Docker's forwarder is the same
+        # kind of stub that 127.0.0.53 was on the host.
+        # dns:
+        #   - 203.0.113.53
+
+    inboundparse:
+        build:
+            context: ${INBOUNDPARSE_CONTEXT:-https://github.com/Baker/inboundparse.git}
+        ports:
+            - '2525:25'
+        environment:
+            <<: *webhook
+            WEBHOOK_URL: http://app:8000/api/webhooks/inbound-parse
+            CF_Token: ''
+            CF_Zone_ID: ''
+        depends_on:
+            - app
+
+volumes:
+    go-mod:
+    go-build:
+    pnpm-store:
