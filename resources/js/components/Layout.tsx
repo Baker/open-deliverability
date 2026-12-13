@@ -29,17 +29,38 @@ export default function Layout({ children }: { children: ReactNode }) {
         document.getElementById(id)?.scrollIntoView();
     }, [url]);
 
+    if (!user || isMarketing(url)) {
+        return (
+            <div className="flex h-dvh flex-col bg-stone-50 text-stone-900 dark:bg-stone-950 dark:text-stone-100">
+                <PublicHeader name={name} user={user} />
+                <div className="flex-1 overflow-y-auto">
+                    <div className="flex min-h-full flex-col">
+                        <main className="mx-auto w-full max-w-5xl flex-1 px-6 py-10">
+                            {typeof flash?.toast === 'string' && (
+                                <p className="mb-6 rounded-md border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-900 dark:border-emerald-900 dark:bg-emerald-950 dark:text-emerald-200">
+                                    {flash.toast}
+                                </p>
+                            )}
+                            {children}
+                        </main>
+                        <Footer />
+                    </div>
+                </div>
+            </div>
+        );
+    }
+
     return (
         <div className="flex h-dvh bg-stone-50 text-stone-900 dark:bg-stone-950 dark:text-stone-100">
             <aside className="hidden h-full w-56 shrink-0 flex-col border-r border-stone-200 bg-white md:flex dark:border-stone-800 dark:bg-stone-900 dark:inset-ring dark:inset-ring-white/5">
-                <Link href="/" className="px-5 pt-6 pb-2 font-serif text-xl tracking-tight">
+                <Link href="/dashboard" className="px-5 pt-6 pb-2 font-serif text-xl tracking-tight">
                     {name}
                 </Link>
                 <Navigation user={user} url={url} onNavigate={closeMenu} />
             </aside>
             <div className="flex min-h-0 min-w-0 flex-1 flex-col">
                 <header className="z-50 flex items-center justify-between border-b border-stone-200 bg-white px-4 py-3 md:hidden dark:border-stone-800 dark:bg-stone-900 dark:inset-ring dark:inset-ring-white/5">
-                    <Link href="/" onClick={closeMenu} className="font-serif text-xl tracking-tight">
+                    <Link href="/dashboard" onClick={closeMenu} className="font-serif text-xl tracking-tight">
                         {name}
                     </Link>
                     <div className="flex items-center gap-1">
@@ -78,17 +99,7 @@ export default function Layout({ children }: { children: ReactNode }) {
                                 )}
                                 {children}
                             </main>
-                            <footer className="border-t border-stone-200 dark:border-stone-800">
-                                <p className="mx-auto max-w-5xl px-6 py-6 text-xs text-stone-500 dark:text-stone-400">
-                                    © 2026{' '}
-                                    <a
-                                        href="https://baker-assets.com/"
-                                        className="hover:text-stone-800 dark:hover:text-stone-200"
-                                    >
-                                        Baker Assets LLC
-                                    </a>
-                                </p>
-                            </footer>
+                            <Footer />
                         </div>
                     </div>
                 </div>
@@ -101,29 +112,61 @@ export function pageLayout(page: ReactNode) {
     return <Layout>{page}</Layout>;
 }
 
-function Navigation({ user, url, onNavigate }: { user: User | null; url: string; onNavigate: () => void }) {
-    if (!user) {
-        return (
-            <nav className="flex min-h-0 flex-1 flex-col px-3 pb-4 text-sm">
-                <div className="flex min-h-0 flex-1 flex-col gap-1 overflow-y-auto">
-                    <NavLink href="/login" url={url} onNavigate={onNavigate}>
-                        Log in
-                    </NavLink>
-                    <Link
-                        href="/register"
-                        onClick={onNavigate}
-                        className="mt-2 rounded-md bg-stone-900 px-3 py-2 text-center text-white hover:bg-stone-700 dark:bg-stone-100 dark:text-stone-900 dark:hover:bg-stone-300"
-                    >
-                        Create account
-                    </Link>
-                </div>
-                <div className="shrink-0 pt-4">
-                    <ThemeToggle />
-                </div>
-            </nav>
-        );
-    }
+function isMarketing(url: string) {
+    const path = pathOf(url);
+    return path === '/' || path === '/login' || path === '/register';
+}
 
+function PublicHeader({ name, user }: { name: string; user: User | null }) {
+    return (
+        <header className="flex items-center justify-between gap-3 px-4 py-4 sm:px-6">
+            <Link href={user ? '/dashboard' : '/'} className="min-w-0 truncate font-serif text-lg tracking-tight sm:text-xl">
+                {name}
+            </Link>
+            <div className="flex shrink-0 items-center gap-1 sm:gap-2">
+                {user ? (
+                    <Link
+                        href="/dashboard"
+                        className="rounded-md px-3 py-1.5 text-sm hover:bg-stone-100 dark:hover:bg-stone-800"
+                    >
+                        Dashboard
+                    </Link>
+                ) : (
+                    <>
+                        <Link
+                            href="/login"
+                            className="rounded-md px-3 py-1.5 text-sm text-stone-600 hover:bg-stone-100 dark:text-stone-300 dark:hover:bg-stone-800"
+                        >
+                            Log in
+                        </Link>
+                        <Link
+                            href="/register"
+                            className="rounded-md bg-stone-900 px-3 py-1.5 text-sm text-white hover:bg-stone-700 dark:bg-stone-100 dark:text-stone-900 dark:hover:bg-stone-300"
+                        >
+                            Create account
+                        </Link>
+                    </>
+                )}
+                <ThemeToggle compact />
+            </div>
+        </header>
+    );
+}
+
+function Footer() {
+    return (
+        <footer className="border-t border-stone-200 dark:border-stone-800">
+            <p className="mx-auto max-w-5xl px-6 py-6 text-xs text-stone-500 dark:text-stone-400">
+                © 2026{' '}
+                <a href="https://baker-assets.com/" className="hover:text-stone-800 dark:hover:text-stone-200">
+                    Baker Assets LLC
+                </a>
+            </p>
+        </footer>
+    );
+}
+
+function Navigation({ user, url, onNavigate }: { user: User; url: string; onNavigate: () => void }) {
     return (
         <nav className="flex min-h-0 flex-1 flex-col px-3 pb-4 text-sm">
             <div className="flex min-h-0 flex-1 flex-col gap-1 overflow-y-auto">

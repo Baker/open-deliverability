@@ -80,10 +80,18 @@ describe('layout', () => {
     it('shows the guest links, an admin nav, and a toast', () => {
         page.props.auth.user = null;
         page.flash = {};
-        expect(renderToStaticMarkup(<Layout>Hi</Layout>)).toContain('Create account');
+        page.url = '/';
+        const guest = renderToStaticMarkup(<Layout>Hi</Layout>);
+        expect(guest).toContain('Create account');
+        expect(guest).toContain('Log in');
+        expect(guest).not.toContain('<aside');
+        expect(guest).not.toContain('Menu');
+        expect(guest).toMatch(/href="\/"[^>]*>Open Deliverability/);
 
         page.props.auth.user = { id: 1, name: 'Ada', email: 'ada@example.com', is_admin: false };
-        expect(renderToStaticMarkup(<Layout>Hi</Layout>)).not.toContain('Blocklists');
+        const home = renderToStaticMarkup(<Layout>Hi</Layout>);
+        expect(home).not.toContain('Blocklists');
+        expect(home).toMatch(/href="\/dashboard"[^>]*>Open Deliverability/);
 
         page.props.auth.user = { id: 1, name: 'Ada', email: 'ada@example.com', is_admin: true };
         page.flash = { toast: 'Saved.' };
@@ -91,6 +99,8 @@ describe('layout', () => {
         const html = renderToStaticMarkup(<Layout>Hi</Layout>);
         expect(html).toContain('Blocklists');
         expect(html).toContain('Saved.');
+        expect(html).toMatch(/href="\/dashboard"[^>]*>Open Deliverability/);
+        expect(html).not.toMatch(/href="\/"[^>]*>Open Deliverability/);
         expect(html).toMatch(/aria-current="page"[^>]*href="\/monitored-ips"/);
         expect(html).toContain('Domains');
         expect(html).toContain('Groups');
