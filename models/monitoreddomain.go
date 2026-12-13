@@ -13,6 +13,7 @@ type MonitoredDomain struct {
 
 	Team   *Team            `json:"team,omitzero" model:"belongs_to"`
 	Checks []BlocklistCheck `json:"checks,omitzero" model:"morph_many,name=target"`
+	Groups []Group          `json:"groups,omitzero" model:"belongs_to_many"`
 }
 
 func (*MonitoredDomain) blocklistTarget() {}

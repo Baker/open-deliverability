@@ -1,79 +1,9 @@
 import { Form, Link } from '@inertiajs/react';
-import type { ReactNode } from 'react';
 
 import ConfirmDelete from '../../components/ConfirmDelete';
-import { pageLayout } from '../../components/Layout';
 import Status from '../../components/Status';
 
-type IP = { id: number; label: string; address: string; last_status: string };
-type Domain = { id: number; label: string; domain: string; last_status: string };
-
-type Props = { ips: IP[]; domains: Domain[] };
-
-export default function Index({ ips, domains }: Props) {
-    return (
-        <div className="space-y-12">
-            <div>
-                <h1 className="font-serif text-3xl">Monitors</h1>
-                <p className="mt-2 text-sm text-stone-600">
-                    IPs and domains checked against the public blocklist catalog.
-                </p>
-            </div>
-
-            <section>
-                <h2 className="font-serif text-2xl">IP addresses</h2>
-                <AddMonitor
-                    action="/monitored-ips"
-                    submit="Add IP"
-                    fields={[
-                        { label: 'Label', name: 'label' },
-                        { label: 'Address', name: 'address' },
-                    ]}
-                />
-                <MonitorList
-                    rows={ips.map((ip) => ({
-                        id: ip.id,
-                        href: `/monitored-ips/${ip.id}`,
-                        title: ip.address,
-                        label: ip.label,
-                        status: ip.last_status,
-                        remove: `/monitored-ips/${ip.id}`,
-                        kind: 'address' as const,
-                    }))}
-                    empty="No IP addresses yet."
-                />
-            </section>
-
-            <section>
-                <h2 className="font-serif text-2xl">Domains</h2>
-                <AddMonitor
-                    action="/monitored-domains"
-                    submit="Add domain"
-                    fields={[
-                        { label: 'Label', name: 'label' },
-                        { label: 'Domain', name: 'domain' },
-                    ]}
-                />
-                <MonitorList
-                    rows={domains.map((domain) => ({
-                        id: domain.id,
-                        href: `/monitored-domains/${domain.id}`,
-                        title: domain.domain,
-                        label: domain.label,
-                        status: domain.last_status,
-                        remove: `/monitored-domains/${domain.id}`,
-                        kind: 'domain' as const,
-                    }))}
-                    empty="No domains yet."
-                />
-            </section>
-        </div>
-    );
-}
-
-Index.layout = (page: ReactNode) => pageLayout(page);
-
-function AddMonitor({
+export function AddMonitor({
     action,
     submit,
     fields,
@@ -117,7 +47,7 @@ function AddMonitor({
     );
 }
 
-function MonitorList({
+export function MonitorList({
     rows,
     empty,
 }: {
@@ -137,11 +67,15 @@ function MonitorList({
             {rows.length === 0 && <li className="px-4 py-6 text-sm text-stone-500">{empty}</li>}
             {rows.map((row) => (
                 <li key={row.id} className="flex items-center justify-between gap-4 px-4 py-3">
-                    <div>
-                        <Link href={row.href} className="font-medium hover:underline">
+                    <div className="flex min-w-0 items-center gap-2">
+                        <Link href={row.href} className="min-w-0 truncate font-medium hover:underline">
                             {row.title}
                         </Link>
-                        {row.label && <p className="text-sm text-stone-500">{row.label}</p>}
+                        {row.label && (
+                            <span className="max-w-40 shrink-0 truncate rounded-full bg-stone-100 px-2 py-0.5 text-sm font-medium text-stone-700">
+                                {row.label}
+                            </span>
+                        )}
                     </div>
                     <div className="flex items-center gap-3">
                         <Status value={row.status} />

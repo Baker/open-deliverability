@@ -115,9 +115,14 @@ export default function Dashboard({ counts, listed, checks, tests }: Props) {
                 <div className="flex flex-col gap-2">
                     <div className="flex items-baseline justify-between gap-4 text-base sm:text-sm">
                         <h2 className="min-w-0 font-serif text-2xl tracking-tight text-balance">Recent checks</h2>
-                        <Link href="/monitors" className={sectionLinkClass}>
-                            All monitors
-                        </Link>
+                        <span className="flex shrink-0 items-center gap-4">
+                            <Link href="/monitored-ips" className={sectionLinkClass}>
+                                IP addresses
+                            </Link>
+                            <Link href="/monitored-domains" className={sectionLinkClass}>
+                                Domains
+                            </Link>
+                        </span>
                     </div>
                     <p className="max-w-[56ch] text-base/7 text-pretty text-stone-600 sm:text-sm/6">
                         The newest scan of each monitor. The fraction is lists that returned a hit. A lookup error is

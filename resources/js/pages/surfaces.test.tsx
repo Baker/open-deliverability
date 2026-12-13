@@ -6,7 +6,10 @@ import Login from './Auth/Login';
 import Register from './Auth/Register';
 import Dashboard from './Dashboard';
 import ErrorPage from './Error';
-import Monitors from './Monitors/Index';
+import Groups from './Groups/Index';
+import GroupShow from './Groups/Show';
+import MonitorDomains from './Monitors/Domains';
+import MonitorIPs from './Monitors/IPs';
 import MonitorShow from './Monitors/Show';
 import SeedList from './Seeds/List';
 import SeedIndex from './Seeds/Index';
@@ -48,18 +51,67 @@ describe('pages render their main states', () => {
     });
 
     it('renders monitors, seed tests, and the seed list', () => {
-        const monitors = renderToStaticMarkup(
-            <Monitors
-                ips={[{ id: 1, label: 'Mail', address: '203.0.113.10', last_status: 'clean' }]}
-                domains={[{ id: 2, label: '', domain: 'news.example', last_status: 'listed' }]}
+        const ips = renderToStaticMarkup(
+            <MonitorIPs ips={[{ id: 1, label: 'Mail', address: '203.0.113.10', last_status: 'clean' }]} />,
+        );
+        expect(ips).toContain('203.0.113.10');
+        expect(ips).toContain('Remove 203.0.113.10?');
+        const domains = renderToStaticMarkup(
+            <MonitorDomains domains={[{ id: 2, label: '', domain: 'news.example', last_status: 'listed' }]} />,
+        );
+        expect(domains).toContain('Remove news.example?');
+
+        expect(renderToStaticMarkup(<MonitorIPs ips={[]} />)).toContain('No IP addresses yet.');
+        expect(renderToStaticMarkup(<MonitorDomains domains={[]} />)).toContain('No domains yet.');
+
+        const groups = renderToStaticMarkup(
+            <Groups
+                groups={[{ id: 4, name: 'Warmup', description: 'Shared senders', ips_count: 2, domains_count: 1 }]}
             />,
         );
-        expect(monitors).toContain('203.0.113.10');
-        expect(monitors).toContain('Remove news.example?');
+        expect(groups).toContain('Warmup');
+        expect(groups).toContain('Shared senders');
+        expect(groups).toContain('2 IPs and 1 domain');
+        expect(renderToStaticMarkup(<Groups groups={[]} />)).toContain('No groups yet.');
 
-        const emptyMonitors = renderToStaticMarkup(<Monitors ips={[]} domains={[]} />);
-        expect(emptyMonitors).toContain('No IP addresses yet.');
-        expect(emptyMonitors).toContain('No domains yet.');
+        const group = renderToStaticMarkup(
+            <GroupShow
+                group={{
+                    id: 4,
+                    name: 'Warmup',
+                    description: 'Shared senders',
+                    ips: [{ id: 1, label: 'Edge', address: '203.0.113.10', last_status: 'clean' }],
+                    domains: [{ id: 2, label: '', domain: 'news.example', last_status: 'listed' }],
+                }}
+                available_ips={[{ id: 3, label: '', address: '2001:db8::1', last_status: 'unknown' }]}
+                available_domains={[{ id: 6, label: 'Site', domain: 'www.example', last_status: 'clean' }]}
+            />,
+        );
+        expect(group).toContain('203.0.113.10');
+        expect(group).toContain('Shared senders');
+        expect(group).toContain('aria-label="Edit"');
+        expect(group).toContain('news.example');
+        expect(group).toContain('Choose an IP');
+        expect(group).toContain('Choose a domain');
+        expect(group).toContain('Remove 203.0.113.10?');
+
+        const emptyGroup = renderToStaticMarkup(
+            <GroupShow
+                group={{
+                    id: 5,
+                    name: 'Empty',
+                    ips: [],
+                    domains: [{ id: 2, label: '', domain: 'news.example', last_status: 'listed' }],
+                }}
+                available_ips={[]}
+                available_domains={[]}
+            />,
+        );
+        expect(emptyGroup).toContain('No IP addresses in this group.');
+        expect(emptyGroup).toContain('Add IP addresses on');
+        expect(emptyGroup).toContain('Every monitored domain is in this group.');
+        expect(emptyGroup).toContain('/monitored-ips');
+        expect(emptyGroup).toContain('/monitored-domains');
 
         const tests = renderToStaticMarkup(
             <SeedIndex
@@ -143,7 +195,14 @@ describe('pages render their main states', () => {
         const monitor = renderToStaticMarkup(
             <MonitorShow
                 kind="domain"
-                monitor={{ id: 2, label: 'News', domain: 'news.example', last_status: 'listed' }}
+                monitor={{
+                    id: 2,
+                    label: 'News',
+                    domain: 'news.example',
+                    last_status: 'listed',
+                    groups: [{ id: 4, name: 'Warmup' }],
+                }}
+                groups={[{ id: 4, name: 'Warmup' }]}
                 checks={[
                     {
                         id: 1,
@@ -177,6 +236,9 @@ describe('pages render their main states', () => {
             />,
         );
         expect(monitor).toContain('news.example');
+        expect(monitor).toContain('aria-label="Edit"');
+        expect(monitor).toContain('aria-label="Remove"');
+        expect(monitor).toContain('Warmup');
         expect(monitor).toContain('still listed');
         expect(monitor).toContain('until');
         expect(monitor).toContain('https://example.test/?q=news.example');

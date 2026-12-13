@@ -1,9 +1,13 @@
 import { Form, Link } from '@inertiajs/react';
-import { useState, type ReactNode } from 'react';
+import { useEffect, useId, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 
+import ConfirmDelete from '../../components/ConfirmDelete';
+import EditorDialog from '../../components/EditorDialog';
 import TimeCell, { Time } from '../../components/TimeCell';
 import { pageLayout } from '../../components/Layout';
 import Status from '../../components/Status';
+
+type GroupOption = { id: number; name: string };
 
 type Monitor = {
     id: number;
@@ -11,6 +15,7 @@ type Monitor = {
     address?: string;
     domain?: string;
     last_status: string;
+    groups?: GroupOption[];
 };
 
 type Check = {
@@ -35,6 +40,7 @@ type Listing = {
 type Props = {
     kind: 'ip' | 'domain';
     monitor: Monitor;
+    groups?: GroupOption[];
     checks: Check[];
     listings?: Listing[];
 };
@@ -45,10 +51,11 @@ const cellClass = 'border-b border-stone-950/5 py-3 pr-4 text-base whitespace-no
 const linkClass =
     'text-stone-500 hover:text-stone-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-500';
 
-export default function Show({ kind, monitor, checks, listings = [] }: Props) {
+export default function Show({ kind, monitor, groups = [], checks, listings = [] }: Props) {
     const target = kind === 'ip' ? monitor.address : monitor.domain;
-    const checkURL = kind === 'ip' ? `/monitored-ips/${monitor.id}/checks` : `/monitored-domains/${monitor.id}/checks`;
+    const base = kind === 'ip' ? `/monitored-ips/${monitor.id}` : `/monitored-domains/${monitor.id}`;
     const watched = kind === 'ip' ? 'IP' : 'domain';
+    const memberIDs = new Set((monitor.groups ?? []).map((group) => group.id));
     const latest = new Map<string, Check>();
     for (const check of checks) {
         const name = check.blocklist?.name ?? 'List';
@@ -63,13 +70,14 @@ export default function Show({ kind, monitor, checks, listings = [] }: Props) {
     }, null);
     const lastChecked = lastCheckedAt ? formatWhen(lastCheckedAt) : null;
     const [checkedOpen, setCheckedOpen] = useState(false);
+    const columns = useLookupColumns();
 
     return (
         <div className="flex flex-col gap-10">
             <header className="flex flex-col gap-3">
                 <p className="text-base sm:text-sm">
-                    <Link href="/monitors" className={linkClass}>
-                        Monitors
+                    <Link href={kind === 'ip' ? '/monitored-ips' : '/monitored-domains'} className={linkClass}>
+                        {kind === 'ip' ? 'IP addresses' : 'Domains'}
                     </Link>
                 </p>
                 <div className="flex flex-wrap items-start justify-between gap-4">
@@ -104,7 +112,60 @@ export default function Show({ kind, monitor, checks, listings = [] }: Props) {
                                 </div>
                             )}
                         </span>
-                        <Form action={checkURL} method="post">
+                        <EditorDialog title={`Edit ${watched}`} action={base}>
+                            {({ errors }) => (
+                                <>
+                                    <label className="block text-sm">
+                                        <span className="font-medium text-stone-700">Label</span>
+                                        <input
+                                            key={monitor.label}
+                                            name="label"
+                                            defaultValue={monitor.label}
+                                            aria-invalid={errors.label ? true : undefined}
+                                            className="mt-1 w-full rounded-md border border-stone-300 bg-white px-3 py-2"
+                                        />
+                                        {errors.label && (
+                                            <span className="mt-1 block text-sm text-red-700">{errors.label}</span>
+                                        )}
+                                    </label>
+                                    <fieldset className="mt-4">
+                                        <legend className="text-sm font-medium text-stone-700">Groups</legend>
+                                        {groups.length === 0 ? (
+                                            <p className="mt-1 text-sm text-stone-600">
+                                                No groups yet.{' '}
+                                                <Link href="/groups" className="underline hover:text-stone-800">
+                                                    Create one
+                                                </Link>
+                                                .
+                                            </p>
+                                        ) : (
+                                            <ul
+                                                key={[...memberIDs].sort((a, b) => a - b).join(',')}
+                                                className="mt-2 max-h-48 space-y-1 overflow-y-auto"
+                                            >
+                                                {groups.map((group) => (
+                                                    <li key={group.id}>
+                                                        <label className="flex items-center gap-2 text-sm">
+                                                            <input
+                                                                type="checkbox"
+                                                                name="group_id[]"
+                                                                value={group.id}
+                                                                defaultChecked={memberIDs.has(group.id)}
+                                                            />
+                                                            {group.name}
+                                                        </label>
+                                                    </li>
+                                                ))}
+                                            </ul>
+                                        )}
+                                    </fieldset>
+                                </>
+                            )}
+                        </EditorDialog>
+                        <ConfirmDelete action={base} title={`Remove ${target}?`}>
+                            <p>Blocklist checks for this {watched} stop, and it leaves its groups.</p>
+                        </ConfirmDelete>
+                        <Form action={`${base}/checks`} method="post">
                             <button
                                 type="submit"
                                 className="rounded-md bg-stone-900 px-3 py-2 text-sm text-white hover:bg-stone-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-500"
@@ -137,7 +198,12 @@ export default function Show({ kind, monitor, checks, listings = [] }: Props) {
 
             <section className="flex flex-col gap-4">
                 <div className="flex flex-col gap-2">
-                    <h2 className="font-serif text-2xl tracking-tight text-balance">Latest lookups</h2>
+                    <div className="flex items-center justify-between gap-4">
+                        <h2 className="font-serif text-2xl tracking-tight text-balance">Latest lookups</h2>
+                        {results.length > 0 && (
+                            <ColumnMenu columns={lookupColumns} hidden={columns.hidden} onToggle={columns.toggle} />
+                        )}
+                    </div>
                     <p className="max-w-[56ch] text-base/7 text-pretty text-stone-600 sm:text-sm/6">
                         The newest lookup on each list. Hits and failures come first.
                     </p>
@@ -149,11 +215,11 @@ export default function Show({ kind, monitor, checks, listings = [] }: Props) {
                         <thead>
                             <tr>
                                 <th className={headClass}>List</th>
-                                <th className={headClass}>Zone</th>
-                                <th className={headClass}>Code</th>
-                                <th className={headClass}>Note</th>
-                                <th className={headClass}>Result</th>
-                                <th className={`${headClass} text-right`}>Delist</th>
+                                {columns.visible('zone') && <th className={headClass}>Zone</th>}
+                                {columns.visible('code') && <th className={headClass}>Code</th>}
+                                {columns.visible('note') && <th className={headClass}>Note</th>}
+                                {columns.visible('result') && <th className={headClass}>Result</th>}
+                                {columns.visible('delist') && <th className={`${headClass} text-right`}>Delist</th>}
                             </tr>
                         </thead>
                         <tbody>
@@ -162,19 +228,29 @@ export default function Show({ kind, monitor, checks, listings = [] }: Props) {
                                     <td className={`${cellClass} font-medium text-stone-900`}>
                                         {check.blocklist?.name ?? 'List'}
                                     </td>
-                                    <td className={`${cellClass} text-stone-600`}>{check.blocklist?.zone}</td>
-                                    <td className={`${cellClass} text-stone-600 tabular-nums`}>
-                                        {check.return_code ?? ''}
-                                    </td>
-                                    <td className={`${cellClass} text-stone-600`}>{check.note ?? ''}</td>
-                                    <td className={cellClass}>
-                                        <Status value={check.status} />
-                                    </td>
-                                    <td className={`${cellClass} text-right`}>
-                                        {check.status === 'listed' && (
-                                            <Delist url={check.blocklist?.delist_url} target={target} />
-                                        )}
-                                    </td>
+                                    {columns.visible('zone') && (
+                                        <td className={`${cellClass} text-stone-600`}>{check.blocklist?.zone}</td>
+                                    )}
+                                    {columns.visible('code') && (
+                                        <td className={`${cellClass} text-stone-600 tabular-nums`}>
+                                            {check.return_code ?? ''}
+                                        </td>
+                                    )}
+                                    {columns.visible('note') && (
+                                        <td className={`${cellClass} text-stone-600`}>{check.note ?? ''}</td>
+                                    )}
+                                    {columns.visible('result') && (
+                                        <td className={cellClass}>
+                                            <Status value={check.status} />
+                                        </td>
+                                    )}
+                                    {columns.visible('delist') && (
+                                        <td className={`${cellClass} text-right`}>
+                                            {check.status === 'listed' && (
+                                                <Delist url={check.blocklist?.delist_url} target={target} />
+                                            )}
+                                        </td>
+                                    )}
                                 </tr>
                             ))}
                         </tbody>
@@ -185,7 +261,16 @@ export default function Show({ kind, monitor, checks, listings = [] }: Props) {
             {checks.length > 0 && (
                 <section className="flex flex-col gap-4">
                     <div className="flex flex-col gap-2">
-                        <h2 className="font-serif text-2xl tracking-tight text-balance">History</h2>
+                        <div className="flex items-center justify-between gap-4">
+                            <h2 className="font-serif text-2xl tracking-tight text-balance">History</h2>
+                            {listings.length > 0 && (
+                                <ColumnMenu
+                                    columns={historyColumns}
+                                    hidden={columns.hidden}
+                                    onToggle={columns.toggle}
+                                />
+                            )}
+                        </div>
                         <p className="max-w-[56ch] text-base/7 text-pretty text-stone-600 sm:text-sm/6">
                             One row for each stretch on a blocklist.
                         </p>
@@ -199,39 +284,54 @@ export default function Show({ kind, monitor, checks, listings = [] }: Props) {
                             <thead>
                                 <tr>
                                     <th className={headClass}>List</th>
-                                    <th className={headClass}>Zone</th>
-                                    <th className={headClass}>Code</th>
-                                    <th className={headClass}>Note</th>
-                                    <th className={headClass}>From</th>
-                                    <th className={headClass}>Until</th>
-                                    <th className={`${headClass} text-right`}>Delist</th>
+                                    {columns.visible('zone') && <th className={headClass}>Zone</th>}
+                                    {columns.visible('code') && <th className={headClass}>Code</th>}
+                                    {columns.visible('note') && <th className={headClass}>Note</th>}
+                                    {columns.visible('from') && <th className={headClass}>From</th>}
+                                    {columns.visible('until') && <th className={headClass}>Until</th>}
+                                    {columns.visible('delist') && <th className={`${headClass} text-right`}>Delist</th>}
                                 </tr>
                             </thead>
                             <tbody>
                                 {listings.map((listing) => (
                                     <tr key={`${listing.name}-${listing.started_at}`}>
                                         <td className={`${cellClass} font-medium text-stone-900`}>{listing.name}</td>
-                                        <td className={`${cellClass} text-stone-600`}>{listing.zone}</td>
-                                        <td className={`${cellClass} text-stone-600 tabular-nums`}>
-                                            {listing.return_code ?? ''}
-                                        </td>
-                                        <td className={`${cellClass} text-stone-600`}>{listing.note ?? ''}</td>
-                                        <TimeCell
-                                            value={listing.started_at}
-                                            className={`${cellClass} text-stone-600 tabular-nums`}
-                                        />
-                                        {listing.ended_at ? (
+                                        {columns.visible('zone') && (
+                                            <td className={`${cellClass} text-stone-600`}>{listing.zone}</td>
+                                        )}
+                                        {columns.visible('code') && (
+                                            <td className={`${cellClass} text-stone-600 tabular-nums`}>
+                                                {listing.return_code ?? ''}
+                                            </td>
+                                        )}
+                                        {columns.visible('note') && (
+                                            <td className={`${cellClass} text-stone-600`}>{listing.note ?? ''}</td>
+                                        )}
+                                        {columns.visible('from') && (
                                             <TimeCell
-                                                value={listing.ended_at}
-                                                prefix="until"
+                                                value={listing.started_at}
                                                 className={`${cellClass} text-stone-600 tabular-nums`}
                                             />
-                                        ) : (
-                                            <td className={`${cellClass} text-red-700 tabular-nums`}>still listed</td>
                                         )}
-                                        <td className={`${cellClass} text-right`}>
-                                            {!listing.ended_at && <Delist url={listing.delist_url} target={target} />}
-                                        </td>
+                                        {columns.visible('until') &&
+                                            (listing.ended_at ? (
+                                                <TimeCell
+                                                    value={listing.ended_at}
+                                                    prefix="until"
+                                                    className={`${cellClass} text-stone-600 tabular-nums`}
+                                                />
+                                            ) : (
+                                                <td className={`${cellClass} text-red-700 tabular-nums`}>
+                                                    still listed
+                                                </td>
+                                            ))}
+                                        {columns.visible('delist') && (
+                                            <td className={`${cellClass} text-right`}>
+                                                {!listing.ended_at && (
+                                                    <Delist url={listing.delist_url} target={target} />
+                                                )}
+                                            </td>
+                                        )}
                                     </tr>
                                 ))}
                             </tbody>
@@ -320,4 +420,135 @@ function Delist({ url, target }: { url?: string | null; target?: string }) {
 function delistHref(url?: string | null, target?: string) {
     if (!url || !target) return null;
     return url.replaceAll('{target}', encodeURIComponent(target));
+}
+
+const lookupColumnIds = ['zone', 'code', 'note', 'result', 'from', 'until', 'delist'] as const;
+type LookupColumn = (typeof lookupColumnIds)[number];
+const knownColumns = new Set<string>(lookupColumnIds);
+const defaultHidden = 'code';
+const columnStorageKey = 'lookup-columns';
+
+const lookupColumns: { id: LookupColumn; label: string }[] = [
+    { id: 'zone', label: 'Zone' },
+    { id: 'code', label: 'Code' },
+    { id: 'note', label: 'Note' },
+    { id: 'result', label: 'Result' },
+    { id: 'delist', label: 'Delist' },
+];
+
+const historyColumns: { id: LookupColumn; label: string }[] = [
+    { id: 'zone', label: 'Zone' },
+    { id: 'code', label: 'Code' },
+    { id: 'note', label: 'Note' },
+    { id: 'from', label: 'From' },
+    { id: 'until', label: 'Until' },
+    { id: 'delist', label: 'Delist' },
+];
+
+const columnListeners = new Set<() => void>();
+
+function readHiddenColumns() {
+    if (typeof localStorage === 'undefined') return defaultHidden;
+    try {
+        const raw = localStorage.getItem(columnStorageKey);
+        if (raw == null) return defaultHidden;
+        const parsed: unknown = JSON.parse(raw);
+        if (!Array.isArray(parsed)) return defaultHidden;
+        return parsed
+            .filter((item): item is string => typeof item === 'string' && knownColumns.has(item))
+            .sort()
+            .join(',');
+    } catch {
+        return defaultHidden;
+    }
+}
+
+function subscribeToColumns(listener: () => void) {
+    columnListeners.add(listener);
+    return () => columnListeners.delete(listener);
+}
+
+function writeHiddenColumns(hidden: string) {
+    localStorage.setItem(columnStorageKey, JSON.stringify(hidden ? hidden.split(',') : []));
+    columnListeners.forEach((listener) => listener());
+}
+
+function useLookupColumns() {
+    const hidden = useSyncExternalStore(subscribeToColumns, readHiddenColumns, () => defaultHidden);
+    const names = hidden ? hidden.split(',') : [];
+    return {
+        hidden,
+        visible: (id: LookupColumn) => !names.includes(id),
+        toggle: (id: LookupColumn, shown: boolean) => {
+            const current = readHiddenColumns();
+            const next = new Set(current ? current.split(',') : []);
+            if (shown) next.delete(id);
+            else next.add(id);
+            writeHiddenColumns([...next].sort().join(','));
+        },
+    };
+}
+
+function ColumnMenu({
+    columns,
+    hidden,
+    onToggle,
+}: {
+    columns: { id: LookupColumn; label: string }[];
+    hidden: string;
+    onToggle: (id: LookupColumn, shown: boolean) => void;
+}) {
+    const [open, setOpen] = useState(false);
+    const root = useRef<HTMLDivElement>(null);
+    const menuId = useId();
+    const hiddenNames = new Set(hidden ? hidden.split(',') : []);
+
+    useEffect(() => {
+        if (!open) return;
+        const onPointer = (event: MouseEvent) => {
+            if (!root.current?.contains(event.target as Node)) setOpen(false);
+        };
+        const onKey = (event: KeyboardEvent) => {
+            if (event.key === 'Escape') setOpen(false);
+        };
+        document.addEventListener('mousedown', onPointer);
+        document.addEventListener('keydown', onKey);
+        return () => {
+            document.removeEventListener('mousedown', onPointer);
+            document.removeEventListener('keydown', onKey);
+        };
+    }, [open]);
+
+    return (
+        <div ref={root} className="relative shrink-0">
+            <button
+                type="button"
+                aria-expanded={open}
+                aria-controls={menuId}
+                onClick={() => setOpen((value) => !value)}
+                className="rounded-md border border-stone-300 px-3 py-1.5 text-sm text-stone-800 hover:bg-stone-50"
+            >
+                Columns
+            </button>
+            {open && (
+                <ul
+                    id={menuId}
+                    className="absolute top-full right-0 z-20 mt-1 w-44 rounded-md border border-stone-200 bg-white p-1 shadow-lg"
+                >
+                    {columns.map((column) => (
+                        <li key={column.id}>
+                            <label className="flex items-center gap-2 rounded px-2 py-1.5 text-sm text-stone-800 hover:bg-stone-50">
+                                <input
+                                    type="checkbox"
+                                    checked={!hiddenNames.has(column.id)}
+                                    onChange={(event) => onToggle(column.id, event.target.checked)}
+                                />
+                                {column.label}
+                            </label>
+                        </li>
+                    ))}
+                </ul>
+            )}
+        </div>
+    );
 }
