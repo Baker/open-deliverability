@@ -120,7 +120,10 @@ function isMarketing(url: string) {
 function PublicHeader({ name, user }: { name: string; user: User | null }) {
     return (
         <header className="flex items-center justify-between gap-3 px-4 py-4 sm:px-6">
-            <Link href={user ? '/dashboard' : '/'} className="min-w-0 truncate font-serif text-lg tracking-tight sm:text-xl">
+            <Link
+                href={user ? '/dashboard' : '/'}
+                className="min-w-0 truncate font-serif text-lg tracking-tight sm:text-xl"
+            >
                 {name}
             </Link>
             <div className="flex shrink-0 items-center gap-1 sm:gap-2">

@@ -11,7 +11,7 @@ import (
 
 // SQL lower() on SQLite only folds A-Z. strings.ToLower matches the
 // lowercase transform on group names and monitor labels.
-func lowercaseNames(ctx context.Context) error {
+func LowercaseNames(ctx context.Context) error {
 	groups, err := model.Query[models.Group]().Get(ctx)
 	if err != nil {
 		return err
