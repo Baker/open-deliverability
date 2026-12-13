@@ -516,7 +516,7 @@ describe('row actions', () => {
                 group={{ id: 4, name: 'Warmup', ips: [], domains: [] }}
                 available_ips={[
                     { id: 3, label: '', address: '2001:db8::1', last_status: 'unknown' },
-                    { id: 8, label: 'Edge', address: '203.0.113.10', last_status: 'clean' },
+                    { id: 8, label: 'edge', address: '203.0.113.10', last_status: 'clean' },
                 ]}
                 available_domains={[{ id: 6, label: 'Site', domain: 'www.example', last_status: 'clean' }]}
             />,

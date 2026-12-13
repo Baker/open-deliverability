@@ -55,14 +55,14 @@ func TestGroupsCollectTheTeamsMonitors(t *testing.T) {
 	signedIn.Post("/groups", url.Values{"name": {"  Shared pool  "}, "description": {"  Edge pool  "}}).AssertRedirectContains("/groups/")
 
 	group, err := model.Query[models.Group]().WhereEq("team_id", team.ID).First(client.Context())
-	if err != nil || group.Name != "Shared pool" || group.Description == nil || *group.Description != "Edge pool" {
+	if err != nil || group.Name != "shared pool" || group.Description == nil || *group.Description != "Edge pool" {
 		t.Fatalf("group = %#v err=%v", group, err)
 	}
 	show := "/groups/" + itoa(group.ID)
 	signedIn.Get(show).AssertOK().AssertProp("group.description", "Edge pool")
 	signedIn.Get("/groups").AssertOK().AssertProp("groups.0.description", "Edge pool")
 	signedIn.Get("/groups").AssertOK().
-		AssertProp("groups.0.name", "Shared pool").
+		AssertProp("groups.0.name", "shared pool").
 		AssertProp("groups.0.ips_count", 0).
 		AssertProp("groups.0.domains_count", 0)
 	signedIn.Post(show, url.Values{"name": {"Shared pool"}}).AssertRedirect(show)
@@ -75,7 +75,7 @@ func TestGroupsCollectTheTeamsMonitors(t *testing.T) {
 	signedIn.Post(show, url.Values{"name": {"Warmup"}, "description": {"  "}}).AssertRedirect(show)
 	signedIn.Get(show).AssertOK().AssertPropMissing("group.description")
 	client.ActingAs(&other).Post("/groups", url.Values{"name": {"Warmup"}}).AssertRedirectContains("/groups/")
-	if n, err := model.Query[models.Group]().WhereEq("name", "Warmup").Count(client.Context()); err != nil || n != 2 {
+	if n, err := model.Query[models.Group]().WhereEq("name", "warmup").Count(client.Context()); err != nil || n != 2 {
 		t.Fatalf("Warmup groups = %d err=%v", n, err)
 	}
 
@@ -102,7 +102,7 @@ func TestGroupsCollectTheTeamsMonitors(t *testing.T) {
 	signedIn.Post(show+"/domains", url.Values{"monitored_domain_id[]": {itoa(domain.ID)}}).AssertInvalid("monitored_domain_id")
 	extra := monitorDomain(t, client, team, "extra.example", "")
 	signedIn.Post("/groups", url.Values{"name": {"Zeta"}}).AssertRedirectContains("/groups/")
-	both, err := model.Query[models.Group]().WhereEq("team_id", team.ID).WhereEq("name", "Zeta").First(client.Context())
+	both, err := model.Query[models.Group]().WhereEq("team_id", team.ID).WhereEq("name", "zeta").First(client.Context())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -134,7 +134,7 @@ func TestGroupsCollectTheTeamsMonitors(t *testing.T) {
 	client.ActingAs(&other).Delete(show + "/domains/" + itoa(domain.ID)).AssertNotFound()
 
 	signedIn.Get("/groups").AssertOK().AssertInertia("Groups/Index").
-		AssertProp("groups.0.name", "Warmup").
+		AssertProp("groups.0.name", "warmup").
 		AssertProp("groups.0.ips_count", 2).
 		AssertProp("groups.0.domains_count", 1).
 		AssertPropMissing("groups.0.ips")
@@ -150,7 +150,7 @@ func TestGroupsCollectTheTeamsMonitors(t *testing.T) {
 	})
 
 	signedIn.Post("/groups", url.Values{"name": {"Z pool"}}).AssertRedirectContains("/groups/")
-	second, err := model.Query[models.Group]().WhereEq("team_id", team.ID).WhereEq("name", "Z pool").First(client.Context())
+	second, err := model.Query[models.Group]().WhereEq("team_id", team.ID).WhereEq("name", "z pool").First(client.Context())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -165,7 +165,7 @@ func TestGroupsCollectTheTeamsMonitors(t *testing.T) {
 
 	signedIn.Delete("/monitored-ips/" + itoa(ipv6.ID)).AssertRedirect("/monitored-ips")
 	client.AssertDatabaseMissing("group_monitored_ip", db.Values{"monitored_ip_id": ipv6.ID})
-	client.AssertDatabaseHas("groups", db.Values{"id": group.ID, "name": "Warmup"})
+	client.AssertDatabaseHas("groups", db.Values{"id": group.ID, "name": "warmup"})
 
 	signedIn.Delete(show + "/domains/" + itoa(domain.ID)).AssertRedirect(show)
 	client.AssertDatabaseHas("monitored_domains", db.Values{"id": domain.ID})
@@ -185,11 +185,11 @@ func TestAMonitorEditsItsLabelAndGroups(t *testing.T) {
 
 	signedIn.Post("/groups", url.Values{"name": {"Warmup"}}).AssertRedirectContains("/groups/")
 	signedIn.Post("/groups", url.Values{"name": {"Reserve"}}).AssertRedirectContains("/groups/")
-	warmup, err := model.Query[models.Group]().WhereEq("team_id", team.ID).WhereEq("name", "Warmup").First(client.Context())
+	warmup, err := model.Query[models.Group]().WhereEq("team_id", team.ID).WhereEq("name", "warmup").First(client.Context())
 	if err != nil {
 		t.Fatal(err)
 	}
-	reserve, err := model.Query[models.Group]().WhereEq("team_id", team.ID).WhereEq("name", "Reserve").First(client.Context())
+	reserve, err := model.Query[models.Group]().WhereEq("team_id", team.ID).WhereEq("name", "reserve").First(client.Context())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -205,10 +205,10 @@ func TestAMonitorEditsItsLabelAndGroups(t *testing.T) {
 		"group_id[]": {itoa(warmup.ID), itoa(reserve.ID)},
 	}).AssertRedirect("/monitored-ips/" + itoa(ip.ID))
 	signedIn.Get("/monitored-ips/"+itoa(ip.ID)).AssertOK().
-		AssertProp("monitor.label", "Edge west").
-		AssertProp("monitor.groups.0.name", "Reserve").
-		AssertProp("monitor.groups.1.name", "Warmup").
-		AssertProp("groups.0.name", "Reserve")
+		AssertProp("monitor.label", "edge west").
+		AssertProp("monitor.groups.0.name", "reserve").
+		AssertProp("monitor.groups.1.name", "warmup").
+		AssertProp("groups.0.name", "reserve")
 	client.AssertDatabaseHas("group_monitored_ip", db.Values{"group_id": warmup.ID, "monitored_ip_id": ip.ID})
 	client.AssertDatabaseHas("group_monitored_ip", db.Values{"group_id": reserve.ID, "monitored_ip_id": ip.ID})
 
@@ -225,7 +225,7 @@ func TestAMonitorEditsItsLabelAndGroups(t *testing.T) {
 		"label":      {"Site"},
 		"group_id[]": {itoa(warmup.ID)},
 	}).AssertRedirect("/monitored-domains/" + itoa(domain.ID))
-	client.AssertDatabaseHas("monitored_domains", db.Values{"id": domain.ID, "label": "Site"})
+	client.AssertDatabaseHas("monitored_domains", db.Values{"id": domain.ID, "label": "site"})
 	client.AssertDatabaseHas("group_monitored_domain", db.Values{"group_id": warmup.ID, "monitored_domain_id": domain.ID})
 	signedIn.Post("/monitored-domains/"+itoa(domain.ID), url.Values{
 		"label":      {"Site"},

@@ -36,6 +36,7 @@ import SeedList from '../pages/Seeds/List';
 import SeedIndex from '../pages/Seeds/Index';
 import SeedShow from '../pages/Seeds/Show';
 import Welcome from '../pages/Welcome';
+import { watchStoredTheme } from '../theme';
 import Layout, { pageLayout } from './Layout';
 
 const pages = [
@@ -147,5 +148,71 @@ describe('layout', () => {
         act(() => folder?.click());
         expect(folder?.getAttribute('aria-expanded')).toBe('true');
         expect(host.textContent).toContain('IP addresses');
+    });
+
+    it('saves a light or dark choice over the system setting', () => {
+        page.props.auth.user = null;
+        page.url = '/login';
+        page.flash = {};
+        localStorage.removeItem('theme');
+        document.documentElement.className = '';
+        const matchMedia = window.matchMedia;
+        window.matchMedia = vi.fn().mockImplementation((query: string) => ({
+            matches: query === '(prefers-color-scheme: dark)',
+            media: query,
+            addEventListener() {},
+            removeEventListener() {},
+            addListener() {},
+            removeListener() {},
+            dispatchEvent() {
+                return false;
+            },
+            onchange: null,
+        }));
+
+        try {
+            render(<Layout>Hi</Layout>);
+            expect(document.documentElement.className).toBe('');
+
+            const toggle = [...host.querySelectorAll('button')].find((item) =>
+                item.textContent?.includes('Light mode'),
+            );
+            act(() => toggle?.click());
+            expect(localStorage.getItem('theme')).toBe('light');
+            expect(document.documentElement.classList.contains('light')).toBe(true);
+            expect(document.documentElement.classList.contains('dark')).toBe(false);
+
+            act(() => toggle?.click());
+            expect(localStorage.getItem('theme')).toBe('dark');
+            expect(document.documentElement.classList.contains('dark')).toBe(true);
+            expect(document.documentElement.classList.contains('light')).toBe(false);
+        } finally {
+            localStorage.removeItem('theme');
+            document.documentElement.className = '';
+            window.matchMedia = matchMedia;
+        }
+    });
+
+    it('follows a theme saved in another tab', () => {
+        const stop = watchStoredTheme();
+        try {
+            document.documentElement.className = 'dark';
+            localStorage.setItem('theme', 'light');
+            act(() => {
+                window.dispatchEvent(new StorageEvent('storage', { key: 'theme', newValue: 'light' }));
+            });
+            expect(document.documentElement.classList.contains('light')).toBe(true);
+            expect(document.documentElement.classList.contains('dark')).toBe(false);
+
+            localStorage.removeItem('theme');
+            act(() => {
+                window.dispatchEvent(new StorageEvent('storage', { key: 'theme', newValue: null }));
+            });
+            expect(document.documentElement.className).toBe('');
+        } finally {
+            stop();
+            localStorage.removeItem('theme');
+            document.documentElement.className = '';
+        }
     });
 });

@@ -68,14 +68,14 @@ type ActivityByList = Partial<Record<Range, Record<string, Activity>>>;
 type Standouts = Partial<Record<Range, Standout[]>>;
 
 const seriesPalette = [
-    { stroke: 'stroke-red-700', dot: 'bg-red-700' },
-    { stroke: 'stroke-amber-600', dot: 'bg-amber-600' },
-    { stroke: 'stroke-sky-700', dot: 'bg-sky-700' },
-    { stroke: 'stroke-emerald-700', dot: 'bg-emerald-700' },
-    { stroke: 'stroke-violet-700', dot: 'bg-violet-700' },
-    { stroke: 'stroke-orange-700', dot: 'bg-orange-700' },
-    { stroke: 'stroke-pink-700', dot: 'bg-pink-700' },
-    { stroke: 'stroke-teal-700', dot: 'bg-teal-700' },
+    { stroke: 'stroke-red-700 dark:stroke-red-400', dot: 'bg-red-700 dark:bg-red-400' },
+    { stroke: 'stroke-amber-600 dark:stroke-amber-400', dot: 'bg-amber-600 dark:bg-amber-400' },
+    { stroke: 'stroke-sky-700 dark:stroke-sky-400', dot: 'bg-sky-700 dark:bg-sky-400' },
+    { stroke: 'stroke-emerald-700 dark:stroke-emerald-400', dot: 'bg-emerald-700 dark:bg-emerald-400' },
+    { stroke: 'stroke-violet-700 dark:stroke-violet-400', dot: 'bg-violet-700 dark:bg-violet-400' },
+    { stroke: 'stroke-orange-700 dark:stroke-orange-400', dot: 'bg-orange-700 dark:bg-orange-400' },
+    { stroke: 'stroke-pink-700 dark:stroke-pink-400', dot: 'bg-pink-700 dark:bg-pink-400' },
+    { stroke: 'stroke-teal-700 dark:stroke-teal-400', dot: 'bg-teal-700 dark:bg-teal-400' },
 ] as const;
 
 const ranges: { value: Range; label: string; caption: string }[] = [
@@ -85,13 +85,13 @@ const ranges: { value: Range; label: string; caption: string }[] = [
 ];
 
 const fieldClass =
-    'w-full rounded-md bg-white px-3 py-2 text-base ring-1 ring-stone-950/10 outline-none focus-visible:-outline-offset-1 focus-visible:outline-2 focus-visible:outline-blue-500 sm:text-sm';
+    'w-full rounded-md bg-white px-3 py-2 text-base ring-1 ring-stone-950/10 outline-none focus-visible:-outline-offset-1 focus-visible:outline-2 focus-visible:outline-blue-500 sm:text-sm dark:bg-stone-950 dark:ring-white/10';
 
 const primaryButton =
-    'rounded-md bg-stone-900 px-3 py-2 text-sm text-white hover:bg-stone-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-500 disabled:opacity-60';
+    'rounded-md bg-stone-900 px-3 py-2 text-sm text-white hover:bg-stone-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-500 disabled:opacity-60 dark:bg-stone-100 dark:text-stone-900 dark:hover:bg-stone-300';
 
 const secondaryButton =
-    'relative rounded-md px-3 py-1 text-sm text-stone-800 ring-1 ring-stone-950/10 hover:bg-stone-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-500';
+    'relative rounded-md px-3 py-1 text-sm text-stone-800 ring-1 ring-stone-950/10 hover:bg-stone-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-500 dark:text-stone-200 dark:ring-white/10 dark:hover:bg-stone-800';
 
 export type FilterStatus = 'all' | 'enabled' | 'disabled' | 'failing';
 
@@ -159,7 +159,7 @@ export default function Blocklists({
             <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
                 <div className="min-w-0">
                     <h1 className="font-serif text-3xl tracking-tight text-balance">Blocklists</h1>
-                    <p className="mt-2 max-w-[56ch] text-base/7 text-pretty text-stone-600 sm:text-sm/6">
+                    <p className="mt-2 max-w-[56ch] text-base/7 text-pretty text-stone-600 sm:text-sm/6 dark:text-stone-400">
                         These lists apply to every account. A disabled list is left out of the next check.
                     </p>
                 </div>
@@ -170,7 +170,7 @@ export default function Blocklists({
                 <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
                     <div className="min-w-0">
                         <h2 className="font-serif text-2xl tracking-tight text-balance">Lookup health</h2>
-                        <p className="mt-2 max-w-[56ch] text-base/7 text-pretty text-stone-600 sm:text-sm/6">
+                        <p className="mt-2 max-w-[56ch] text-base/7 text-pretty text-stone-600 sm:text-sm/6 dark:text-stone-400">
                             Latency is the average lookup time. The error rate counts lookups that failed. A list gets
                             its own line when 30% of its lookups failed, or when it takes at least twice as long as the
                             fleet. A disabled list stays off the chart. List totals use the same range.
@@ -221,23 +221,27 @@ export default function Blocklists({
                     <ListGroup title="Domain lists" lists={domainLists} filtered={filtering} />
                 ) : null}
                 {filtering && ipv4Lists.length === 0 && ipv6Lists.length === 0 && domainLists.length === 0 && (
-                    <p className="text-base/7 text-pretty text-stone-500 sm:text-sm/6">No lists match.</p>
+                    <p className="text-base/7 text-pretty text-stone-500 sm:text-sm/6 dark:text-stone-400">
+                        No lists match.
+                    </p>
                 )}
             </div>
 
             <section className="flex flex-col gap-4">
                 <div className="flex flex-col gap-2">
                     <h2 className="font-serif text-2xl tracking-tight text-balance">Recent problems</h2>
-                    <p className="max-w-[56ch] text-base/7 text-pretty text-stone-600 sm:text-sm/6">
+                    <p className="max-w-[56ch] text-base/7 text-pretty text-stone-600 sm:text-sm/6 dark:text-stone-400">
                         Errors, and lookups that took at least a second.
                     </p>
                 </div>
                 {problems.length === 0 ? (
-                    <p className="text-base/7 text-pretty text-stone-500 sm:text-sm/6">
+                    <p className="text-base/7 text-pretty text-stone-500 sm:text-sm/6 dark:text-stone-400">
                         No errors or slow lookups yet.
                     </p>
                 ) : shownProblems.length === 0 ? (
-                    <p className="text-base/7 text-pretty text-stone-500 sm:text-sm/6">No problems match.</p>
+                    <p className="text-base/7 text-pretty text-stone-500 sm:text-sm/6 dark:text-stone-400">
+                        No problems match.
+                    </p>
                 ) : (
                     <ProblemTable rows={shownProblems} />
                 )}
@@ -259,8 +263,8 @@ function RangeControl({ range, onChange }: { range: Range; onChange: (range: Ran
                         onClick={() => onChange(option.value)}
                         className={
                             selected
-                                ? 'relative rounded-md bg-stone-100 px-3 py-1 text-sm text-stone-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-500'
-                                : 'relative rounded-md px-3 py-1 text-sm text-stone-500 hover:bg-stone-100 hover:text-stone-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-500'
+                                ? 'relative rounded-md bg-stone-100 px-3 py-1 text-sm text-stone-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-500 dark:bg-stone-800 dark:text-stone-100'
+                                : 'relative rounded-md px-3 py-1 text-sm text-stone-500 hover:bg-stone-100 hover:text-stone-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-500 dark:text-stone-400 dark:hover:bg-stone-800 dark:hover:text-stone-100'
                         }
                     >
                         <HitArea />
@@ -297,7 +301,7 @@ function Stats({
             <div className="grid grid-cols-2 gap-x-6 gap-y-6 @min-[48rem]:grid-cols-4">
                 {items.map((item) => (
                     <div key={item.label} className="grid min-w-0 gap-1 py-2">
-                        <p className="truncate text-base text-stone-500 sm:text-sm">{item.label}</p>
+                        <p className="truncate text-base text-stone-500 sm:text-sm dark:text-stone-400">{item.label}</p>
                         <p className="truncate font-serif text-3xl tabular-nums tracking-tight sm:text-2xl">
                             {item.value}
                         </p>
@@ -311,11 +315,13 @@ function Stats({
                     onClick={onFailing}
                     className={
                         failingSelected
-                            ? '-mx-3 grid min-w-0 gap-1 rounded-md bg-stone-100 px-3 py-2 text-left focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-500'
-                            : '-mx-3 grid min-w-0 gap-1 rounded-md px-3 py-2 text-left hover:bg-stone-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-500'
+                            ? '-mx-3 grid min-w-0 gap-1 rounded-md bg-stone-100 px-3 py-2 text-left focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-500 dark:bg-stone-800'
+                            : '-mx-3 grid min-w-0 gap-1 rounded-md px-3 py-2 text-left hover:bg-stone-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-500 dark:hover:bg-stone-800'
                     }
                 >
-                    <span className="block truncate text-base text-stone-500 sm:text-sm">Failing lists</span>
+                    <span className="block truncate text-base text-stone-500 sm:text-sm dark:text-stone-400">
+                        Failing lists
+                    </span>
                     <span className="block truncate font-serif text-3xl tabular-nums tracking-tight sm:text-2xl">
                         {failing.toLocaleString('en-US')}
                     </span>
@@ -403,7 +409,7 @@ function Charts({
                         axis={(max) => `${max.toLocaleString('en-US')} ms`}
                     />
                 </div>
-                <div className="border-t border-stone-950/10 pt-8 @min-[42rem]:border-t-0 @min-[42rem]:border-l @min-[42rem]:pt-0 @min-[42rem]:pl-8">
+                <div className="border-t border-stone-950/10 pt-8 @min-[42rem]:border-t-0 @min-[42rem]:border-l @min-[42rem]:pt-0 @min-[42rem]:pl-8 dark:border-white/10">
                     <Trend
                         title="Error rate"
                         value={formatRate(rate)}
@@ -476,7 +482,7 @@ function SeriesLegend({
                     className={legendButton(focusId == null)}
                 >
                     <HitArea />
-                    <span aria-hidden="true" className="size-2 shrink-0 rounded-full bg-stone-800" />
+                    <span aria-hidden="true" className="size-2 shrink-0 rounded-full bg-stone-800 dark:bg-stone-300" />
                     <span>All lists</span>
                 </button>
             </li>
@@ -496,7 +502,7 @@ function SeriesLegend({
                                 className={`size-2 shrink-0 rounded-full ${seriesPalette[itemIndex % seriesPalette.length].dot}`}
                             />
                             <span className="min-w-0 truncate">{item.name}</span>
-                            <span className="shrink-0 text-stone-500 tabular-nums">
+                            <span className="shrink-0 text-stone-500 tabular-nums dark:text-stone-400">
                                 {standoutReadout(item.points, index)}
                             </span>
                         </button>
@@ -509,8 +515,8 @@ function SeriesLegend({
 
 function legendButton(selected: boolean): string {
     return selected
-        ? 'relative flex min-w-0 items-center gap-2 rounded-md bg-stone-100 px-2 py-1 text-left text-base text-stone-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-500 sm:text-sm'
-        : 'relative flex min-w-0 items-center gap-2 rounded-md px-2 py-1 text-left text-base text-stone-800 hover:bg-stone-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-500 sm:text-sm';
+        ? 'relative flex min-w-0 items-center gap-2 rounded-md bg-stone-100 px-2 py-1 text-left text-base text-stone-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-500 sm:text-sm dark:bg-stone-800 dark:text-stone-200'
+        : 'relative flex min-w-0 items-center gap-2 rounded-md px-2 py-1 text-left text-base text-stone-800 hover:bg-stone-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-500 sm:text-sm dark:text-stone-200 dark:hover:bg-stone-800';
 }
 
 function standoutReadout(points: Point[], index: number | null): string {
@@ -558,9 +564,9 @@ function Trend({
     const ordered = [...lines].sort((a, b) => Number(b.muted) - Number(a.muted));
     const present = scale.present;
     const max = scale.max;
-    const stroke = 'stroke-stone-800';
-    const fill = 'fill-stone-800/10';
-    const dot = 'bg-stone-800';
+    const stroke = 'stroke-stone-800 dark:stroke-stone-300';
+    const fill = 'fill-stone-800/10 dark:fill-stone-300/10';
+    const dot = 'bg-stone-800 dark:bg-stone-300';
     const drawn = segments(values, max);
     const start = points[0];
     const end = points[points.length - 1];
@@ -570,11 +576,11 @@ function Trend({
         <div className="flex flex-col gap-3">
             <div className="flex items-baseline justify-between gap-3">
                 <h3 className="min-w-0 truncate text-base font-medium sm:text-sm">{title}</h3>
-                <p className="shrink-0 text-base tabular-nums text-stone-900 sm:text-sm">{value}</p>
+                <p className="shrink-0 text-base tabular-nums text-stone-900 sm:text-sm dark:text-stone-100">{value}</p>
             </div>
-            <p className="text-base text-stone-500 sm:text-sm">{when}</p>
+            <p className="text-base text-stone-500 sm:text-sm dark:text-stone-400">{when}</p>
             {present.length === 0 ? (
-                <p className="flex h-36 items-center text-base/7 text-pretty text-stone-500 sm:text-sm/6">
+                <p className="flex h-36 items-center text-base/7 text-pretty text-stone-500 sm:text-sm/6 dark:text-stone-400">
                     No lookups in this period.
                 </p>
             ) : (
@@ -598,7 +604,7 @@ function Trend({
                                         y1={8 + step * 84}
                                         y2={8 + step * 84}
                                         vectorEffect="non-scaling-stroke"
-                                        className="stroke-stone-950/10"
+                                        className="stroke-stone-950/10 dark:stroke-white/15"
                                     />
                                 ))}
                                 {drawn.map((coords) => (
@@ -643,7 +649,7 @@ function Trend({
                                         key={`${coords[0].x}-${coords[0].y}`}
                                         aria-hidden="true"
                                         style={cursorStyle(coords[0].x, coords[0].y)}
-                                        className={`pointer-events-none absolute top-(--cursor-y) left-(--cursor) size-2 -translate-1/2 rounded-full ring-2 ring-stone-50 ${dot} ${focused ? 'opacity-25' : ''}`}
+                                        className={`pointer-events-none absolute top-(--cursor-y) left-(--cursor) size-2 -translate-1/2 rounded-full ring-2 ring-stone-50 dark:ring-stone-950 ${dot} ${focused ? 'opacity-25' : ''}`}
                                     />
                                 ) : null,
                             )}
@@ -651,14 +657,14 @@ function Trend({
                                 <span
                                     aria-hidden="true"
                                     style={cursorStyle(cursorPercent(index, points.length))}
-                                    className="pointer-events-none absolute inset-y-0 left-(--cursor) w-px bg-stone-950/25"
+                                    className="pointer-events-none absolute inset-y-0 left-(--cursor) w-px bg-stone-950/25 dark:bg-stone-100/30"
                                 />
                             )}
                             {index != null && cursor != null && (
                                 <span
                                     aria-hidden="true"
                                     style={cursorStyle(cursorPercent(index, points.length), plotY(cursor, max))}
-                                    className={`pointer-events-none absolute top-(--cursor-y) left-(--cursor) size-2 -translate-1/2 rounded-full ring-2 ring-stone-50 ${dot} ${focused ? 'opacity-25' : ''}`}
+                                    className={`pointer-events-none absolute top-(--cursor-y) left-(--cursor) size-2 -translate-1/2 rounded-full ring-2 ring-stone-50 dark:ring-stone-950 ${dot} ${focused ? 'opacity-25' : ''}`}
                                 />
                             )}
                             {ordered.map((line) =>
@@ -668,7 +674,7 @@ function Trend({
                                             key={`${line.id}-${coords[0].x}-${coords[0].y}`}
                                             aria-hidden="true"
                                             style={cursorStyle(coords[0].x, coords[0].y)}
-                                            className={`pointer-events-none absolute top-(--cursor-y) left-(--cursor) size-2 -translate-1/2 rounded-full ring-2 ring-stone-50 ${line.dot} ${line.muted ? 'opacity-25' : ''}`}
+                                            className={`pointer-events-none absolute top-(--cursor-y) left-(--cursor) size-2 -translate-1/2 rounded-full ring-2 ring-stone-50 dark:ring-stone-950 ${line.dot} ${line.muted ? 'opacity-25' : ''}`}
                                         />
                                     ) : null,
                                 ),
@@ -685,27 +691,27 @@ function Trend({
                                                 cursorPercent(index, line.values.length),
                                                 plotY(value, max),
                                             )}
-                                            className={`pointer-events-none absolute top-(--cursor-y) left-(--cursor) size-2 -translate-1/2 rounded-full ring-2 ring-stone-50 ${line.dot} ${line.muted ? 'opacity-25' : ''}`}
+                                            className={`pointer-events-none absolute top-(--cursor-y) left-(--cursor) size-2 -translate-1/2 rounded-full ring-2 ring-stone-50 dark:ring-stone-950 ${line.dot} ${line.muted ? 'opacity-25' : ''}`}
                                         />
                                     );
                                 })}
                         </div>
                         {start && end && (
                             <div className="flex justify-between gap-4">
-                                <p className="text-base text-stone-500 tabular-nums sm:text-sm">
+                                <p className="text-base text-stone-500 tabular-nums sm:text-sm dark:text-stone-400">
                                     {formatAxis(start.at, range)}
                                 </p>
-                                <p className="text-base text-stone-500 tabular-nums sm:text-sm">
+                                <p className="text-base text-stone-500 tabular-nums sm:text-sm dark:text-stone-400">
                                     {formatAxis(end.at, range)}
                                 </p>
                             </div>
                         )}
                     </div>
                     <div className="flex h-36 flex-col justify-between">
-                        <p className="text-right text-base whitespace-nowrap text-stone-500 tabular-nums sm:text-sm">
+                        <p className="text-right text-base whitespace-nowrap text-stone-500 tabular-nums sm:text-sm dark:text-stone-400">
                             {scale.clipped && tone === 'latency' ? `${max.toLocaleString('en-US')}+ ms` : axis(max)}
                         </p>
-                        <p className="text-right text-base whitespace-nowrap text-stone-500 tabular-nums sm:text-sm">
+                        <p className="text-right text-base whitespace-nowrap text-stone-500 tabular-nums sm:text-sm dark:text-stone-400">
                             {tone === 'errors' ? '0%' : '0 ms'}
                         </p>
                     </div>
@@ -725,7 +731,7 @@ function ProblemTable({ rows }: { rows: Problem[] }) {
                             {['When', 'List', 'Target', 'Latency', 'Result'].map((heading) => (
                                 <th
                                     key={heading}
-                                    className="border-b border-stone-950/10 py-3 pr-4 text-base font-medium whitespace-nowrap text-stone-900 last:pr-0 sm:text-sm"
+                                    className="border-b border-stone-950/10 py-3 pr-4 text-base font-medium whitespace-nowrap text-stone-900 last:pr-0 sm:text-sm dark:border-white/10 dark:text-stone-100"
                                 >
                                     {heading}
                                 </th>
@@ -737,18 +743,18 @@ function ProblemTable({ rows }: { rows: Problem[] }) {
                             <tr key={`${row.zone}-${row.target}-${row.checked_at}`}>
                                 <TimeCell
                                     value={row.checked_at}
-                                    className="border-b border-stone-950/5 py-3 pr-4 text-base whitespace-nowrap text-stone-600 tabular-nums sm:text-sm"
+                                    className="border-b border-stone-950/5 py-3 pr-4 text-base whitespace-nowrap text-stone-600 tabular-nums sm:text-sm dark:border-white/5 dark:text-stone-400"
                                 />
-                                <td className="border-b border-stone-950/5 py-3 pr-4 text-base font-medium whitespace-nowrap sm:text-sm">
+                                <td className="border-b border-stone-950/5 py-3 pr-4 text-base font-medium whitespace-nowrap sm:text-sm dark:border-white/5">
                                     {row.name}
                                 </td>
-                                <td className="border-b border-stone-950/5 py-3 pr-4 text-base whitespace-nowrap text-stone-600 sm:text-sm">
+                                <td className="border-b border-stone-950/5 py-3 pr-4 text-base whitespace-nowrap text-stone-600 sm:text-sm dark:border-white/5 dark:text-stone-400">
                                     {row.target}
                                 </td>
-                                <td className="border-b border-stone-950/5 py-3 pr-4 text-base whitespace-nowrap text-stone-600 tabular-nums sm:text-sm">
+                                <td className="border-b border-stone-950/5 py-3 pr-4 text-base whitespace-nowrap text-stone-600 tabular-nums sm:text-sm dark:border-white/5 dark:text-stone-400">
                                     {row.duration_ms} ms
                                 </td>
-                                <td className="border-b border-stone-950/5 py-3 text-base whitespace-nowrap text-stone-600 sm:text-sm">
+                                <td className="border-b border-stone-950/5 py-3 text-base whitespace-nowrap text-stone-600 sm:text-sm dark:border-white/5 dark:text-stone-400">
                                     {row.status}
                                     {row.error ? ` · ${row.error}` : ''}
                                 </td>
@@ -774,7 +780,7 @@ function AddList() {
             <dialog
                 ref={dialog}
                 aria-labelledby={titleId}
-                className="fixed! top-1/2! right-auto! bottom-auto! left-1/2! m-0! h-fit! w-[min(36rem,calc(100vw-2rem))]! -translate-x-1/2 -translate-y-1/2 rounded-lg bg-white p-6 text-stone-900 shadow-lg ring-1 ring-stone-950/10 backdrop:bg-stone-900/40"
+                className="fixed! top-1/2! right-auto! bottom-auto! left-1/2! m-0! h-fit! w-[min(36rem,calc(100vw-2rem))]! -translate-x-1/2 -translate-y-1/2 rounded-lg bg-white p-6 text-stone-900 shadow-lg ring-1 ring-stone-950/10 backdrop:bg-stone-900/40 dark:bg-stone-900 dark:text-stone-100 dark:shadow-none dark:ring-white/10 dark:backdrop:bg-black/60 dark:inset-ring dark:inset-ring-white/5"
                 onClick={(event) => {
                     if (event.target === dialog.current) dialog.current?.close();
                 }}
@@ -783,7 +789,7 @@ function AddList() {
                     <h3 id={titleId} className="font-serif text-2xl tracking-tight text-balance">
                         Add a list
                     </h3>
-                    <p className="max-w-[48ch] text-base/7 text-pretty text-stone-600 sm:text-sm/6">
+                    <p className="max-w-[48ch] text-base/7 text-pretty text-stone-600 sm:text-sm/6 dark:text-stone-400">
                         It is included in the next check for every account.
                     </p>
                     <Form
@@ -863,7 +869,7 @@ function ListFields({
             <label className="grid gap-1 text-base sm:text-sm">
                 Name
                 <input name="name" type="text" defaultValue={list?.name} className={fieldClass} />
-                {errors.name && <p className="text-red-700">{errors.name}</p>}
+                {errors.name && <p className="text-red-700 dark:text-red-300">{errors.name}</p>}
             </label>
             <label className="grid gap-1 text-base sm:text-sm">
                 Kind
@@ -885,28 +891,28 @@ function ListFields({
                         aria-hidden="true"
                         className="pointer-events-none col-start-2 row-start-1 place-self-center"
                     >
-                        <path d="M.5.5 4 4 7.5.5" className="stroke-stone-500" />
+                        <path d="M.5.5 4 4 7.5.5" className="stroke-stone-500 dark:stroke-stone-400" />
                     </svg>
                 </span>
-                {errors.kind && <p className="text-red-700">{errors.kind}</p>}
+                {errors.kind && <p className="text-red-700 dark:text-red-300">{errors.kind}</p>}
             </label>
             <label className="grid gap-1 text-base sm:text-sm">
                 Public zone
                 <input name="zone" type="text" defaultValue={list?.zone} className={fieldClass} />
-                {errors.zone && <p className="text-red-700">{errors.zone}</p>}
+                {errors.zone && <p className="text-red-700 dark:text-red-300">{errors.zone}</p>}
             </label>
             <label className="grid gap-1 text-base sm:text-sm">
                 Query zone
                 <input name="query_zone" type="text" defaultValue={list?.query_zone} className={fieldClass} />
-                {errors.query_zone && <p className="text-red-700">{errors.query_zone}</p>}
+                {errors.query_zone && <p className="text-red-700 dark:text-red-300">{errors.query_zone}</p>}
             </label>
             <label className="grid gap-1 text-base sm:col-span-2 sm:text-sm">
                 Delist URL
                 <input name="delist_url" type="text" defaultValue={list?.delist_url} className={fieldClass} />
-                <p className="text-base text-pretty text-stone-500 sm:text-sm">
+                <p className="text-base text-pretty text-stone-500 sm:text-sm dark:text-stone-400">
                     {'{target}'} becomes the IP or domain.
                 </p>
-                {errors.delist_url && <p className="text-red-700">{errors.delist_url}</p>}
+                {errors.delist_url && <p className="text-red-700 dark:text-red-300">{errors.delist_url}</p>}
             </label>
         </>
     );
@@ -932,7 +938,7 @@ function ListFilter({
                 onChange={(event) => onQuery(event.target.value)}
                 placeholder="Name or zone"
                 aria-label="Filter lists"
-                className="w-full rounded-md bg-white px-3 py-2 text-base ring-1 ring-stone-950/10 outline-none focus-visible:-outline-offset-1 focus-visible:outline-2 focus-visible:outline-blue-500 sm:max-w-xs sm:text-sm"
+                className="w-full rounded-md bg-white px-3 py-2 text-base ring-1 ring-stone-950/10 outline-none focus-visible:-outline-offset-1 focus-visible:outline-2 focus-visible:outline-blue-500 sm:max-w-xs sm:text-sm dark:bg-stone-950 dark:ring-white/10"
             />
             <div className="flex gap-1 overflow-x-auto">
                 {statuses.map((option) => {
@@ -950,8 +956,8 @@ function ListFilter({
                             onClick={() => onStatus(option.value)}
                             className={
                                 selected
-                                    ? 'relative shrink-0 rounded-md bg-stone-100 px-3 py-1 text-sm text-stone-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-500'
-                                    : 'relative shrink-0 rounded-md px-3 py-1 text-sm text-stone-500 hover:bg-stone-100 hover:text-stone-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-500'
+                                    ? 'relative shrink-0 rounded-md bg-stone-100 px-3 py-1 text-sm text-stone-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-500 dark:bg-stone-800 dark:text-stone-100'
+                                    : 'relative shrink-0 rounded-md px-3 py-1 text-sm text-stone-500 hover:bg-stone-100 hover:text-stone-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-500 dark:text-stone-400 dark:hover:bg-stone-800 dark:hover:text-stone-100'
                             }
                         >
                             <HitArea />
@@ -970,9 +976,13 @@ function ListGroup({ title, lists, filtered }: { title: string; lists: List[]; f
         <section className="@container flex flex-col gap-4">
             <div className="flex items-baseline gap-3">
                 <h2 className="font-serif text-2xl tracking-tight text-balance">{title}</h2>
-                {filtered && <p className="text-base text-stone-500 tabular-nums sm:text-sm">{lists.length}</p>}
+                {filtered && (
+                    <p className="text-base text-stone-500 tabular-nums sm:text-sm dark:text-stone-400">
+                        {lists.length}
+                    </p>
+                )}
             </div>
-            <ul role="list" className="divide-y divide-stone-950/10">
+            <ul role="list" className="divide-y divide-stone-950/10 dark:divide-white/10">
                 {ordered.map((list, index) => (
                     <li
                         key={list.id}
@@ -982,14 +992,16 @@ function ListGroup({ title, lists, filtered }: { title: string; lists: List[]; f
                             <div className="flex min-w-0 items-center gap-2">
                                 <p className="truncate font-medium">{list.name}</p>
                                 {!list.enabled && (
-                                    <p className="shrink-0 rounded-full bg-stone-200 px-2.5 py-1 text-base font-medium text-stone-800 sm:px-2 sm:py-0.5 sm:text-sm">
+                                    <p className="shrink-0 rounded-full bg-stone-200 px-2.5 py-1 text-base font-medium text-stone-800 sm:px-2 sm:py-0.5 sm:text-sm dark:bg-stone-800 dark:text-stone-200">
                                         Off
                                     </p>
                                 )}
                             </div>
-                            <p className="truncate text-base text-stone-500 sm:text-sm">{list.zone}</p>
+                            <p className="truncate text-base text-stone-500 sm:text-sm dark:text-stone-400">
+                                {list.zone}
+                            </p>
                             {list.query_zone && (
-                                <p className="truncate text-base text-stone-500 sm:text-sm">
+                                <p className="truncate text-base text-stone-500 sm:text-sm dark:text-stone-400">
                                     Queried as {list.query_zone}
                                 </p>
                             )}
@@ -1027,19 +1039,23 @@ function ListGroup({ title, lists, filtered }: { title: string; lists: List[]; f
 
 function ListMetrics({ list }: { list: List }) {
     if (list.queries === 0) {
-        return <p className="text-base text-pretty text-stone-500 sm:text-sm">No lookups in this period.</p>;
+        return (
+            <p className="text-base text-pretty text-stone-500 sm:text-sm dark:text-stone-400">
+                No lookups in this period.
+            </p>
+        );
     }
     const percent = errorPercent(list);
     const items = [
         { label: 'Errors', value: formatRate(percent), tone: zoneTone(percent) },
-        { label: 'Latency', value: `${list.average_ms} ms`, tone: 'text-stone-900' },
-        { label: 'Lookups', value: list.queries.toLocaleString('en-US'), tone: 'text-stone-900' },
+        { label: 'Latency', value: `${list.average_ms} ms`, tone: 'text-stone-900 dark:text-stone-100' },
+        { label: 'Lookups', value: list.queries.toLocaleString('en-US'), tone: 'text-stone-900 dark:text-stone-100' },
     ];
     return (
         <div className="grid grid-cols-3 gap-4">
             {items.map((item) => (
                 <div key={item.label} className="grid gap-1 text-right">
-                    <p className="text-base text-stone-500 sm:text-sm">{item.label}</p>
+                    <p className="text-base text-stone-500 sm:text-sm dark:text-stone-400">{item.label}</p>
                     <p className={`text-base tabular-nums sm:text-sm ${item.tone}`}>{item.value}</p>
                 </div>
             ))}
@@ -1068,7 +1084,7 @@ function EditList({ list }: { list: List }) {
             <dialog
                 ref={dialog}
                 aria-labelledby={titleId}
-                className="fixed! top-1/2! right-auto! bottom-auto! left-1/2! m-0! h-fit! w-[min(36rem,calc(100vw-2rem))]! -translate-x-1/2 -translate-y-1/2 rounded-lg bg-white p-6 text-stone-900 shadow-lg ring-1 ring-stone-950/10 backdrop:bg-stone-900/40"
+                className="fixed! top-1/2! right-auto! bottom-auto! left-1/2! m-0! h-fit! w-[min(36rem,calc(100vw-2rem))]! -translate-x-1/2 -translate-y-1/2 rounded-lg bg-white p-6 text-stone-900 shadow-lg ring-1 ring-stone-950/10 backdrop:bg-stone-900/40 dark:bg-stone-900 dark:text-stone-100 dark:shadow-none dark:ring-white/10 dark:backdrop:bg-black/60 dark:inset-ring dark:inset-ring-white/5"
                 onClick={(event) => {
                     if (event.target === dialog.current) dialog.current?.close();
                 }}
@@ -1077,7 +1093,7 @@ function EditList({ list }: { list: List }) {
                     <h3 id={titleId} className="font-serif text-2xl tracking-tight text-balance">
                         Edit {list.name}?
                     </h3>
-                    <p className="max-w-[48ch] text-base/7 text-pretty text-stone-600 sm:text-sm/6">
+                    <p className="max-w-[48ch] text-base/7 text-pretty text-stone-600 sm:text-sm/6 dark:text-stone-400">
                         The public zone is what customers see. A query zone replaces it for the DNS lookup only.
                     </p>
                     <Form
@@ -1205,10 +1221,10 @@ function errorPercent(list: List): number | null {
 }
 
 function zoneTone(percent: number | null): string {
-    if (percent == null) return 'text-stone-500';
-    if (percent >= 60) return 'font-medium text-red-700';
+    if (percent == null) return 'text-stone-500 dark:text-stone-400';
+    if (percent >= 60) return 'font-medium text-red-700 dark:text-red-300';
     if (percent >= 30) return 'font-medium text-amber-700';
-    return 'text-stone-900';
+    return 'text-stone-900 dark:text-stone-100';
 }
 
 function formatRate(rate: number | null): string {

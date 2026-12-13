@@ -12,3 +12,34 @@
         'Segoe UI Symbol', 'Noto Color Emoji';
     --font-serif: 'Instrument Serif', ui-serif, Georgia, serif;
 }
+
+/* .light and .dark override the system. With neither class, dark: follows the OS. */
+@custom-variant dark {
+    @media (prefers-color-scheme: dark) {
+        &:not(.light, .light *) {
+            @slot;
+        }
+    }
+
+    &:where(.dark, .dark *) {
+        @slot;
+    }
+}
+
+:root {
+    color-scheme: light;
+}
+
+@media (prefers-color-scheme: dark) {
+    :root:not(.light) {
+        color-scheme: dark;
+    }
+}
+
+:root.dark {
+    color-scheme: dark;
+}
+
+:root.light {
+    color-scheme: light;
+}

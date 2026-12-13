@@ -51,7 +51,7 @@ function TimeTip({ tip, full }: { tip: { x: number; y: number } | null; full: st
         <span
             role="tooltip"
             style={{ '--tip-x': `${tip.x}px`, '--tip-y': `${tip.y}px` } as CSSProperties}
-            className="pointer-events-none fixed top-(--tip-y) left-(--tip-x) z-20 rounded-md bg-stone-900 px-2.5 py-1.5 whitespace-nowrap text-white shadow-lg"
+            className="pointer-events-none fixed top-(--tip-y) left-(--tip-x) z-20 rounded-md bg-stone-900 px-2.5 py-1.5 whitespace-nowrap text-white shadow-lg dark:bg-stone-100 dark:text-stone-900 dark:shadow-none"
         >
             {full}
         </span>

@@ -16,7 +16,7 @@ import (
 )
 
 type StoreDomain struct {
-	Label  string `json:"label"`
+	Label  string `json:"label" transform:"lowercase"`
 	Domain string `json:"domain" transform:"lowercase"`
 }
 
@@ -99,7 +99,7 @@ func Show(r *web.Request) *web.Response {
 }
 
 type UpdateDomain struct {
-	Label    string  `json:"label"`
+	Label    string  `json:"label" transform:"lowercase"`
 	GroupIDs []int64 `json:"group_id"`
 }
 

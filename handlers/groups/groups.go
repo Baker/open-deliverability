@@ -14,7 +14,7 @@ import (
 )
 
 type GroupForm struct {
-	Name        string  `json:"name"`
+	Name        string  `json:"name" transform:"lowercase"`
 	Description *string `json:"description"`
 }
 

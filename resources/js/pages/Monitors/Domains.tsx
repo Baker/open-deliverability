@@ -9,7 +9,9 @@ export default function Domains({ domains }: { domains: Domain[] }) {
     return (
         <div>
             <h1 className="font-serif text-3xl">Domains</h1>
-            <p className="mt-2 text-sm text-stone-600">Sending domains checked against the public blocklist catalog.</p>
+            <p className="mt-2 text-sm text-stone-600 dark:text-stone-400">
+                Sending domains checked against the public blocklist catalog.
+            </p>
             <AddMonitor
                 action="/monitored-domains"
                 submit="Add domain"

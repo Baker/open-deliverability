@@ -9,7 +9,9 @@ export default function IPs({ ips }: { ips: IP[] }) {
     return (
         <div>
             <h1 className="font-serif text-3xl">IP addresses</h1>
-            <p className="mt-2 text-sm text-stone-600">Sending IPs checked against the public blocklist catalog.</p>
+            <p className="mt-2 text-sm text-stone-600 dark:text-stone-400">
+                Sending IPs checked against the public blocklist catalog.
+            </p>
             <AddMonitor
                 action="/monitored-ips"
                 submit="Add IP"

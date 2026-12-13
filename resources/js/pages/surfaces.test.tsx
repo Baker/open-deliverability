@@ -52,8 +52,10 @@ describe('pages render their main states', () => {
 
     it('renders monitors, seed tests, and the seed list', () => {
         const ips = renderToStaticMarkup(
-            <MonitorIPs ips={[{ id: 1, label: 'Mail', address: '203.0.113.10', last_status: 'clean' }]} />,
+            <MonitorIPs ips={[{ id: 1, label: 'kmta shared', address: '203.0.113.10', last_status: 'clean' }]} />,
         );
+        expect(ips).toContain('Kmta shared');
+        expect(ips).not.toContain('Kmta Shared');
         expect(ips).toContain('203.0.113.10');
         expect(ips).toContain('Remove 203.0.113.10?');
         const domains = renderToStaticMarkup(
@@ -66,7 +68,7 @@ describe('pages render their main states', () => {
 
         const groups = renderToStaticMarkup(
             <Groups
-                groups={[{ id: 4, name: 'Warmup', description: 'Shared senders', ips_count: 2, domains_count: 1 }]}
+                groups={[{ id: 4, name: 'warmup', description: 'Shared senders', ips_count: 2, domains_count: 1 }]}
             />,
         );
         expect(groups).toContain('Warmup');

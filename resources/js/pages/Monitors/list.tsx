@@ -2,6 +2,7 @@ import { Form, Link } from '@inertiajs/react';
 
 import ConfirmDelete from '../../components/ConfirmDelete';
 import Status from '../../components/Status';
+import { displayName } from '../../displayName';
 
 export function AddMonitor({
     action,
@@ -17,27 +18,29 @@ export function AddMonitor({
             action={action}
             method="post"
             resetOnSuccess
-            className="mt-4 rounded-lg border border-stone-200 bg-white p-4"
+            className="mt-4 rounded-lg border border-stone-200 bg-white p-4 dark:border-stone-800 dark:bg-stone-900 dark:inset-ring dark:inset-ring-white/5"
         >
             {({ errors, processing }) => (
                 <div className="flex flex-col gap-3 sm:flex-row sm:items-start">
                     {fields.map((field) => (
                         <label key={field.name} className="block min-w-0 flex-1 text-sm">
-                            <span className="font-medium text-stone-700">{field.label}</span>
+                            <span className="font-medium text-stone-700 dark:text-stone-300">{field.label}</span>
                             <input
                                 name={field.name}
                                 aria-invalid={errors[field.name] ? true : undefined}
-                                className="mt-1 w-full rounded-md border border-stone-300 bg-white px-3 py-2"
+                                className="mt-1 w-full rounded-md border border-stone-300 bg-white px-3 py-2 dark:border-stone-700 dark:bg-stone-950"
                             />
                             {errors[field.name] && (
-                                <span className="mt-1 block text-sm text-red-700">{errors[field.name]}</span>
+                                <span className="mt-1 block text-sm text-red-700 dark:text-red-300">
+                                    {errors[field.name]}
+                                </span>
                             )}
                         </label>
                     ))}
                     <button
                         type="submit"
                         disabled={processing}
-                        className="w-full shrink-0 rounded-md bg-stone-900 px-4 py-2 text-sm text-white hover:bg-stone-700 disabled:opacity-60 sm:mt-6 sm:w-auto"
+                        className="w-full shrink-0 rounded-md bg-stone-900 px-4 py-2 text-sm text-white hover:bg-stone-700 disabled:opacity-60 sm:mt-6 sm:w-auto dark:bg-stone-100 dark:text-stone-900 dark:hover:bg-stone-300"
                     >
                         {submit}
                     </button>
@@ -63,8 +66,8 @@ export function MonitorList({
     empty: string;
 }) {
     return (
-        <ul className="mt-4 divide-y divide-stone-200 rounded-lg border border-stone-200 bg-white">
-            {rows.length === 0 && <li className="px-4 py-6 text-sm text-stone-500">{empty}</li>}
+        <ul className="mt-4 divide-y divide-stone-200 rounded-lg border border-stone-200 bg-white dark:divide-stone-800 dark:border-stone-800 dark:bg-stone-900 dark:inset-ring dark:inset-ring-white/5">
+            {rows.length === 0 && <li className="px-4 py-6 text-sm text-stone-500 dark:text-stone-400">{empty}</li>}
             {rows.map((row) => (
                 <li key={row.id} className="flex items-center justify-between gap-4 px-4 py-3">
                     <div className="flex min-w-0 items-center gap-2">
@@ -72,8 +75,8 @@ export function MonitorList({
                             {row.title}
                         </Link>
                         {row.label && (
-                            <span className="max-w-40 shrink-0 truncate rounded-full bg-stone-100 px-2 py-0.5 text-sm font-medium text-stone-700">
-                                {row.label}
+                            <span className="max-w-40 shrink-0 truncate rounded-full bg-stone-100 px-2 py-0.5 text-sm font-medium text-stone-700 dark:bg-stone-800 dark:text-stone-300">
+                                {displayName(row.label)}
                             </span>
                         )}
                     </div>

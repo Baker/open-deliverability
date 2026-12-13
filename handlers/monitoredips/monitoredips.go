@@ -15,7 +15,7 @@ import (
 )
 
 type StoreIP struct {
-	Label   string `json:"label"`
+	Label   string `json:"label" transform:"lowercase"`
 	Address string `json:"address"`
 }
 
@@ -97,7 +97,7 @@ func Show(r *web.Request) *web.Response {
 }
 
 type UpdateIP struct {
-	Label    string  `json:"label"`
+	Label    string  `json:"label" transform:"lowercase"`
 	GroupIDs []int64 `json:"group_id"`
 }
 

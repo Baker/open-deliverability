@@ -28,14 +28,14 @@ export default function SeedInboxes({ inboxes }: { inboxes: Inbox[] }) {
     return (
         <div>
             <h1 className="font-serif text-3xl">Seed inboxes</h1>
-            <p className="mt-2 text-sm text-stone-600">
+            <p className="mt-2 text-sm text-stone-600 dark:text-stone-400">
                 These mailboxes are shared. Customers see the addresses, not the passwords.
             </p>
 
             <Form
                 action="/admin/seed-inboxes"
                 method="post"
-                className="mt-8 grid gap-4 rounded-lg border border-stone-200 bg-white p-5 sm:grid-cols-2"
+                className="mt-8 grid gap-4 rounded-lg border border-stone-200 bg-white p-5 sm:grid-cols-2 dark:border-stone-800 dark:bg-stone-900 dark:inset-ring dark:inset-ring-white/5"
             >
                 {({ errors, processing }) => (
                     <>
@@ -45,7 +45,7 @@ export default function SeedInboxes({ inboxes }: { inboxes: Inbox[] }) {
                                 name="provider"
                                 value={provider}
                                 onChange={(event) => setProvider(event.target.value)}
-                                className="mt-1 block w-full rounded-md border border-stone-300 bg-white px-3 py-2"
+                                className="mt-1 block w-full rounded-md border border-stone-300 bg-white px-3 py-2 dark:border-stone-700 dark:bg-stone-950"
                             >
                                 <option value="gmail">Gmail</option>
                                 <option value="outlook">Outlook</option>
@@ -57,9 +57,11 @@ export default function SeedInboxes({ inboxes }: { inboxes: Inbox[] }) {
                             <input
                                 name="address"
                                 type="email"
-                                className="mt-1 block w-full rounded-md border border-stone-300 px-3 py-2"
+                                className="mt-1 block w-full rounded-md border border-stone-300 px-3 py-2 dark:border-stone-700"
                             />
-                            {errors.address && <span className="mt-1 block text-red-700">{errors.address}</span>}
+                            {errors.address && (
+                                <span className="mt-1 block text-red-700 dark:text-red-300">{errors.address}</span>
+                            )}
                         </label>
                         <label className="text-sm">
                             Host
@@ -67,9 +69,11 @@ export default function SeedInboxes({ inboxes }: { inboxes: Inbox[] }) {
                                 name="host"
                                 defaultValue={preset.host}
                                 key={provider}
-                                className="mt-1 block w-full rounded-md border border-stone-300 px-3 py-2"
+                                className="mt-1 block w-full rounded-md border border-stone-300 px-3 py-2 dark:border-stone-700"
                             />
-                            {errors.host && <span className="mt-1 block text-red-700">{errors.host}</span>}
+                            {errors.host && (
+                                <span className="mt-1 block text-red-700 dark:text-red-300">{errors.host}</span>
+                            )}
                         </label>
                         <label className="text-sm">
                             Port
@@ -78,7 +82,7 @@ export default function SeedInboxes({ inboxes }: { inboxes: Inbox[] }) {
                                 type="number"
                                 defaultValue={preset.port}
                                 key={`${provider}-port`}
-                                className="mt-1 block w-full rounded-md border border-stone-300 px-3 py-2"
+                                className="mt-1 block w-full rounded-md border border-stone-300 px-3 py-2 dark:border-stone-700"
                             />
                         </label>
                         <label className="text-sm">
@@ -86,7 +90,7 @@ export default function SeedInboxes({ inboxes }: { inboxes: Inbox[] }) {
                             <select
                                 name="encryption"
                                 defaultValue="tls"
-                                className="mt-1 block w-full rounded-md border border-stone-300 bg-white px-3 py-2"
+                                className="mt-1 block w-full rounded-md border border-stone-300 bg-white px-3 py-2 dark:border-stone-700 dark:bg-stone-950"
                             >
                                 <option value="tls">TLS</option>
                                 <option value="starttls">STARTTLS</option>
@@ -97,23 +101,27 @@ export default function SeedInboxes({ inboxes }: { inboxes: Inbox[] }) {
                             Username
                             <input
                                 name="username"
-                                className="mt-1 block w-full rounded-md border border-stone-300 px-3 py-2"
+                                className="mt-1 block w-full rounded-md border border-stone-300 px-3 py-2 dark:border-stone-700"
                             />
-                            {errors.username && <span className="mt-1 block text-red-700">{errors.username}</span>}
+                            {errors.username && (
+                                <span className="mt-1 block text-red-700 dark:text-red-300">{errors.username}</span>
+                            )}
                         </label>
                         <label className="text-sm sm:col-span-2">
                             Password
                             <input
                                 name="password"
                                 type="password"
-                                className="mt-1 block w-full rounded-md border border-stone-300 px-3 py-2"
+                                className="mt-1 block w-full rounded-md border border-stone-300 px-3 py-2 dark:border-stone-700"
                             />
-                            {errors.password && <span className="mt-1 block text-red-700">{errors.password}</span>}
+                            {errors.password && (
+                                <span className="mt-1 block text-red-700 dark:text-red-300">{errors.password}</span>
+                            )}
                         </label>
                         <button
                             type="submit"
                             disabled={processing}
-                            className="w-fit rounded-md bg-stone-900 px-4 py-2 text-sm text-white hover:bg-stone-700"
+                            className="w-fit rounded-md bg-stone-900 px-4 py-2 text-sm text-white hover:bg-stone-700 dark:bg-stone-100 dark:text-stone-900 dark:hover:bg-stone-300"
                         >
                             Add inbox
                         </button>
@@ -121,15 +129,20 @@ export default function SeedInboxes({ inboxes }: { inboxes: Inbox[] }) {
                 )}
             </Form>
 
-            <ul className="mt-8 divide-y divide-stone-200 rounded-lg border border-stone-200 bg-white">
-                {inboxes.length === 0 && <li className="px-4 py-6 text-sm text-stone-500">No seed inboxes yet.</li>}
+            <ul className="mt-8 divide-y divide-stone-200 rounded-lg border border-stone-200 bg-white dark:divide-stone-800 dark:border-stone-800 dark:bg-stone-900 dark:inset-ring dark:inset-ring-white/5">
+                {inboxes.length === 0 && (
+                    <li className="px-4 py-6 text-sm text-stone-500 dark:text-stone-400">No seed inboxes yet.</li>
+                )}
                 {inboxes.map((inbox) => (
                     <li key={inbox.id} className="flex flex-wrap items-center justify-between gap-3 px-4 py-3">
                         <div>
                             <p className="font-medium">
-                                {inbox.address} <span className="font-normal text-stone-500">({inbox.provider})</span>
+                                {inbox.address}{' '}
+                                <span className="font-normal text-stone-500 dark:text-stone-400">
+                                    ({inbox.provider})
+                                </span>
                             </p>
-                            <p className="text-sm text-stone-500">
+                            <p className="text-sm text-stone-500 dark:text-stone-400">
                                 {inbox.username} @ {inbox.host}:{inbox.port} · {inbox.encryption}
                             </p>
                         </div>
@@ -137,11 +150,16 @@ export default function SeedInboxes({ inboxes }: { inboxes: Inbox[] }) {
                             <Form action={`/admin/seed-inboxes/${inbox.id}/tests`} method="post">
                                 {({ errors }) => (
                                     <>
-                                        <button type="submit" className="text-sm text-stone-700 hover:underline">
+                                        <button
+                                            type="submit"
+                                            className="text-sm text-stone-700 hover:underline dark:text-stone-300"
+                                        >
                                             Test connection
                                         </button>
                                         {errors.connection && (
-                                            <span className="ml-2 text-sm text-red-700">{errors.connection}</span>
+                                            <span className="ml-2 text-sm text-red-700 dark:text-red-300">
+                                                {errors.connection}
+                                            </span>
                                         )}
                                     </>
                                 )}

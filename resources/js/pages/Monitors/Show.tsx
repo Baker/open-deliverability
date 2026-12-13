@@ -6,6 +6,7 @@ import EditorDialog from '../../components/EditorDialog';
 import TimeCell, { Time } from '../../components/TimeCell';
 import { pageLayout } from '../../components/Layout';
 import Status from '../../components/Status';
+import { displayName } from '../../displayName';
 
 type GroupOption = { id: number; name: string };
 
@@ -46,10 +47,11 @@ type Props = {
 };
 
 const headClass =
-    'border-b border-stone-950/10 py-3 pr-4 text-base font-medium whitespace-nowrap text-stone-900 last:pr-0 sm:text-sm';
-const cellClass = 'border-b border-stone-950/5 py-3 pr-4 text-base whitespace-nowrap last:pr-0 sm:text-sm';
+    'border-b border-stone-950/10 py-3 pr-4 text-base font-medium whitespace-nowrap text-stone-900 last:pr-0 sm:text-sm dark:border-white/10 dark:text-stone-100';
+const cellClass =
+    'border-b border-stone-950/5 py-3 pr-4 text-base whitespace-nowrap last:pr-0 sm:text-sm dark:border-white/5';
 const linkClass =
-    'text-stone-500 hover:text-stone-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-500';
+    'text-stone-500 hover:text-stone-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-500 dark:text-stone-400 dark:hover:text-stone-200';
 
 export default function Show({ kind, monitor, groups = [], checks, listings = [] }: Props) {
     const target = kind === 'ip' ? monitor.address : monitor.domain;
@@ -85,12 +87,12 @@ export default function Show({ kind, monitor, groups = [], checks, listings = []
                         <div className="flex min-w-0 flex-wrap items-center gap-3">
                             <h1 className="font-serif text-3xl tracking-tight text-balance">{target}</h1>
                             {monitor.label && (
-                                <p className="rounded-full bg-stone-100 px-2.5 py-0.5 text-base font-medium text-stone-700 sm:text-sm">
-                                    {monitor.label}
+                                <p className="rounded-full bg-stone-100 px-2.5 py-0.5 text-base font-medium text-stone-700 sm:text-sm dark:bg-stone-800 dark:text-stone-300">
+                                    {displayName(monitor.label)}
                                 </p>
                             )}
                         </div>
-                        <p className="max-w-[56ch] text-base/7 text-pretty text-stone-600 sm:text-sm/6">
+                        <p className="max-w-[56ch] text-base/7 text-pretty text-stone-600 sm:text-sm/6 dark:text-stone-400">
                             {kind === 'ip'
                                 ? 'Blocklist results for this sending IP.'
                                 : 'Blocklist results for this sending domain.'}
@@ -106,7 +108,7 @@ export default function Show({ kind, monitor, groups = [], checks, listings = []
                             {lastChecked && (
                                 <div
                                     role="tooltip"
-                                    className={`pointer-events-none absolute top-[calc(100%+--spacing(2))] right-0 z-10 rounded-md bg-stone-900 px-2.5 py-1.5 text-white shadow-lg ${checkedOpen ? 'opacity-100' : 'opacity-0'}`}
+                                    className={`pointer-events-none absolute top-[calc(100%+--spacing(2))] right-0 z-10 rounded-md bg-stone-900 px-2.5 py-1.5 text-white shadow-lg dark:bg-stone-100 dark:text-stone-900 dark:shadow-none ${checkedOpen ? 'opacity-100' : 'opacity-0'}`}
                                 >
                                     <p className="text-base whitespace-nowrap sm:text-sm">Last checked {lastChecked}</p>
                                 </div>
@@ -116,24 +118,31 @@ export default function Show({ kind, monitor, groups = [], checks, listings = []
                             {({ errors }) => (
                                 <>
                                     <label className="block text-sm">
-                                        <span className="font-medium text-stone-700">Label</span>
+                                        <span className="font-medium text-stone-700 dark:text-stone-300">Label</span>
                                         <input
                                             key={monitor.label}
                                             name="label"
-                                            defaultValue={monitor.label}
+                                            defaultValue={displayName(monitor.label)}
                                             aria-invalid={errors.label ? true : undefined}
-                                            className="mt-1 w-full rounded-md border border-stone-300 bg-white px-3 py-2"
+                                            className="mt-1 w-full rounded-md border border-stone-300 bg-white px-3 py-2 dark:border-stone-700 dark:bg-stone-950"
                                         />
                                         {errors.label && (
-                                            <span className="mt-1 block text-sm text-red-700">{errors.label}</span>
+                                            <span className="mt-1 block text-sm text-red-700 dark:text-red-300">
+                                                {errors.label}
+                                            </span>
                                         )}
                                     </label>
                                     <fieldset className="mt-4">
-                                        <legend className="text-sm font-medium text-stone-700">Groups</legend>
+                                        <legend className="text-sm font-medium text-stone-700 dark:text-stone-300">
+                                            Groups
+                                        </legend>
                                         {groups.length === 0 ? (
-                                            <p className="mt-1 text-sm text-stone-600">
+                                            <p className="mt-1 text-sm text-stone-600 dark:text-stone-400">
                                                 No groups yet.{' '}
-                                                <Link href="/groups" className="underline hover:text-stone-800">
+                                                <Link
+                                                    href="/groups"
+                                                    className="underline hover:text-stone-800 dark:hover:text-stone-200"
+                                                >
                                                     Create one
                                                 </Link>
                                                 .
@@ -152,7 +161,7 @@ export default function Show({ kind, monitor, groups = [], checks, listings = []
                                                                 value={group.id}
                                                                 defaultChecked={memberIDs.has(group.id)}
                                                             />
-                                                            {group.name}
+                                                            {displayName(group.name)}
                                                         </label>
                                                     </li>
                                                 ))}
@@ -168,7 +177,7 @@ export default function Show({ kind, monitor, groups = [], checks, listings = []
                         <Form action={`${base}/checks`} method="post">
                             <button
                                 type="submit"
-                                className="rounded-md bg-stone-900 px-3 py-2 text-sm text-white hover:bg-stone-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-500"
+                                className="rounded-md bg-stone-900 px-3 py-2 text-sm text-white hover:bg-stone-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-500 dark:bg-stone-100 dark:text-stone-900 dark:hover:bg-stone-300"
                             >
                                 Check now
                             </button>
@@ -204,12 +213,14 @@ export default function Show({ kind, monitor, groups = [], checks, listings = []
                             <ColumnMenu columns={lookupColumns} hidden={columns.hidden} onToggle={columns.toggle} />
                         )}
                     </div>
-                    <p className="max-w-[56ch] text-base/7 text-pretty text-stone-600 sm:text-sm/6">
+                    <p className="max-w-[56ch] text-base/7 text-pretty text-stone-600 sm:text-sm/6 dark:text-stone-400">
                         The newest lookup on each list. Hits and failures come first.
                     </p>
                 </div>
                 {results.length === 0 ? (
-                    <p className="text-base/7 text-pretty text-stone-500 sm:text-sm/6">No checks yet.</p>
+                    <p className="text-base/7 text-pretty text-stone-500 sm:text-sm/6 dark:text-stone-400">
+                        No checks yet.
+                    </p>
                 ) : (
                     <DataTable>
                         <thead>
@@ -225,19 +236,23 @@ export default function Show({ kind, monitor, groups = [], checks, listings = []
                         <tbody>
                             {results.map((check) => (
                                 <tr key={check.id}>
-                                    <td className={`${cellClass} font-medium text-stone-900`}>
+                                    <td className={`${cellClass} font-medium text-stone-900 dark:text-stone-100`}>
                                         {check.blocklist?.name ?? 'List'}
                                     </td>
                                     {columns.visible('zone') && (
-                                        <td className={`${cellClass} text-stone-600`}>{check.blocklist?.zone}</td>
+                                        <td className={`${cellClass} text-stone-600 dark:text-stone-400`}>
+                                            {check.blocklist?.zone}
+                                        </td>
                                     )}
                                     {columns.visible('code') && (
-                                        <td className={`${cellClass} text-stone-600 tabular-nums`}>
+                                        <td className={`${cellClass} text-stone-600 tabular-nums dark:text-stone-400`}>
                                             {check.return_code ?? ''}
                                         </td>
                                     )}
                                     {columns.visible('note') && (
-                                        <td className={`${cellClass} text-stone-600`}>{check.note ?? ''}</td>
+                                        <td className={`${cellClass} text-stone-600 dark:text-stone-400`}>
+                                            {check.note ?? ''}
+                                        </td>
                                     )}
                                     {columns.visible('result') && (
                                         <td className={cellClass}>
@@ -271,12 +286,12 @@ export default function Show({ kind, monitor, groups = [], checks, listings = []
                                 />
                             )}
                         </div>
-                        <p className="max-w-[56ch] text-base/7 text-pretty text-stone-600 sm:text-sm/6">
+                        <p className="max-w-[56ch] text-base/7 text-pretty text-stone-600 sm:text-sm/6 dark:text-stone-400">
                             One row for each stretch on a blocklist.
                         </p>
                     </div>
                     {listings.length === 0 ? (
-                        <p className="text-base/7 text-pretty text-stone-500 sm:text-sm/6">
+                        <p className="text-base/7 text-pretty text-stone-500 sm:text-sm/6 dark:text-stone-400">
                             This {watched} has not been listed.
                         </p>
                     ) : (
@@ -295,22 +310,30 @@ export default function Show({ kind, monitor, groups = [], checks, listings = []
                             <tbody>
                                 {listings.map((listing) => (
                                     <tr key={`${listing.name}-${listing.started_at}`}>
-                                        <td className={`${cellClass} font-medium text-stone-900`}>{listing.name}</td>
+                                        <td className={`${cellClass} font-medium text-stone-900 dark:text-stone-100`}>
+                                            {listing.name}
+                                        </td>
                                         {columns.visible('zone') && (
-                                            <td className={`${cellClass} text-stone-600`}>{listing.zone}</td>
+                                            <td className={`${cellClass} text-stone-600 dark:text-stone-400`}>
+                                                {listing.zone}
+                                            </td>
                                         )}
                                         {columns.visible('code') && (
-                                            <td className={`${cellClass} text-stone-600 tabular-nums`}>
+                                            <td
+                                                className={`${cellClass} text-stone-600 tabular-nums dark:text-stone-400`}
+                                            >
                                                 {listing.return_code ?? ''}
                                             </td>
                                         )}
                                         {columns.visible('note') && (
-                                            <td className={`${cellClass} text-stone-600`}>{listing.note ?? ''}</td>
+                                            <td className={`${cellClass} text-stone-600 dark:text-stone-400`}>
+                                                {listing.note ?? ''}
+                                            </td>
                                         )}
                                         {columns.visible('from') && (
                                             <TimeCell
                                                 value={listing.started_at}
-                                                className={`${cellClass} text-stone-600 tabular-nums`}
+                                                className={`${cellClass} text-stone-600 tabular-nums dark:text-stone-400`}
                                             />
                                         )}
                                         {columns.visible('until') &&
@@ -318,10 +341,12 @@ export default function Show({ kind, monitor, groups = [], checks, listings = []
                                                 <TimeCell
                                                     value={listing.ended_at}
                                                     prefix="until"
-                                                    className={`${cellClass} text-stone-600 tabular-nums`}
+                                                    className={`${cellClass} text-stone-600 tabular-nums dark:text-stone-400`}
                                                 />
                                             ) : (
-                                                <td className={`${cellClass} text-red-700 tabular-nums`}>
+                                                <td
+                                                    className={`${cellClass} text-red-700 tabular-nums dark:text-red-300`}
+                                                >
                                                     still listed
                                                 </td>
                                             ))}
@@ -338,7 +363,7 @@ export default function Show({ kind, monitor, groups = [], checks, listings = []
                         </DataTable>
                     )}
                     {lastCheckedAt && (
-                        <p className="text-base/7 text-pretty text-stone-500 sm:text-sm/6">
+                        <p className="text-base/7 text-pretty text-stone-500 sm:text-sm/6 dark:text-stone-400">
                             Last checked <Time value={lastCheckedAt} />
                         </p>
                     )}
@@ -363,13 +388,13 @@ function Stat({
 }) {
     return (
         <div className="grid min-w-0 gap-1">
-            <p className="truncate text-base text-stone-500 sm:text-sm">{label}</p>
+            <p className="truncate text-base text-stone-500 sm:text-sm dark:text-stone-400">{label}</p>
             <p
-                className={`truncate font-serif text-3xl tabular-nums tracking-tight sm:text-2xl ${alertValue ? 'text-red-700' : ''}`}
+                className={`truncate font-serif text-3xl tabular-nums tracking-tight sm:text-2xl ${alertValue ? 'text-red-700 dark:text-red-300' : ''}`}
             >
                 {value.toLocaleString('en-US')}
             </p>
-            <p className="truncate text-base text-stone-500 sm:text-sm">{detail}</p>
+            <p className="truncate text-base text-stone-500 sm:text-sm dark:text-stone-400">{detail}</p>
         </div>
     );
 }
@@ -406,7 +431,7 @@ function Delist({ url, target }: { url?: string | null; target?: string }) {
             href={href}
             target="_blank"
             rel="noreferrer"
-            className="relative inline-flex rounded-md border border-stone-950/10 px-2.5 py-1 text-stone-800 hover:bg-stone-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-500"
+            className="relative inline-flex rounded-md border border-stone-950/10 px-2.5 py-1 text-stone-800 hover:bg-stone-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-500 dark:border-white/10 dark:text-stone-200 dark:hover:bg-stone-800"
         >
             <span
                 className="pointer-fine:hidden absolute top-1/2 left-1/2 size-[max(100%,3rem)] -translate-1/2"
@@ -526,18 +551,18 @@ function ColumnMenu({
                 aria-expanded={open}
                 aria-controls={menuId}
                 onClick={() => setOpen((value) => !value)}
-                className="rounded-md border border-stone-300 px-3 py-1.5 text-sm text-stone-800 hover:bg-stone-50"
+                className="rounded-md border border-stone-300 px-3 py-1.5 text-sm text-stone-800 hover:bg-stone-50 dark:border-stone-700 dark:text-stone-200 dark:hover:bg-stone-800"
             >
                 Columns
             </button>
             {open && (
                 <ul
                     id={menuId}
-                    className="absolute top-full right-0 z-20 mt-1 w-44 rounded-md border border-stone-200 bg-white p-1 shadow-lg"
+                    className="absolute top-full right-0 z-20 mt-1 w-44 rounded-md border border-stone-200 bg-white p-1 shadow-lg dark:border-stone-800 dark:bg-stone-900 dark:shadow-none dark:inset-ring dark:inset-ring-white/5"
                 >
                     {columns.map((column) => (
                         <li key={column.id}>
-                            <label className="flex items-center gap-2 rounded px-2 py-1.5 text-sm text-stone-800 hover:bg-stone-50">
+                            <label className="flex items-center gap-2 rounded px-2 py-1.5 text-sm text-stone-800 hover:bg-stone-50 dark:text-stone-200 dark:hover:bg-stone-800">
                                 <input
                                     type="checkbox"
                                     checked={!hiddenNames.has(column.id)}

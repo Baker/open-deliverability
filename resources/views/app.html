@@ -2,6 +2,16 @@
 <html lang="en">
     <head>
         <meta charset="utf-8">
+        <script>
+            (function () {
+                try {
+                    var theme = localStorage.getItem('theme');
+                    var root = document.documentElement;
+                    root.classList.remove('light', 'dark');
+                    if (theme === 'light' || theme === 'dark') root.classList.add(theme);
+                } catch (e) {}
+            })();
+        </script>
         <meta name="viewport" content="width=device-width, initial-scale=1">
         <meta name="author" content="Baker Assets LLC">
         <link rel="author" href="https://baker-assets.com/">
