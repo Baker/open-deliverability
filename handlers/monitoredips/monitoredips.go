@@ -15,7 +15,7 @@ import (
 )
 
 type StoreIP struct {
-	Label   string `json:"label"`
+	Label   string `json:"label" transform:"lowercase"`
 	Address string `json:"address"`
 }
 
@@ -24,6 +24,18 @@ func (f *StoreIP) Rules() validation.Rules {
 		rule.Field(&f.Label, rule.Max(255)),
 		rule.Field(&f.Address, rule.Required, rule.IP),
 	)
+}
+
+func Index(r *web.Request) *web.Response {
+	teamID, ok := models.CurrentUser(r).TeamID()
+	if !ok {
+		return web.Abort(http.StatusForbidden)
+	}
+	ips, err := model.Query[models.MonitoredIP]().WhereEq("team_id", teamID).OrderBy("address").Get(r)
+	if err != nil {
+		return web.Fail(err)
+	}
+	return inertia.Render("Monitors/IPs", inertia.Props{"ips": ips})
 }
 
 func Store(r *web.Request) *web.Response {
@@ -45,7 +57,7 @@ func Store(r *web.Request) *web.Response {
 		return web.Fail(err)
 	}
 	inertia.Flash(r, "toast", "IP added.")
-	return web.RedirectRoute("monitors.index")
+	return web.RedirectRoute("monitored-ips.index")
 }
 
 func Show(r *web.Request) *web.Response {
@@ -63,12 +75,80 @@ func Show(r *web.Request) *web.Response {
 	if err != nil {
 		return web.Fail(err)
 	}
+	if err := model.LoadQuery(r, &ip, "groups", func(q *model.Builder[models.Group]) *model.Builder[models.Group] {
+		return q.OrderBy("name").OrderBy("id")
+	}); err != nil {
+		return web.Fail(err)
+	}
+	groups, err := model.Query[models.Group]().WhereEq("team_id", ip.TeamID).OrderBy("name").OrderBy("id").Get(r)
+	if err != nil {
+		return web.Fail(err)
+	}
+	if groups == nil {
+		groups = []models.Group{}
+	}
 	return inertia.Render("Monitors/Show", inertia.Props{
 		"kind":     "ip",
 		"monitor":  ip,
+		"groups":   groups,
 		"checks":   actions.CurrentChecks(checks),
 		"listings": actions.Listings(checks),
 	})
+}
+
+type UpdateIP struct {
+	Label    string  `json:"label" transform:"lowercase"`
+	GroupIDs []int64 `json:"group_id"`
+}
+
+func (f *UpdateIP) Rules() validation.Rules {
+	return validation.For(f, rule.Field(&f.Label, rule.Max(255)))
+}
+
+func Update(r *web.Request) *web.Response {
+	ip, failed := findIP(r)
+	if failed != nil {
+		return failed
+	}
+	form, err := r.Validate[UpdateIP]()
+	if err != nil {
+		return web.Fail(err)
+	}
+	ids := chosenIDs(form.GroupIDs)
+	if len(ids) > 0 {
+		groups, err := model.Query[models.Group]().WhereEq("team_id", ip.TeamID).WhereIn("id", ids).Get(r)
+		if err != nil {
+			return web.Fail(err)
+		}
+		if len(groups) != len(ids) {
+			return web.Abort(http.StatusNotFound)
+		}
+	}
+	ip.Label = form.Label
+	if err := model.Save(r, &ip); err != nil {
+		return web.Fail(err)
+	}
+	if _, err := model.Sync(r, &ip, "groups", ids); err != nil {
+		return web.Fail(err)
+	}
+	inertia.Flash(r, "toast", "IP updated.")
+	return web.RedirectRoute("monitored-ips.show", "monitored_ip", ip.ID)
+}
+
+func chosenIDs(ids []int64) []int64 {
+	seen := make(map[int64]struct{}, len(ids))
+	chosen := make([]int64, 0, len(ids))
+	for _, id := range ids {
+		if id < 1 {
+			continue
+		}
+		if _, ok := seen[id]; ok {
+			continue
+		}
+		seen[id] = struct{}{}
+		chosen = append(chosen, id)
+	}
+	return chosen
 }
 
 func Destroy(r *web.Request) *web.Response {
@@ -80,7 +160,7 @@ func Destroy(r *web.Request) *web.Response {
 		return web.Fail(err)
 	}
 	inertia.Flash(r, "toast", "IP removed.")
-	return web.RedirectRoute("monitors.index")
+	return web.RedirectRoute("monitored-ips.index")
 }
 
 func findIP(r *web.Request) (models.MonitoredIP, *web.Response) {

@@ -7,6 +7,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import Blocklists from './Admin/Blocklists';
 import SeedInboxes from './Admin/SeedInboxes';
 import Dashboard from './Dashboard';
+import GroupShow from './Groups/Show';
 import MonitorShow from './Monitors/Show';
 import SeedList from './Seeds/List';
 
@@ -14,6 +15,7 @@ let root: Root;
 let host: HTMLDivElement;
 
 beforeEach(() => {
+    localStorage.clear();
     HTMLDialogElement.prototype.showModal = function showModal() {
         this.setAttribute('open', '');
     };
@@ -506,6 +508,314 @@ describe('row actions', () => {
         });
         expect(from?.textContent).toContain(full);
         expect(from?.querySelector('[role="tooltip"]')).toBeTruthy();
+    });
+
+    it('searches and selects several monitors for a group', () => {
+        render(
+            <GroupShow
+                group={{ id: 4, name: 'Warmup', ips: [], domains: [] }}
+                available_ips={[
+                    { id: 3, label: '', address: '2001:db8::1', last_status: 'unknown' },
+                    { id: 8, label: 'edge', address: '203.0.113.10', last_status: 'clean' },
+                ]}
+                available_domains={[{ id: 6, label: 'Site', domain: 'www.example', last_status: 'clean' }]}
+            />,
+        );
+
+        const opener = [...host.querySelectorAll('button')].find((button) =>
+            button.textContent?.includes('Choose an IP'),
+        );
+        act(() => {
+            fire(opener, new MouseEvent('click', { bubbles: true }));
+        });
+        expect(host.textContent).toContain('2001:db8::1');
+        expect(host.textContent).toContain('203.0.113.10, Edge');
+
+        const search = host.querySelector('input[aria-label="Search"]');
+        if (!(search instanceof HTMLInputElement)) throw new Error('missing search');
+        const fill = (value: string) => {
+            Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set?.call(search, value);
+            fire(search, new Event('input', { bubbles: true }));
+        };
+        act(() => {
+            fill('edge');
+        });
+        expect(host.textContent).not.toContain('2001:db8::1');
+        expect(host.textContent).toContain('203.0.113.10, Edge');
+        act(() => {
+            fill('zzz');
+        });
+        expect(host.textContent).toContain('No matches.');
+
+        act(() => {
+            fill('');
+        });
+        const boxes = [...host.querySelectorAll('input[type="checkbox"]')];
+        expect(boxes).toHaveLength(2);
+        act(() => {
+            boxes.forEach((box) => fire(box, new MouseEvent('click', { bubbles: true })));
+        });
+
+        const posted = [...host.querySelectorAll('input[name="monitored_ip_id[]"]')].map((input) =>
+            input.getAttribute('value'),
+        );
+        expect(posted).toEqual(['3', '8']);
+        expect(opener?.textContent).toContain('2 selected');
+        expect(opener?.getAttribute('aria-expanded')).toBe('true');
+
+        act(() => {
+            fire(document, new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+        });
+        expect(opener?.getAttribute('aria-expanded')).toBe('false');
+
+        act(() => {
+            fire(opener, new MouseEvent('click', { bubbles: true }));
+        });
+        act(() => {
+            fire(document.body, new MouseEvent('mousedown', { bubbles: true }));
+        });
+        expect(opener?.getAttribute('aria-expanded')).toBe('false');
+
+        const remove = [...host.querySelectorAll('button')].find((button) =>
+            button.textContent?.includes('2001:db8::1'),
+        );
+        act(() => {
+            fire(remove, new MouseEvent('click', { bubbles: true }));
+        });
+        expect(
+            [...host.querySelectorAll('input[name="monitored_ip_id[]"]')].map((input) => input.getAttribute('value')),
+        ).toEqual(['8']);
+
+        const domain = [...host.querySelectorAll('button')].find((button) =>
+            button.textContent?.includes('Choose a domain'),
+        );
+        act(() => {
+            fire(domain, new MouseEvent('click', { bubbles: true }));
+        });
+        expect(host.textContent).toContain('www.example, Site');
+        act(() => {
+            const box = [...host.querySelectorAll('input[type="checkbox"]')].at(-1);
+            fire(box, new MouseEvent('click', { bubbles: true }));
+        });
+        expect(host.querySelector('input[name="monitored_domain_id[]"]')?.getAttribute('value')).toBe('6');
+    });
+
+    it('clears a multi-select after those monitors are added and then removed', () => {
+        const ips = [
+            { id: 3, label: '', address: '2001:db8::1', last_status: 'unknown' },
+            { id: 8, label: 'Edge', address: '203.0.113.10', last_status: 'clean' },
+        ];
+        const domains = [
+            { id: 6, label: 'Site', domain: 'www.example', last_status: 'clean' },
+            { id: 9, label: '', domain: 'news.example', last_status: 'listed' },
+        ];
+        const group = { id: 4, name: 'Warmup', ips: [], domains: [] };
+        const button = (label: string) =>
+            [...host.querySelectorAll('button')].find((item) => item.textContent?.includes(label));
+        const open = (label: string) => {
+            act(() => {
+                fire(button(label), new MouseEvent('click', { bubbles: true }));
+            });
+        };
+        const posted = (name: string) =>
+            [...host.querySelectorAll(`input[name="${name}[]"]`)].map((input) => input.getAttribute('value'));
+
+        render(<GroupShow group={group} available_ips={ips} available_domains={domains} />);
+        open('Choose an IP');
+        act(() => {
+            [...host.querySelectorAll('input[type="checkbox"]')].forEach((box) =>
+                fire(box, new MouseEvent('click', { bubbles: true })),
+            );
+        });
+        expect(posted('monitored_ip_id')).toEqual(['3', '8']);
+        act(() => {
+            fire(document, new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+        });
+        open('Choose a domain');
+        act(() => {
+            [...host.querySelectorAll('input[type="checkbox"]')].forEach((box) =>
+                fire(box, new MouseEvent('click', { bubbles: true })),
+            );
+        });
+        expect(posted('monitored_domain_id')).toEqual(['6', '9']);
+
+        render(<GroupShow group={{ ...group, ips, domains }} available_ips={[]} available_domains={[]} />);
+        expect(host.textContent).toContain('2001:db8::1');
+        expect(host.textContent).toContain('www.example');
+        expect(posted('monitored_ip_id')).toEqual([]);
+        expect(posted('monitored_domain_id')).toEqual([]);
+
+        render(<GroupShow group={group} available_ips={ips} available_domains={domains} />);
+        expect(button('Choose an IP')?.textContent).not.toContain('selected');
+        expect(button('Choose a domain')?.textContent).not.toContain('selected');
+        open('Choose an IP');
+        const ipBoxes = [...host.querySelectorAll('input[type="checkbox"]')];
+        expect(ipBoxes.map((box) => (box instanceof HTMLInputElement ? box.checked : null))).toEqual([false, false]);
+        act(() => {
+            fire(document, new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+        });
+        open('Choose a domain');
+        const domainBoxes = [...host.querySelectorAll('input[type="checkbox"]')];
+        expect(domainBoxes.map((box) => (box instanceof HTMLInputElement ? box.checked : null))).toEqual([
+            false,
+            false,
+        ]);
+    });
+
+    it('edits a group description and a monitor membership from the cog', () => {
+        render(
+            <GroupShow
+                group={{ id: 4, name: 'Warmup', description: 'Shared senders', ips: [], domains: [] }}
+                available_ips={[]}
+                available_domains={[]}
+            />,
+        );
+        const openEdit = () => {
+            const edit = [...host.querySelectorAll('button')].find(
+                (button) => button.getAttribute('aria-label') === 'Edit',
+            );
+            act(() => {
+                fire(edit, new MouseEvent('click', { bubbles: true }));
+            });
+            return host.querySelector('dialog[open]');
+        };
+        const groupDialog = openEdit();
+        expect(groupDialog?.textContent).toContain('Edit group');
+        const description = groupDialog?.querySelector('textarea');
+        if (!(description instanceof HTMLTextAreaElement)) throw new Error('missing description');
+        expect(description.value).toBe('Shared senders');
+        act(() => {
+            Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')?.set?.call(
+                description,
+                'Discard me',
+            );
+            fire(description, new Event('input', { bubbles: true }));
+        });
+        act(() => {
+            fire(
+                [...(groupDialog?.querySelectorAll('button') ?? [])].find(
+                    (button) => button.textContent?.trim() === 'Cancel',
+                ),
+                new MouseEvent('click', { bubbles: true }),
+            );
+        });
+        expect(groupDialog?.hasAttribute('open')).toBe(false);
+        const reopened = openEdit();
+        expect(reopened?.querySelector('textarea')?.value).toBe('Shared senders');
+
+        render(
+            <MonitorShow
+                kind="ip"
+                monitor={{
+                    id: 2,
+                    label: 'Edge',
+                    address: '203.0.113.10',
+                    last_status: 'clean',
+                    groups: [{ id: 4, name: 'Warmup' }],
+                }}
+                groups={[
+                    { id: 4, name: 'Warmup' },
+                    { id: 5, name: 'Reserve' },
+                ]}
+                checks={[]}
+            />,
+        );
+        const monitorDialog = openEdit();
+        expect(monitorDialog?.textContent).toContain('Edit IP');
+        const boxes = [...(monitorDialog?.querySelectorAll('input[type="checkbox"]') ?? [])];
+        expect(boxes.map((box) => (box instanceof HTMLInputElement ? box.checked : null))).toEqual([true, false]);
+        act(() => {
+            fire(boxes[1], new MouseEvent('click', { bubbles: true }));
+        });
+        expect(boxes[1] instanceof HTMLInputElement && boxes[1].checked).toBe(true);
+        act(() => {
+            fire(
+                [...(monitorDialog?.querySelectorAll('button') ?? [])].find(
+                    (button) => button.textContent?.trim() === 'Cancel',
+                ),
+                new MouseEvent('click', { bubbles: true }),
+            );
+        });
+        const membership = openEdit();
+        expect(
+            [...(membership?.querySelectorAll('input[type="checkbox"]') ?? [])].map((box) =>
+                box instanceof HTMLInputElement ? box.checked : null,
+            ),
+        ).toEqual([true, false]);
+        expect(host.textContent).toContain('Check now');
+        expect(
+            [...host.querySelectorAll('button')].some((button) => button.getAttribute('aria-label') === 'Remove'),
+        ).toBe(true);
+    });
+
+    it('hides the code column until it is chosen, then keeps that choice', () => {
+        const monitor = {
+            id: 1,
+            label: '',
+            address: '203.0.113.10',
+            last_status: 'listed' as const,
+        };
+        const checks = [
+            {
+                id: 1,
+                status: 'listed',
+                return_code: '127.0.0.2',
+                note: 'black',
+                checked_at: '2026-12-09T21:00:01.000Z',
+                blocklist: { name: 'ZEN', zone: 'zen.spamhaus.org' },
+            },
+        ];
+        const listings = [
+            {
+                name: 'ZEN',
+                zone: 'zen.spamhaus.org',
+                return_code: '127.0.0.2',
+                note: 'black',
+                started_at: '2026-12-09T20:00:01.000Z',
+            },
+        ];
+        const headers = () => [...host.querySelectorAll('th')].map((cell) => cell.textContent);
+        const cells = (text: string) => [...host.querySelectorAll('td')].filter((cell) => cell.textContent === text);
+
+        render(<MonitorShow kind="ip" monitor={monitor} checks={checks} listings={listings} />);
+        expect(headers()).not.toContain('Code');
+        expect(headers().filter((text) => text === 'Zone')).toHaveLength(2);
+        expect(cells('127.0.0.2')).toHaveLength(0);
+
+        const columns = () =>
+            [...host.querySelectorAll('button')].find((button) => button.textContent?.trim() === 'Columns');
+        act(() => {
+            fire(columns(), new MouseEvent('click', { bubbles: true }));
+        });
+        const box = (label: string) => {
+            const row = [...host.querySelectorAll('label')].find((item) => item.textContent?.trim() === label);
+            const input = row?.querySelector('input');
+            if (!(input instanceof HTMLInputElement)) throw new Error(`missing ${label}`);
+            return input;
+        };
+        expect(box('Code').checked).toBe(false);
+        act(() => {
+            fire(box('Code'), new MouseEvent('click', { bubbles: true }));
+        });
+        act(() => {
+            fire(box('Zone'), new MouseEvent('click', { bubbles: true }));
+        });
+        expect(headers().filter((text) => text === 'Code')).toHaveLength(2);
+        expect(headers()).not.toContain('Zone');
+        expect(cells('127.0.0.2')).toHaveLength(2);
+        expect(cells('zen.spamhaus.org')).toHaveLength(0);
+        expect(JSON.parse(localStorage.getItem('lookup-columns') ?? 'null')).toEqual(['zone']);
+
+        render(
+            <MonitorShow
+                kind="domain"
+                monitor={{ ...monitor, domain: 'news.example' }}
+                checks={checks}
+                listings={listings}
+            />,
+        );
+        expect(headers().filter((text) => text === 'Code')).toHaveLength(2);
+        expect(headers()).not.toContain('Zone');
     });
 
     it('shows the full dashboard check time when the relative time is hovered', () => {

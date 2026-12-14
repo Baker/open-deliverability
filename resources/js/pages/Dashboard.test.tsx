@@ -69,7 +69,7 @@ describe('recent checks', () => {
         const html = renderToStaticMarkup(
             <Dashboard
                 counts={{ ips: 2, domains: 1, listed_ips: 1, listed_domains: 0 }}
-                listed={[{ kind: 'ip', id: 1, label: 'Mail', target: '203.0.113.10' }]}
+                listed={[{ kind: 'ip', id: 1, label: 'mail', target: '203.0.113.10' }]}
                 checks={[]}
                 tests={[
                     {

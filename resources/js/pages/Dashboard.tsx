@@ -4,6 +4,7 @@ import type { ReactNode } from 'react';
 import { pageLayout } from '../components/Layout';
 import Status from '../components/Status';
 import TimeCell, { Time } from '../components/TimeCell';
+import { displayName } from '../displayName';
 
 type SeedTest = {
     id: number;
@@ -39,12 +40,13 @@ type Props = {
 };
 
 const headClass =
-    'border-b border-stone-950/10 py-3 pr-4 text-base font-medium whitespace-nowrap text-stone-900 last:pr-0 sm:text-sm';
-const cellClass = 'border-b border-stone-950/5 py-3 pr-4 text-base whitespace-nowrap last:pr-0 sm:text-sm';
+    'border-b border-stone-950/10 py-3 pr-4 text-base font-medium whitespace-nowrap text-stone-900 last:pr-0 sm:text-sm dark:border-white/10 dark:text-stone-100';
+const cellClass =
+    'border-b border-stone-950/5 py-3 pr-4 text-base whitespace-nowrap last:pr-0 sm:text-sm dark:border-white/5';
 const linkClass =
     'hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-500';
 const sectionLinkClass =
-    'shrink-0 text-stone-500 hover:text-stone-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-500';
+    'shrink-0 text-stone-500 hover:text-stone-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-500 dark:text-stone-400 dark:hover:text-stone-200';
 
 export default function Dashboard({ counts, listed, checks, tests }: Props) {
     const listedCount = counts.listed_ips + counts.listed_domains;
@@ -53,7 +55,7 @@ export default function Dashboard({ counts, listed, checks, tests }: Props) {
         <div className="flex flex-col gap-10">
             <div className="flex flex-col gap-2">
                 <h1 className="font-serif text-3xl tracking-tight text-balance">Dashboard</h1>
-                <p className="max-w-[56ch] text-base/7 text-pretty text-stone-600 sm:text-sm/6">
+                <p className="max-w-[56ch] text-base/7 text-pretty text-stone-600 sm:text-sm/6 dark:text-stone-400">
                     Blocklist hits on the IPs and domains you send from, and where the latest seed mail landed.
                 </p>
             </div>
@@ -79,12 +81,14 @@ export default function Dashboard({ counts, listed, checks, tests }: Props) {
             <section className="flex flex-col gap-4">
                 <div className="flex flex-col gap-2">
                     <h2 className="font-serif text-2xl tracking-tight text-balance">Listed now</h2>
-                    <p className="max-w-[56ch] text-base/7 text-pretty text-stone-600 sm:text-sm/6">
+                    <p className="max-w-[56ch] text-base/7 text-pretty text-stone-600 sm:text-sm/6 dark:text-stone-400">
                         On a blocklist right now. Mail from these often gets refused or filed as spam.
                     </p>
                 </div>
                 {listed.length === 0 ? (
-                    <p className="text-base/7 text-pretty text-stone-500 sm:text-sm/6">Nothing is listed.</p>
+                    <p className="text-base/7 text-pretty text-stone-500 sm:text-sm/6 dark:text-stone-400">
+                        Nothing is listed.
+                    </p>
                 ) : (
                     <DataTable>
                         <thead>
@@ -97,13 +101,17 @@ export default function Dashboard({ counts, listed, checks, tests }: Props) {
                         <tbody>
                             {listed.map((monitor) => (
                                 <tr key={`${monitor.kind}-${monitor.id}`}>
-                                    <td className={`${cellClass} font-medium text-stone-900`}>
+                                    <td className={`${cellClass} font-medium text-stone-900 dark:text-stone-100`}>
                                         <Link href={monitorHref(monitor)} className={linkClass}>
                                             {monitor.target}
                                         </Link>
                                     </td>
-                                    <td className={`${cellClass} text-stone-600`}>{kindLabel(monitor.kind)}</td>
-                                    <td className={`${cellClass} text-stone-600`}>{monitor.label}</td>
+                                    <td className={`${cellClass} text-stone-600 dark:text-stone-400`}>
+                                        {kindLabel(monitor.kind)}
+                                    </td>
+                                    <td className={`${cellClass} text-stone-600 dark:text-stone-400`}>
+                                        {displayName(monitor.label)}
+                                    </td>
                                 </tr>
                             ))}
                         </tbody>
@@ -115,17 +123,24 @@ export default function Dashboard({ counts, listed, checks, tests }: Props) {
                 <div className="flex flex-col gap-2">
                     <div className="flex items-baseline justify-between gap-4 text-base sm:text-sm">
                         <h2 className="min-w-0 font-serif text-2xl tracking-tight text-balance">Recent checks</h2>
-                        <Link href="/monitors" className={sectionLinkClass}>
-                            All monitors
-                        </Link>
+                        <span className="flex shrink-0 items-center gap-4">
+                            <Link href="/monitored-ips" className={sectionLinkClass}>
+                                IP addresses
+                            </Link>
+                            <Link href="/monitored-domains" className={sectionLinkClass}>
+                                Domains
+                            </Link>
+                        </span>
                     </div>
-                    <p className="max-w-[56ch] text-base/7 text-pretty text-stone-600 sm:text-sm/6">
+                    <p className="max-w-[56ch] text-base/7 text-pretty text-stone-600 sm:text-sm/6 dark:text-stone-400">
                         The newest scan of each monitor. The fraction is lists that returned a hit. A lookup error is
                         not a hit.
                     </p>
                 </div>
                 {checks.length === 0 ? (
-                    <p className="text-base/7 text-pretty text-stone-500 sm:text-sm/6">No blocklist checks yet.</p>
+                    <p className="text-base/7 text-pretty text-stone-500 sm:text-sm/6 dark:text-stone-400">
+                        No blocklist checks yet.
+                    </p>
                 ) : (
                     <DataTable>
                         <thead>
@@ -139,19 +154,19 @@ export default function Dashboard({ counts, listed, checks, tests }: Props) {
                         <tbody>
                             {checks.map((check) => (
                                 <tr key={`${check.href}-${check.checked_at}`}>
-                                    <td className={`${cellClass} font-medium text-stone-900`}>
+                                    <td className={`${cellClass} font-medium text-stone-900 dark:text-stone-100`}>
                                         <Link href={check.href} className={linkClass}>
                                             {check.target || 'Monitor'}
                                         </Link>
                                     </td>
                                     <TimeCell
                                         value={check.checked_at}
-                                        className={`${cellClass} text-stone-600 tabular-nums`}
+                                        className={`${cellClass} text-stone-600 tabular-nums dark:text-stone-400`}
                                     />
-                                    <td className={`${cellClass} text-stone-600 tabular-nums`}>
+                                    <td className={`${cellClass} text-stone-600 tabular-nums dark:text-stone-400`}>
                                         {check.listed}/{check.total}
                                     </td>
-                                    <td className={`${cellClass} text-stone-600`}>
+                                    <td className={`${cellClass} text-stone-600 dark:text-stone-400`}>
                                         <Status value={check.status} />
                                     </td>
                                 </tr>
@@ -169,14 +184,16 @@ export default function Dashboard({ counts, listed, checks, tests }: Props) {
                             All tests
                         </Link>
                     </div>
-                    <p className="max-w-[56ch] text-base/7 text-pretty text-stone-600 sm:text-sm/6">
+                    <p className="max-w-[56ch] text-base/7 text-pretty text-stone-600 sm:text-sm/6 dark:text-stone-400">
                         Mail that reached a trigger address. Counts show inbox, spam, missing, and the other folders.
                     </p>
                 </div>
                 {tests.length === 0 ? (
-                    <p className="text-base/7 text-pretty text-stone-500 sm:text-sm/6">No seed tests yet.</p>
+                    <p className="text-base/7 text-pretty text-stone-500 sm:text-sm/6 dark:text-stone-400">
+                        No seed tests yet.
+                    </p>
                 ) : (
-                    <ul role="list" className="divide-y divide-stone-950/10">
+                    <ul role="list" className="divide-y divide-stone-950/10 dark:divide-white/10">
                         {tests.map((test) => {
                             const meta = seedMeta(test);
                             return (
@@ -187,7 +204,7 @@ export default function Dashboard({ counts, listed, checks, tests }: Props) {
                                                 {test.subject || '(no subject)'}
                                             </Link>
                                         </p>
-                                        <p className="truncate text-base text-stone-500 sm:text-sm">
+                                        <p className="truncate text-base text-stone-500 sm:text-sm dark:text-stone-400">
                                             {meta}
                                             {test.received_at && (
                                                 <>
@@ -227,13 +244,15 @@ function Stat({
 }) {
     return (
         <div className="grid min-w-0 gap-1">
-            <p className="truncate text-base text-stone-500 sm:text-sm">{label}</p>
+            <p className="truncate text-base text-stone-500 sm:text-sm dark:text-stone-400">{label}</p>
             <p
-                className={`truncate font-serif text-3xl tabular-nums tracking-tight sm:text-2xl ${alertValue ? 'text-red-700' : ''}`}
+                className={`truncate font-serif text-3xl tabular-nums tracking-tight sm:text-2xl ${alertValue ? 'text-red-700 dark:text-red-300' : ''}`}
             >
                 {value.toLocaleString('en-US')}
             </p>
-            <p className={`truncate text-base sm:text-sm ${alertDetail ? 'text-red-700' : 'text-stone-500'}`}>
+            <p
+                className={`truncate text-base sm:text-sm ${alertDetail ? 'text-red-700 dark:text-red-300' : 'text-stone-500 dark:text-stone-400'}`}
+            >
                 {detail}
             </p>
         </div>

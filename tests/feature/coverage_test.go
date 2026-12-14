@@ -72,7 +72,8 @@ func TestAUserWithoutATeamIsRefused(t *testing.T) {
 	user := client.Create(factories.User)
 	alone := client.ActingAs(&user)
 	alone.Get("/dashboard").AssertForbidden()
-	alone.Get("/monitors").AssertForbidden()
+	alone.Get("/monitored-ips").AssertForbidden()
+	alone.Get("/monitored-domains").AssertForbidden()
 	alone.Get("/seed-list").AssertForbidden()
 	alone.Get("/seed-tests").AssertForbidden()
 	alone.Post("/monitored-ips", url.Values{"address": {"203.0.113.10"}}).AssertForbidden()
@@ -90,7 +91,7 @@ func TestMonitorsCanBeAddedCheckedAndRemoved(t *testing.T) {
 	signedIn := client.ActingAs(&user)
 
 	signedIn.Post("/monitored-domains", url.Values{"domain": {"not a domain"}}).AssertInvalid("domain")
-	signedIn.Post("/monitored-ips", url.Values{"label": {"Edge"}, "address": {"198.51.100.10"}}).AssertRedirect("/monitors")
+	signedIn.Post("/monitored-ips", url.Values{"label": {"Edge"}, "address": {"198.51.100.10"}}).AssertRedirect("/monitored-ips")
 
 	ip, err := model.Query[models.MonitoredIP]().WhereEq("team_id", team.ID).First(client.Context())
 	if err != nil || ip.Kind != "ipv4" {
@@ -99,7 +100,7 @@ func TestMonitorsCanBeAddedCheckedAndRemoved(t *testing.T) {
 	signedIn.Post("/monitored-ips/"+itoa(ip.ID)+"/checks", nil).AssertRedirect("/monitored-ips/" + itoa(ip.ID))
 	signedIn.Get("/dashboard").AssertOK().AssertSee("198.51.100.10")
 
-	signedIn.Post("/monitored-domains", url.Values{"label": {"Site"}, "domain": {"example.com"}}).AssertRedirect("/monitors")
+	signedIn.Post("/monitored-domains", url.Values{"label": {"Site"}, "domain": {"example.com"}}).AssertRedirect("/monitored-domains")
 	domain, err := model.Query[models.MonitoredDomain]().WhereEq("team_id", team.ID).First(client.Context())
 	if err != nil {
 		t.Fatal(err)
@@ -113,9 +114,9 @@ func TestMonitorsCanBeAddedCheckedAndRemoved(t *testing.T) {
 	if err != nil || checked.LastStatus != "clean" {
 		t.Fatalf("status = %s err=%v", checked.LastStatus, err)
 	}
-	signedIn.Delete("/monitored-ips/" + itoa(ip.ID)).AssertRedirect("/monitors")
+	signedIn.Delete("/monitored-ips/" + itoa(ip.ID)).AssertRedirect("/monitored-ips")
 	signedIn.Get("/dashboard").AssertOK().AssertSee("example.com")
-	signedIn.Delete("/monitored-domains/" + itoa(domain.ID)).AssertRedirect("/monitors")
+	signedIn.Delete("/monitored-domains/" + itoa(domain.ID)).AssertRedirect("/monitored-domains")
 	if n, err := model.Query[models.MonitoredIP]().Count(client.Context()); err != nil || n != 0 {
 		t.Fatalf("ips left = %d err=%v", n, err)
 	}

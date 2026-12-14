@@ -31,6 +31,9 @@ describe('last checked', () => {
 
         expect(html).toContain(`Last checked ${when}`);
         expect(html.match(/Last checked/g)?.length).toBe(2);
+        expect(html).toContain('Columns');
+        expect(html).toContain('>Zone<');
+        expect(html).not.toContain('>Code<');
         expect(html).toContain('role="tooltip"');
         expect(html).toContain('This IP has not been listed.');
     });

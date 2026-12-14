@@ -10,11 +10,13 @@ import (
 
 	"app/handlers/blocklists"
 	"app/handlers/dashboard"
+	"app/handlers/groupdomains"
+	"app/handlers/groupips"
+	"app/handlers/groups"
 	"app/handlers/monitoreddomainchecks"
 	"app/handlers/monitoreddomains"
 	"app/handlers/monitoredipchecks"
 	"app/handlers/monitoredips"
-	"app/handlers/monitors"
 	"app/handlers/registrations"
 	"app/handlers/seedaddresses"
 	"app/handlers/seedaddressrotations"
@@ -40,15 +42,28 @@ func Web(route *routing.Router, cfg *config.Config) {
 	signedIn := route.Middleware(auth.Authenticate{})
 	signedIn.Post("/logout", sessions.Destroy).Name("logout")
 	signedIn.Get("/dashboard", dashboard.Show).Name("dashboard")
-	signedIn.Get("/monitors", monitors.Index).Name("monitors.index")
 
+	signedIn.Get("/groups", groups.Index).Name("groups.index")
+	signedIn.Post("/groups", groups.Store).Name("groups.store")
+	signedIn.Get("/groups/{group}", groups.Show).Name("groups.show")
+	signedIn.Post("/groups/{group}", groups.Update).Name("groups.update")
+	signedIn.Delete("/groups/{group}", groups.Destroy).Name("groups.destroy")
+	signedIn.Post("/groups/{group}/ips", groupips.Store).Name("group-ips.store")
+	signedIn.Delete("/groups/{group}/ips/{monitored_ip}", groupips.Destroy).Name("group-ips.destroy")
+	signedIn.Post("/groups/{group}/domains", groupdomains.Store).Name("group-domains.store")
+	signedIn.Delete("/groups/{group}/domains/{monitored_domain}", groupdomains.Destroy).Name("group-domains.destroy")
+
+	signedIn.Get("/monitored-ips", monitoredips.Index).Name("monitored-ips.index")
 	signedIn.Post("/monitored-ips", monitoredips.Store).Name("monitored-ips.store")
 	signedIn.Get("/monitored-ips/{monitored_ip}", monitoredips.Show).Name("monitored-ips.show")
+	signedIn.Post("/monitored-ips/{monitored_ip}", monitoredips.Update).Name("monitored-ips.update")
 	signedIn.Delete("/monitored-ips/{monitored_ip}", monitoredips.Destroy).Name("monitored-ips.destroy")
 	signedIn.Post("/monitored-ips/{monitored_ip}/checks", monitoredipchecks.Store).Name("monitored-ip-checks.store")
 
+	signedIn.Get("/monitored-domains", monitoreddomains.Index).Name("monitored-domains.index")
 	signedIn.Post("/monitored-domains", monitoreddomains.Store).Name("monitored-domains.store")
 	signedIn.Get("/monitored-domains/{monitored_domain}", monitoreddomains.Show).Name("monitored-domains.show")
+	signedIn.Post("/monitored-domains/{monitored_domain}", monitoreddomains.Update).Name("monitored-domains.update")
 	signedIn.Delete("/monitored-domains/{monitored_domain}", monitoreddomains.Destroy).Name("monitored-domains.destroy")
 	signedIn.Post("/monitored-domains/{monitored_domain}/checks", monitoreddomainchecks.Store).Name("monitored-domain-checks.store")
 

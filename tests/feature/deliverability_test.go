@@ -96,7 +96,8 @@ func TestMembersCanOpenTheApp(t *testing.T) {
 
 	signedIn := client.ActingAs(&user)
 	signedIn.Get("/dashboard").AssertOK().AssertInertia("Dashboard")
-	signedIn.Get("/monitors").AssertOK().AssertInertia("Monitors/Index")
+	signedIn.Get("/monitored-ips").AssertOK().AssertInertia("Monitors/IPs")
+	signedIn.Get("/monitored-domains").AssertOK().AssertInertia("Monitors/Domains")
 	signedIn.Get("/seed-list").AssertOK().AssertInertia("Seeds/List").AssertSee("trigger@seed.test").AssertProp("can_rotate", true)
 	signedIn.Get("/seed-tests").AssertOK().AssertInertia("Seeds/Index")
 	signedIn.Get("/login").AssertRedirect("/dashboard")
@@ -743,7 +744,7 @@ func TestPagesShowBlocklistAndPlacementResults(t *testing.T) {
 		AssertPropMissing("listings.0.ended_at").
 		AssertPropMissing("listings.1")
 
-	signedIn.Post("/monitored-domains", url.Values{"domain": {"News.Example.com."}}).AssertRedirect("/monitors")
+	signedIn.Post("/monitored-domains", url.Values{"domain": {"News.Example.com."}}).AssertRedirect("/monitored-domains")
 	client.AssertDatabaseHas("monitored_domains", db.Values{"team_id": team.ID, "domain": "news.example.com"})
 
 	inbox := newInbox()

@@ -16,7 +16,7 @@ import (
 )
 
 type StoreDomain struct {
-	Label  string `json:"label"`
+	Label  string `json:"label" transform:"lowercase"`
 	Domain string `json:"domain" transform:"lowercase"`
 }
 
@@ -25,6 +25,18 @@ func (f *StoreDomain) Rules() validation.Rules {
 		rule.Field(&f.Label, rule.Max(255)),
 		rule.Field(&f.Domain, rule.Required, rule.Max(255), rules.Domain{}),
 	)
+}
+
+func Index(r *web.Request) *web.Response {
+	teamID, ok := models.CurrentUser(r).TeamID()
+	if !ok {
+		return web.Abort(http.StatusForbidden)
+	}
+	domains, err := model.Query[models.MonitoredDomain]().WhereEq("team_id", teamID).OrderBy("domain").Get(r)
+	if err != nil {
+		return web.Fail(err)
+	}
+	return inertia.Render("Monitors/Domains", inertia.Props{"domains": domains})
 }
 
 func Store(r *web.Request) *web.Response {
@@ -47,7 +59,7 @@ func Store(r *web.Request) *web.Response {
 		return web.Fail(err)
 	}
 	inertia.Flash(r, "toast", "Domain added.")
-	return web.RedirectRoute("monitors.index")
+	return web.RedirectRoute("monitored-domains.index")
 }
 
 func Show(r *web.Request) *web.Response {
@@ -65,12 +77,80 @@ func Show(r *web.Request) *web.Response {
 	if err != nil {
 		return web.Fail(err)
 	}
+	if err := model.LoadQuery(r, &domain, "groups", func(q *model.Builder[models.Group]) *model.Builder[models.Group] {
+		return q.OrderBy("name").OrderBy("id")
+	}); err != nil {
+		return web.Fail(err)
+	}
+	groups, err := model.Query[models.Group]().WhereEq("team_id", domain.TeamID).OrderBy("name").OrderBy("id").Get(r)
+	if err != nil {
+		return web.Fail(err)
+	}
+	if groups == nil {
+		groups = []models.Group{}
+	}
 	return inertia.Render("Monitors/Show", inertia.Props{
 		"kind":     "domain",
 		"monitor":  domain,
+		"groups":   groups,
 		"checks":   actions.CurrentChecks(checks),
 		"listings": actions.Listings(checks),
 	})
+}
+
+type UpdateDomain struct {
+	Label    string  `json:"label" transform:"lowercase"`
+	GroupIDs []int64 `json:"group_id"`
+}
+
+func (f *UpdateDomain) Rules() validation.Rules {
+	return validation.For(f, rule.Field(&f.Label, rule.Max(255)))
+}
+
+func Update(r *web.Request) *web.Response {
+	domain, failed := findDomain(r)
+	if failed != nil {
+		return failed
+	}
+	form, err := r.Validate[UpdateDomain]()
+	if err != nil {
+		return web.Fail(err)
+	}
+	ids := chosenIDs(form.GroupIDs)
+	if len(ids) > 0 {
+		groups, err := model.Query[models.Group]().WhereEq("team_id", domain.TeamID).WhereIn("id", ids).Get(r)
+		if err != nil {
+			return web.Fail(err)
+		}
+		if len(groups) != len(ids) {
+			return web.Abort(http.StatusNotFound)
+		}
+	}
+	domain.Label = form.Label
+	if err := model.Save(r, &domain); err != nil {
+		return web.Fail(err)
+	}
+	if _, err := model.Sync(r, &domain, "groups", ids); err != nil {
+		return web.Fail(err)
+	}
+	inertia.Flash(r, "toast", "Domain updated.")
+	return web.RedirectRoute("monitored-domains.show", "monitored_domain", domain.ID)
+}
+
+func chosenIDs(ids []int64) []int64 {
+	seen := make(map[int64]struct{}, len(ids))
+	chosen := make([]int64, 0, len(ids))
+	for _, id := range ids {
+		if id < 1 {
+			continue
+		}
+		if _, ok := seen[id]; ok {
+			continue
+		}
+		seen[id] = struct{}{}
+		chosen = append(chosen, id)
+	}
+	return chosen
 }
 
 func Destroy(r *web.Request) *web.Response {
@@ -82,7 +162,7 @@ func Destroy(r *web.Request) *web.Response {
 		return web.Fail(err)
 	}
 	inertia.Flash(r, "toast", "Domain removed.")
-	return web.RedirectRoute("monitors.index")
+	return web.RedirectRoute("monitored-domains.index")
 }
 
 func findDomain(r *web.Request) (models.MonitoredDomain, *web.Response) {
