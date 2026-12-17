@@ -290,7 +290,11 @@ func TestAFailingListIsDrawnApartFromTheFleet(t *testing.T) {
 		AssertProp("standouts.day.0.points.23.errors", 4).
 		AssertProp("standouts.week.0.name", "Spamhaus ZEN").
 		AssertProp("standouts.month.0.name", "Spamhaus ZEN").
-		AssertPropMissing("standouts.day.1")
+		AssertPropMissing("standouts.day.1").
+		AssertProp("series.day."+itoa(psbl.ID)+".name", "PSBL").
+		AssertProp("series.day."+itoa(psbl.ID)+".points.23.queries", 4).
+		AssertProp("series.day."+itoa(psbl.ID)+".points.23.errors", 0).
+		AssertProp("series.day."+itoa(zen.ID)+".points.23.errors", 4)
 }
 
 func TestADisabledListIsLeftOffTheChart(t *testing.T) {
@@ -321,7 +325,9 @@ func TestADisabledListIsLeftOffTheChart(t *testing.T) {
 		AssertProp("standouts.week", []any{}).
 		AssertProp("standouts.month", []any{}).
 		AssertProp("trends.day.23.queries", 0).
-		AssertProp("activity.day."+itoa(zen.ID)+".queries", 4)
+		AssertProp("activity.day."+itoa(zen.ID)+".queries", 4).
+		AssertProp("series.day."+itoa(zen.ID)+".enabled", false).
+		AssertProp("series.day."+itoa(zen.ID)+".points.23.queries", 4)
 }
 
 func TestAListTwiceAsSlowAsTheFleetIsDrawnApart(t *testing.T) {

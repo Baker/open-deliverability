@@ -181,7 +181,7 @@ func Index(r *web.Request) *web.Response {
 	for _, list := range lists {
 		labels[list.ID] = listLabel{Name: list.Name, Enabled: list.Enabled}
 	}
-	trends, activity, standouts, err := lookupTrends(r, date.Now(r), labels)
+	trends, activity, standouts, series, err := lookupTrends(r, date.Now(r), labels)
 	if err != nil {
 		return web.Fail(err)
 	}
@@ -220,6 +220,7 @@ func Index(r *web.Request) *web.Response {
 		"trends":    trends,
 		"activity":  activity,
 		"standouts": standouts,
+		"series":    series,
 	})
 }
 
@@ -367,7 +368,7 @@ type trendWindow struct {
 	rows    map[int64][]bucketStats
 }
 
-func lookupTrends(ctx context.Context, now time.Time, labels map[int64]listLabel) (map[string][]trendPoint, map[string]map[int64]listActivity, map[string][]standout, error) {
+func lookupTrends(ctx context.Context, now time.Time, labels map[int64]listLabel) (map[string][]trendPoint, map[string]map[int64]listActivity, map[string][]standout, map[string]map[int64]standout, error) {
 	windows := openWindows(now)
 	earliest := windows[0].start
 	for _, window := range windows[1:] {
@@ -381,7 +382,7 @@ func lookupTrends(ctx context.Context, now time.Time, labels map[int64]listLabel
 		WhereGe("checked_at", earliest).
 		GetInto(ctx, &samples)
 	if err != nil {
-		return nil, nil, nil, err
+		return nil, nil, nil, nil, err
 	}
 	for _, sample := range samples {
 		enabled := labels[sample.BlocklistID].Enabled
@@ -392,12 +393,14 @@ func lookupTrends(ctx context.Context, now time.Time, labels map[int64]listLabel
 	trends := make(map[string][]trendPoint, len(windows))
 	activity := make(map[string]map[int64]listActivity, len(windows))
 	standouts := make(map[string][]standout, len(windows))
+	series := make(map[string]map[int64]standout, len(windows))
 	for _, window := range windows {
 		trends[window.name] = window.points
 		activity[window.name] = window.finish()
 		standouts[window.name] = window.standouts(labels)
+		series[window.name] = window.series(labels)
 	}
-	return trends, activity, standouts, nil
+	return trends, activity, standouts, series, nil
 }
 
 func openWindows(now time.Time) []*trendWindow {
@@ -512,24 +515,34 @@ func (w *trendWindow) standouts(labels map[int64]listLabel) []standout {
 	}
 	out := make([]standout, 0, len(picked))
 	for _, item := range picked {
-		points := make([]trendPoint, w.buckets)
-		rows := w.rows[item.id]
-		for i := range points {
-			points[i].At = w.points[i].At
-			if i >= len(rows) {
-				continue
-			}
-			points[i].Queries = rows[i].queries
-			points[i].Errors = rows[i].errors
-			points[i].DurationMS = rows[i].duration
-			if rows[i].queries > 0 {
-				points[i].AverageMS = int(rows[i].duration / int64(rows[i].queries))
-			}
-		}
 		label := labels[item.id]
-		out = append(out, standout{ID: item.id, Name: label.Name, Enabled: label.Enabled, Points: points})
+		out = append(out, standout{ID: item.id, Name: label.Name, Enabled: label.Enabled, Points: w.pointsFor(item.id)})
 	}
 	return out
+}
+
+func (w *trendWindow) series(labels map[int64]listLabel) map[int64]standout {
+	out := make(map[int64]standout, len(w.rows))
+	for id := range w.rows {
+		label := labels[id]
+		out[id] = standout{ID: id, Name: label.Name, Enabled: label.Enabled, Points: w.pointsFor(id)}
+	}
+	return out
+}
+
+func (w *trendWindow) pointsFor(id int64) []trendPoint {
+	points := make([]trendPoint, w.buckets)
+	rows := w.rows[id]
+	for i := range points {
+		points[i].At = w.points[i].At
+		points[i].Queries = rows[i].queries
+		points[i].Errors = rows[i].errors
+		points[i].DurationMS = rows[i].duration
+		if rows[i].queries > 0 {
+			points[i].AverageMS = int(rows[i].duration / int64(rows[i].queries))
+		}
+	}
+	return points
 }
 
 func (w *trendWindow) finish() map[int64]listActivity {
