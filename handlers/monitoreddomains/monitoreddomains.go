@@ -77,7 +77,7 @@ func Show(r *web.Request) *web.Response {
 	if err != nil {
 		return web.Fail(err)
 	}
-	if err := model.LoadQuery(r, &domain, "groups", func(q *model.Builder[models.Group]) *model.Builder[models.Group] {
+	if err := model.LoadWhere(r, &domain, "groups", func(q *model.Builder[models.Group]) *model.Builder[models.Group] {
 		return q.OrderBy("name").OrderBy("id")
 	}); err != nil {
 		return web.Fail(err)

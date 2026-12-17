@@ -231,7 +231,7 @@ func TestTheAdminChartsGroupLookupsByTime(t *testing.T) {
 		{BlocklistID: zen.ID, Status: dnsbl.Clean, DurationMS: 40, CheckedAt: when},
 	}
 	for i := range checks {
-		if err := model.CreateRelated(client.Context(), &ip, "checks", &checks[i]); err != nil {
+		if err := model.CreateRelated(client.Context(), &ip, &checks[i], "checks"); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -275,10 +275,10 @@ func TestAFailingListIsDrawnApartFromTheFleet(t *testing.T) {
 	for range 4 {
 		failed := models.BlocklistCheck{BlocklistID: zen.ID, Status: dnsbl.Error, DurationMS: 80, CheckedAt: when, Error: &reason}
 		clean := models.BlocklistCheck{BlocklistID: psbl.ID, Status: dnsbl.Clean, DurationMS: 20, CheckedAt: when}
-		if err := model.CreateRelated(client.Context(), &ip, "checks", &failed); err != nil {
+		if err := model.CreateRelated(client.Context(), &ip, &failed, "checks"); err != nil {
 			t.Fatal(err)
 		}
-		if err := model.CreateRelated(client.Context(), &ip, "checks", &clean); err != nil {
+		if err := model.CreateRelated(client.Context(), &ip, &clean, "checks"); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -311,7 +311,7 @@ func TestADisabledListIsLeftOffTheChart(t *testing.T) {
 	reason := "timed out"
 	for range 4 {
 		failed := models.BlocklistCheck{BlocklistID: zen.ID, Status: dnsbl.Error, DurationMS: 80, CheckedAt: when, Error: &reason}
-		if err := model.CreateRelated(client.Context(), &ip, "checks", &failed); err != nil {
+		if err := model.CreateRelated(client.Context(), &ip, &failed, "checks"); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -348,16 +348,16 @@ func TestAListTwiceAsSlowAsTheFleetIsDrawnApart(t *testing.T) {
 	for range 4 {
 		slow := models.BlocklistCheck{BlocklistID: zen.ID, Status: dnsbl.Clean, DurationMS: 80, CheckedAt: when}
 		failed := models.BlocklistCheck{BlocklistID: spamcop.ID, Status: dnsbl.Error, DurationMS: 20, CheckedAt: when, Error: &reason}
-		if err := model.CreateRelated(client.Context(), &ip, "checks", &slow); err != nil {
+		if err := model.CreateRelated(client.Context(), &ip, &slow, "checks"); err != nil {
 			t.Fatal(err)
 		}
-		if err := model.CreateRelated(client.Context(), &ip, "checks", &failed); err != nil {
+		if err := model.CreateRelated(client.Context(), &ip, &failed, "checks"); err != nil {
 			t.Fatal(err)
 		}
 	}
 	for range 20 {
 		fast := models.BlocklistCheck{BlocklistID: psbl.ID, Status: dnsbl.Clean, DurationMS: 10, CheckedAt: when}
-		if err := model.CreateRelated(client.Context(), &ip, "checks", &fast); err != nil {
+		if err := model.CreateRelated(client.Context(), &ip, &fast, "checks"); err != nil {
 			t.Fatal(err)
 		}
 	}

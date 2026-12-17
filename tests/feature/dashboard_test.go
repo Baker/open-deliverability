@@ -213,7 +213,7 @@ func recordScan(t *testing.T, client *laraveltest.Client, domain *models.Monitor
 	when := date.Now(client.Context())
 	for i, list := range lists {
 		check := models.BlocklistCheck{BlocklistID: list.ID, Status: statuses[i%len(statuses)], CheckedAt: when}
-		if err := model.CreateRelated(client.Context(), domain, "checks", &check); err != nil {
+		if err := model.CreateRelated(client.Context(), domain, &check, "checks"); err != nil {
 			t.Fatal(err)
 		}
 	}

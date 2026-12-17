@@ -202,9 +202,9 @@ func zoneText(zone *string) string {
 func createCheck(ctx context.Context, parent any, check *models.BlocklistCheck) error {
 	switch record := parent.(type) {
 	case *models.MonitoredIP:
-		return model.CreateRelated(ctx, record, "checks", check)
+		return model.CreateRelated(ctx, record, check, "checks")
 	case *models.MonitoredDomain:
-		return model.CreateRelated(ctx, record, "checks", check)
+		return model.CreateRelated(ctx, record, check, "checks")
 	default:
 		return model.Create(ctx, check)
 	}
