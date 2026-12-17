@@ -19,9 +19,7 @@ try {
     else if (command === 'browser') await browser(process.argv.slice(3));
     else if (command === 'daemon') await daemon();
     else {
-        process.stderr.write(
-            'usage: control-open-deliverability <launch|doctor|cleanup|db|browser> ...\n',
-        );
+        process.stderr.write('usage: control-open-deliverability <launch|doctor|cleanup|db|browser> ...\n');
         process.exit(2);
     }
 } catch (error) {
@@ -244,10 +242,12 @@ async function daemon() {
             if (nl === -1) return;
             const line = buf.slice(0, nl);
             buf = '';
-            chain = chain.then(() => act(page, state, line)).then(
-                (result) => socket.end(`${JSON.stringify({ ok: true, ...result })}\n`),
-                (error) => socket.end(`${JSON.stringify({ ok: false, error: String(error.message || error) })}\n`),
-            );
+            chain = chain
+                .then(() => act(page, state, line))
+                .then(
+                    (result) => socket.end(`${JSON.stringify({ ok: true, ...result })}\n`),
+                    (error) => socket.end(`${JSON.stringify({ ok: false, error: String(error.message || error) })}\n`),
+                );
         });
     });
     await new Promise((resolve, reject) => {
@@ -426,7 +426,10 @@ function clearLatest(home) {
 }
 
 function serverEnv(url, port, database) {
-    const key = runGo(['key:generate', '--show'], { ...process.env, APP_ENV: 'local' }).trim().split('\n').at(-1);
+    const key = runGo(['key:generate', '--show'], { ...process.env, APP_ENV: 'local' })
+        .trim()
+        .split('\n')
+        .at(-1);
     return {
         ...process.env,
         APP_NAME: 'Open Deliverability',
@@ -465,7 +468,9 @@ async function ensureAssets() {
     if (fs.existsSync(hotPath)) {
         const hot = fs.readFileSync(hotPath, 'utf8').trim();
         if (!hot) {
-            throw new Error('public/hot is empty. Launch will not delete it. Start Vite or remove the stale file yourself.');
+            throw new Error(
+                'public/hot is empty. Launch will not delete it. Start Vite or remove the stale file yourself.',
+            );
         }
         try {
             const response = await fetch(hot, { signal: AbortSignal.timeout(3000) });
