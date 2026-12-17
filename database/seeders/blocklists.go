@@ -22,7 +22,6 @@ var Catalog = []models.Blocklist{
 	{Name: "0spam Network", Zone: "nbl.0spam.org", Kind: "ipv4", Enabled: true, DelistURL: str("https://0spam.org/check?ip={target}")},
 	{Name: "SpamEatingMonkey", Zone: "bl.spameatingmonkey.net", Kind: "ipv4", Enabled: true, DelistURL: str("https://spameatingmonkey.com/remove")},
 	{Name: "SpamEatingMonkey backscatter", Zone: "backscatter.spameatingmonkey.net", Kind: "ipv4", Enabled: true, DelistURL: str("https://spameatingmonkey.com/remove")},
-	{Name: "Backscatterer", Zone: "ips.backscatterer.org", Kind: "ipv4", Enabled: true, DelistURL: str("https://www.backscatterer.org/index.php?target={target}")},
 	{Name: "UCEPROTECT Level 1", Zone: "dnsbl-1.uceprotect.net", Kind: "ipv4", Enabled: true, DelistURL: str("https://www.uceprotect.net/en/rblcheck.php?ipr={target}")},
 	{Name: "UCEPROTECT Level 2", Zone: "dnsbl-2.uceprotect.net", Kind: "ipv4", Enabled: true, DelistURL: str("https://www.uceprotect.net/en/rblcheck.php?ipr={target}")},
 	{Name: "UCEPROTECT Level 3", Zone: "dnsbl-3.uceprotect.net", Kind: "ipv4", Enabled: true, DelistURL: str("https://www.uceprotect.net/en/rblcheck.php?ipr={target}")},
