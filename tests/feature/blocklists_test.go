@@ -15,6 +15,7 @@ import (
 	"go.laravel.com/date"
 	"go.laravel.com/db"
 	"go.laravel.com/model"
+	"go.laravel.com/webtest"
 
 	"app/database/migrations"
 	"app/database/seeders"
@@ -802,6 +803,47 @@ func TestExportWritesTheCatalogInIDOrder(t *testing.T) {
 	if renamed < 0 || spamcop < renamed || dbl < spamcop || hostkarma < dbl || added < hostkarma {
 		t.Fatalf("order renamed=%d spamcop=%d dbl=%d hostkarma=%d added=%d", renamed, spamcop, dbl, hostkarma, added)
 	}
+}
+
+func TestASavedQueryZoneStaysOffTheAdminAndMonitorPages(t *testing.T) {
+	client := tests.New(t)
+	admin, team := member(client, true)
+	psbl, err := model.Query[models.Blocklist]().WhereEq("zone", "psbl.surriel.com").WhereEq("kind", "ipv4").First(client.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := model.Update(client.Context(), &psbl, db.Values{"query_zone": "paid.psbl.surriel.com"}); err != nil {
+		t.Fatal(err)
+	}
+
+	client.ActingAs(&admin).Get("/admin/blocklists").AssertOK().AssertInertia("Admin/Blocklists").
+		AssertSee("●●●●.psbl.surriel.com").
+		AssertDontSee("paid.psbl.surriel.com").
+		AssertInertiaMatches(func(props *webtest.JSON) {
+			props.Each("ipv4", func(list *webtest.JSON) { list.Missing("query_zone").Etc() }).
+				Each("ipv6", func(list *webtest.JSON) { list.Missing("query_zone").Etc() }).
+				Each("domains", func(list *webtest.JSON) { list.Missing("query_zone").Etc() })
+		})
+
+	ip := models.MonitoredIP{TeamID: team.ID, Kind: "ipv4", Address: "203.0.113.93", LastStatus: "unknown"}
+	if err := model.Create(client.Context(), &ip); err != nil {
+		t.Fatal(err)
+	}
+	host, err := dnsbl.Host("ipv4", "paid.psbl.surriel.com", ip.Address)
+	if err != nil {
+		t.Fatal(err)
+	}
+	services.From(client.Context()).DNS = mapDNS{hosts: map[string][]netip.Addr{
+		host: {netip.MustParseAddr("127.0.0.2")},
+	}}
+	client.Attempt(jobs.CheckBlocklists{MonitoredIPID: &ip.ID}).AssertSucceeded()
+	client.ActingAs(&admin).Get("/monitored-ips/" + itoa(ip.ID)).AssertOK().
+		AssertDontSee("paid.psbl.surriel.com").
+		AssertInertiaMatches(func(props *webtest.JSON) {
+			props.Each("checks", func(check *webtest.JSON) {
+				check.Scope("blocklist", func(list *webtest.JSON) { list.Missing("query_zone").Etc() }).Etc()
+			})
+		})
 }
 
 func TestTheSeparateSpamRATSListsAreDroppedWhenUnused(t *testing.T) {

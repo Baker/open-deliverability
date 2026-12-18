@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 import { spawn, spawnSync } from 'node:child_process';
+import dgram from 'node:dgram';
 import fs from 'node:fs';
 import net from 'node:net';
 import path from 'node:path';
@@ -17,9 +18,11 @@ try {
     else if (command === 'cleanup') await cleanup();
     else if (command === 'db') db(parseFlags(process.argv.slice(3)));
     else if (command === 'browser') await browser(process.argv.slice(3));
+    else if (command === 'drive') await drive();
     else if (command === 'daemon') await daemon();
+    else if (command === 'dns-stub') await dnsStub(process.argv[3]);
     else {
-        process.stderr.write('usage: control-open-deliverability <launch|doctor|cleanup|db|browser> ...\n');
+        process.stderr.write('usage: control-open-deliverability <launch|doctor|cleanup|drive|db|browser> ...\n');
         process.exit(2);
     }
 } catch (error) {
@@ -54,43 +57,48 @@ async function launch() {
     const port = await freePort();
     const url = `http://127.0.0.1:${port}`;
     const assets = await ensureAssets();
-    const env = serverEnv(url, port, database);
-
-    process.stderr.write('migrating the isolated database\n');
-    runGo(['migrate'], env);
-    process.stderr.write('creating local accounts\n');
-    runGo(['dev:users'], env);
-
-    const logPath = path.join(home, 'server.log');
-    const logFd = fs.openSync(logPath, 'a');
-    const child = spawn('go', ['run', '.'], {
-        cwd: repo,
-        env,
-        detached: true,
-        stdio: ['ignore', logFd, logFd],
-    });
-    child.unref();
-    fs.closeSync(logFd);
-    if (!child.pid) throw new Error('the server process did not start');
-
-    const state = {
-        pid: child.pid,
-        port,
-        url,
-        database,
-        assetMode: assets.mode,
-        log: logPath,
-        browserPid: null,
-        repo,
-        revision: revision(),
-    };
-    writeState(home, state);
-    fs.writeFileSync(path.join(runsRoot, 'latest'), `${home}\n`);
-
+    let dns;
+    let state;
     try {
+        dns = await startDnsStub(home);
+        const env = serverEnv(url, port, database, dns.nameserver);
+
+        process.stderr.write('migrating the isolated database\n');
+        runGo(['migrate'], env);
+        process.stderr.write('creating local accounts\n');
+        runGo(['dev:users'], env);
+
+        const logPath = path.join(home, 'server.log');
+        const logFd = fs.openSync(logPath, 'a');
+        const child = spawn('go', ['run', '.'], {
+            cwd: repo,
+            env,
+            detached: true,
+            stdio: ['ignore', logFd, logFd],
+        });
+        child.unref();
+        fs.closeSync(logFd);
+        if (!child.pid) throw new Error('the server process did not start');
+
+        state = {
+            pid: child.pid,
+            port,
+            url,
+            database,
+            assetMode: assets.mode,
+            log: logPath,
+            browserPid: null,
+            dnsPid: dns.pid,
+            dnsPort: dns.port,
+            repo,
+            revision: revision(),
+        };
+        writeState(home, state);
+        fs.writeFileSync(path.join(runsRoot, 'latest'), `${home}\n`);
         await waitReady(state);
     } catch (error) {
-        killTree(state.pid);
+        if (state?.pid) killTree(state.pid);
+        if (dns?.pid) killTree(dns.pid);
         fs.rmSync(home, { recursive: true, force: true });
         clearLatest(home);
         throw error;
@@ -103,6 +111,7 @@ async function doctor() {
     const state = loadState();
     const problems = [];
     if (!alive(state.pid)) problems.push(`server pid ${state.pid} is not running`);
+    if (!state.dnsPid || !alive(state.dnsPid)) problems.push('DNS stub is not running');
     if (state.database === path.join(repo, 'storage/database.sqlite')) {
         problems.push('database is the shared storage/database.sqlite');
     }
@@ -137,7 +146,7 @@ async function doctor() {
         throw new Error(problems.map((problem) => `not worth driving: ${problem}`).join('\n'));
     }
     process.stdout.write(
-        `ok url=${state.url}\nok pid=${state.pid}\nok database=${state.database}\nok login=Auth/Login\nok asset=${state.assetMode}\nok revision=${state.revision}\n`,
+        `ok url=${state.url}\nok pid=${state.pid}\nok database=${state.database}\nok dns=127.0.0.1:${state.dnsPort}\nok login=Auth/Login\nok asset=${state.assetMode}\nok revision=${state.revision}\n`,
     );
 }
 
@@ -150,6 +159,7 @@ async function cleanup() {
     }
     const state = JSON.parse(fs.readFileSync(path.join(home, 'state.json'), 'utf8'));
     if (state.browserPid) killTree(state.browserPid);
+    if (state.dnsPid) killTree(state.dnsPid);
     if (state.pid) killTree(state.pid);
     await sleep(300);
     if (state.pid && alive(state.pid)) {
@@ -191,6 +201,9 @@ for row in cur:
     );
     if (result.status !== 0) throw new Error(result.stderr.trim() || 'sqlite query failed');
     process.stdout.write(result.stdout);
+    if (flags.expect !== undefined && !result.stdout.includes(flags.expect)) {
+        throw new Error(`db result did not contain ${JSON.stringify(flags.expect)}`);
+    }
 }
 
 async function browser(argv) {
@@ -264,6 +277,14 @@ async function act(page, state, line) {
         const response = await page.goto(target, { waitUntil: 'networkidle' });
         return { url: page.url(), status: response?.status() ?? 0 };
     }
+    if (msg.op === 'missing') {
+        const locator = locate(page, msg);
+        const count = await locator.count();
+        if (count > 0 && (await locator.first().isVisible())) {
+            throw new Error(`${msg.text || msg.name || msg.label} is still visible`);
+        }
+        return { url: page.url(), text: `missing ${msg.text || msg.name || msg.label}` };
+    }
     if (msg.op === 'click' || msg.op === 'fill' || msg.op === 'see') {
         const locator = locate(page, msg);
         if (msg.op === 'click') {
@@ -322,9 +343,10 @@ function locate(page, msg) {
             exact: Boolean(msg['within-name']),
         });
     }
-    if (msg.text) return root.getByText(msg.text, { exact: true });
-    if (!msg.role || !msg.name) throw new Error(`${msg.op} needs --role and --name, or --text`);
-    return root.getByRole(msg.role, { name: msg.name, exact: true });
+    if (msg.text) return root.getByText(msg.text, { exact: true }).filter({ visible: true });
+    if (msg.label) return root.getByLabel(msg.label, { exact: true }).filter({ visible: true });
+    if (!msg.role || !msg.name) throw new Error(`${msg.op} needs --role and --name, --label, or --text`);
+    return root.getByRole(msg.role, { name: msg.name, exact: true }).filter({ visible: true });
 }
 
 async function ensureDaemon() {
@@ -425,7 +447,7 @@ function clearLatest(home) {
     if (fs.readFileSync(file, 'utf8').trim() === home) fs.rmSync(file, { force: true });
 }
 
-function serverEnv(url, port, database) {
+function serverEnv(url, port, database, nameserver) {
     const key = runGo(['key:generate', '--show'], { ...process.env, APP_ENV: 'local' })
         .trim()
         .split('\n')
@@ -446,6 +468,7 @@ function serverEnv(url, port, database) {
         LOG_CHANNEL: 'stderr',
         INERTIA_SSR: 'false',
         SEED_TRIGGER_DOMAIN: 'seed.example.com',
+        DNSBL_NAMESERVER: nameserver,
     };
 }
 
@@ -682,6 +705,169 @@ function parseFlags(argv) {
         i += 1;
     }
     return flags;
+}
+
+async function startDnsStub(home) {
+    const logFd = fs.openSync(path.join(home, 'dns.log'), 'a');
+    const child = spawn(process.execPath, [path.join(scriptDir, 'control-open-deliverability.mjs'), 'dns-stub', home], {
+        cwd: repo,
+        detached: true,
+        stdio: ['ignore', logFd, logFd],
+    });
+    child.unref();
+    fs.closeSync(logFd);
+    if (!child.pid) throw new Error('the DNS stub did not start');
+    const ready = path.join(home, 'dns.json');
+    const deadline = Date.now() + 10000;
+    while (Date.now() < deadline) {
+        if (fs.existsSync(ready)) {
+            const dns = JSON.parse(fs.readFileSync(ready, 'utf8'));
+            return { pid: child.pid, port: dns.port, nameserver: `127.0.0.1:${dns.port}` };
+        }
+        if (!alive(child.pid)) {
+            throw new Error(`DNS stub exited. See ${path.join(home, 'dns.log')}`);
+        }
+        await sleep(50);
+    }
+    killTree(child.pid);
+    throw new Error('DNS stub did not become ready');
+}
+
+async function dnsStub(home) {
+    if (!home) throw new Error('dns-stub needs the run directory');
+    const socket = dgram.createSocket('udp4');
+    socket.on('message', (msg, rinfo) => {
+        const reply = answerDns(msg);
+        if (reply) socket.send(reply, rinfo.port, rinfo.address);
+    });
+    await new Promise((resolve, reject) => {
+        socket.once('error', reject);
+        socket.bind(0, '127.0.0.1', () => resolve());
+    });
+    fs.writeFileSync(
+        path.join(home, 'dns.json'),
+        `${JSON.stringify({ pid: process.pid, port: socket.address().port })}\n`,
+    );
+    await new Promise(() => {});
+}
+
+function answerDns(query) {
+    if (query.length < 12) return null;
+    const parsed = readDnsName(query, 12);
+    if (!parsed) return null;
+    const listed = parsed.name.toLowerCase() === '10.113.0.203.zen.spamhaus.org';
+    const reply = Buffer.alloc(512);
+    query.copy(reply, 0, 0, 2);
+    reply[2] = 0x81;
+    reply[3] = listed ? 0x80 : 0x83;
+    query.copy(reply, 4, 4, 6);
+    reply.writeUInt16BE(listed ? 1 : 0, 6);
+    reply.writeUInt16BE(0, 8);
+    reply.writeUInt16BE(0, 10);
+    const questionEnd = parsed.offset + 4;
+    if (questionEnd > query.length) return null;
+    query.copy(reply, 12, 12, questionEnd);
+    if (!listed) return reply.subarray(0, questionEnd);
+    let offset = questionEnd;
+    reply[offset++] = 0xc0;
+    reply[offset++] = 0x0c;
+    reply.writeUInt16BE(1, offset);
+    offset += 2;
+    reply.writeUInt16BE(1, offset);
+    offset += 2;
+    reply.writeUInt32BE(60, offset);
+    offset += 4;
+    reply.writeUInt16BE(4, offset);
+    offset += 2;
+    reply[offset++] = 127;
+    reply[offset++] = 0;
+    reply[offset++] = 0;
+    reply[offset++] = 2;
+    return reply.subarray(0, offset);
+}
+
+function readDnsName(packet, start) {
+    const labels = [];
+    let offset = start;
+    while (offset < packet.length) {
+        const size = packet[offset];
+        offset += 1;
+        if (size === 0) return { name: labels.join('.'), offset };
+        if (offset + size > packet.length) return null;
+        labels.push(packet.subarray(offset, offset + size).toString('ascii'));
+        offset += size;
+    }
+    return null;
+}
+
+async function drive() {
+    const helper = path.join(scriptDir, 'control-open-deliverability');
+    const features = mappedFeatures();
+    if (features.length === 0) throw new Error('the feature map has no recipes');
+    for (const feature of features) {
+        process.stderr.write(`driving ${feature.id}\n`);
+        await cleanup();
+        await launch();
+        await doctor();
+        for (const command of feature.commands) {
+            process.stderr.write(`${command}\n`);
+            const args = splitCommand(command);
+            if (args[0] !== helper && !args[0].endsWith('/control-open-deliverability')) {
+                throw new Error(`recipe command is not the verification helper: ${command}`);
+            }
+            const result = spawnSync(helper, args.slice(1), {
+                cwd: repo,
+                encoding: 'utf8',
+                stdio: 'inherit',
+                timeout: 180000,
+            });
+            if (result.status !== 0) {
+                await cleanup();
+                throw new Error(`${feature.id} failed: ${command}`);
+            }
+        }
+    }
+    await cleanup();
+}
+
+function mappedFeatures() {
+    const dir = path.join(repo, '.cursor/skills/verify-open-deliverability/features');
+    const readme = fs.readFileSync(path.join(dir, 'README.md'), 'utf8');
+    const files = [...readme.matchAll(/\]\(\.\/([^)]+\.md)\)/g)].map((match) => match[1]);
+    return files.map((file) => {
+        const body = fs.readFileSync(path.join(dir, file), 'utf8');
+        const commands = [
+            ...body.matchAll(
+                /`(\.cursor\/skills\/verify-open-deliverability\/bin\/control-open-deliverability [^`]+)`/g,
+            ),
+        ].map((match) => match[1]);
+        return { id: file.replace(/\.md$/, ''), commands };
+    });
+}
+
+function splitCommand(command) {
+    const args = [];
+    let current = '';
+    let quote = null;
+    for (const ch of command) {
+        if (quote) {
+            if (ch === quote) quote = null;
+            else current += ch;
+            continue;
+        }
+        if (ch === '"' || ch === "'") {
+            quote = ch;
+            continue;
+        }
+        if (ch === ' ') {
+            if (current) args.push(current);
+            current = '';
+            continue;
+        }
+        current += ch;
+    }
+    if (current) args.push(current);
+    return args;
 }
 
 function sleep(ms) {

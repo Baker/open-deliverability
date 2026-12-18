@@ -1,6 +1,6 @@
 ---
 name: verify-open-deliverability
-description: Drive the Open Deliverability web app in a browser against an isolated local server and prove a user-facing change. Use when a change touches pages, routes, login, monitors, groups, or seed tests and the proof has to be what a signed-in user sees.
+description: Drive the Open Deliverability web app in a browser against an isolated local server and prove a user-facing change. Use when a change touches pages, routes, login, monitors, groups, seed tests, or admin blocklists and the proof has to be what a signed-in user sees.
 ---
 
 # Verify Open Deliverability
@@ -25,7 +25,7 @@ Launch does all of the following before it prints a URL:
 
 1. Picks a free port on `127.0.0.1` and a new directory under `/tmp/open-deliverability-verify/`.
 2. Generates an `APP_KEY` with `go run . key:generate --show`. That prints a key and does not write `.env`.
-3. Points `DATABASE_URL` at `<run>/database.sqlite`, `APP_ENV` at `local`, `SEED_TRIGGER_DOMAIN` at `seed.example.com`, and `QUEUE_CONNECTION` at `sync`. Process environment wins over `.env`, so the shared database is not opened.
+3. Starts a DNS stub on `127.0.0.1` and points `DATABASE_URL` at `<run>/database.sqlite`, `APP_ENV` at `local`, `SEED_TRIGGER_DOMAIN` at `seed.example.com`, `QUEUE_CONNECTION` at `sync`, and `DNSBL_NAMESERVER` at that stub. Process environment wins over `.env`, so the shared database is not opened. The stub answers NXDOMAIN except `10.113.0.203.zen.spamhaus.org`, which returns `127.0.0.2`.
 4. Runs `go run . migrate` and `go run . dev:users` against that database. The accounts are `admin@example.com` and `user@example.com`, both with password `password`. Each team gets four trigger addresses at `seed.example.com`.
 5. Starts `go run .` in its own process group. The queue worker and the scheduler are not started. `QUEUE_CONNECTION=sync` runs a job inside the request that pushed it.
 6. Waits until `GET /login` returns 200, the body contains `Auth/Login`, and the frontend script that page references returns 200.
@@ -53,8 +53,9 @@ Doctor is read-only. Run it before driving whenever something looks off. It exit
 - The database path is the run's sqlite file, not `storage/database.sqlite`, and the file exists.
 - `GET /login` returns 200 and contains `Auth/Login`.
 - The frontend script referenced by that page returns 200.
+- The DNS stub pid is alive.
 
-It prints `ok` lines for the URL, pid, database, login component, asset mode (`build` or `hot`), and git revision recorded at launch. A failing doctor means do not drive.
+It prints `ok` lines for the URL, pid, database, DNS stub, login component, asset mode (`build` or `hot`), and git revision recorded at launch. A failing doctor means do not drive.
 
 ## Drive
 
@@ -70,14 +71,20 @@ The browser is headless Chromium at 1280×800, so the desktop sidebar is visible
 .cursor/skills/verify-open-deliverability/bin/control-open-deliverability browser screenshot --path storage/framework/verify-artifacts/example/page.png
 ```
 
-`--role` and `--name` use the accessible name, exact match. A command that matches more than one element fails. Scope a control inside an open dialog with `--within-role dialog --within-name "<dialog heading>"`.
+`--role` and `--name` use the accessible name, exact match. Hidden duplicates, such as the mobile header, are ignored. A command that matches more than one visible element fails. Scope a control inside an open dialog with `--within-role dialog --within-name "<dialog heading>"`. Scope a sidebar link with `--within-role navigation`. Password inputs and other fields whose accessible name comes from a label use `--label`.
 
-`browser text` prints the `<main>` text. `browser see` waits until the named element is visible and exits non-zero otherwise. `browser download` clicks a link and saves the file the browser receives. Paths are relative to the repo root and must stay under `storage/framework/verify-artifacts/`.
+`browser text` prints the `<main>` text. `browser see` waits until the named element is visible and exits non-zero otherwise. `browser missing` fails when that element is still visible. `browser download` clicks a link and saves the file the browser receives. Paths are relative to the repo root and must stay under `storage/framework/verify-artifacts/`.
 
-Read a row back from the isolated database with a single `SELECT`:
+Read a row back from the isolated database with a single `SELECT`. `--expect` fails the command when the printed result does not contain that text:
 
 ```bash
-.cursor/skills/verify-open-deliverability/bin/control-open-deliverability db --sql "select address, label, last_status from monitored_ips"
+.cursor/skills/verify-open-deliverability/bin/control-open-deliverability db --sql "select address, label, last_status from monitored_ips" --expect "203.0.113.10	edge	unknown"
+```
+
+Replay every mapped recipe:
+
+```bash
+.cursor/skills/verify-open-deliverability/bin/control-open-deliverability drive
 ```
 
 Follow the feature file's commands literally. A path the recipe cannot reach is a failed proof: report the command and the unmet precondition. Do not substitute a different entry point and call the skipped one verified.
@@ -92,7 +99,7 @@ A proof shows the user action and the state it produced:
 - Record the feature id, the entry point, and the URL in the note that accompanies the artifacts.
 - A mutation proof also includes a second user-facing view of the saved value, plus a `SELECT` from the isolated database. A toast by itself is not proof.
 - Do not prove a page by calling a model, a factory, or a test-only route. Sign in through `/login` and use the controls the feature file names.
-- `QUEUE_CONNECTION=sync` is not a dry run. `Check now` performs public DNS lookups inside the request. Do not treat a skipped queue worker as evidence that a check was skipped.
+- `QUEUE_CONNECTION=sync` is not a dry run. `Check now` performs DNS lookups inside the request against the verification stub. Do not treat a skipped queue worker as evidence that a check was skipped.
 - The webhook and IMAP are external systems. This harness has no Inbound Parse and no mailbox. Do not mock them. A seed test that needs either system cannot be proved here; say so.
 
 ## Cleanup
@@ -101,7 +108,7 @@ A proof shows the user action and the state it produced:
 .cursor/skills/verify-open-deliverability/bin/control-open-deliverability cleanup
 ```
 
-Cleanup sends `SIGTERM` to the server process group recorded at launch and to the browser process this run started. It does not kill by process name. It then deletes only that run's directory under `/tmp/open-deliverability-verify/`. It does not delete `storage/framework/verify-artifacts/`, `public/hot`, `public/build`, or `storage/database.sqlite`.
+Cleanup sends `SIGTERM` to the server process group recorded at launch, the DNS stub, and the browser process this run started. It does not kill by process name. It then deletes only that run's directory under `/tmp/open-deliverability-verify/`. It does not delete `storage/framework/verify-artifacts/`, `public/hot`, `public/build`, or `storage/database.sqlite`.
 
 Run cleanup after a failed launch attempt too, so a half-started server is not left on the port. Launch already does this when readiness fails after the process has started.
 
