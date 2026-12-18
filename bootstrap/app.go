@@ -43,6 +43,9 @@ func Options() laravel.Options {
 			})
 		},
 		Views: resources.Views,
+		Errors: web.Errors{
+			DontFlash: []string{"query_zone"},
+		},
 
 		Drivers:    []db.Driver{sqlite.Driver},
 		Migrations: migrations.All,

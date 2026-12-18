@@ -57,9 +57,6 @@ func formatCatalog(lists []models.Blocklist) ([]byte, error) {
 		if list.DelistURL != nil {
 			fmt.Fprintf(&b, ", DelistURL: str(%q)", *list.DelistURL)
 		}
-		if list.QueryZone != nil {
-			fmt.Fprintf(&b, ", QueryZone: str(%q)", *list.QueryZone)
-		}
 		b.WriteString("},\n")
 	}
 	b.WriteString(catalogFooter)

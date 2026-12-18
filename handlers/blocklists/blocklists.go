@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"go.laravel.com/auth"
+	"go.laravel.com/crypt"
 	"go.laravel.com/date"
 	"go.laravel.com/db"
 	"go.laravel.com/inertia"
@@ -32,11 +33,12 @@ func (f *UpdateList) Rules() validation.Rules {
 }
 
 type ListForm struct {
-	Name      string  `json:"name"`
-	Zone      string  `json:"zone"`
-	Kind      string  `json:"kind"`
-	QueryZone *string `json:"query_zone"`
-	DelistURL *string `json:"delist_url"`
+	Name           string  `json:"name"`
+	Zone           string  `json:"zone"`
+	Kind           string  `json:"kind"`
+	QueryZone      *string `json:"query_zone"`
+	ClearQueryZone bool    `json:"clear_query_zone"`
+	DelistURL      *string `json:"delist_url"`
 }
 
 func (f *ListForm) Rules(r *web.Request) (validation.Rules, error) {
@@ -107,6 +109,43 @@ func textOf(value *string) string {
 	return *value
 }
 
+func hasQueryZone(zone *crypt.Encrypted[string]) bool {
+	return zone != nil && zone.Value != ""
+}
+
+// queryLabel is the lookup name with the private label replaced. A query
+// zone that is not the public zone plus a key stays off the page.
+func queryLabel(public string, zone *crypt.Encrypted[string]) string {
+	if !hasQueryZone(zone) {
+		return ""
+	}
+	secret := zone.Value
+	suffix := "." + public
+	if !strings.HasSuffix(secret, suffix) {
+		return ""
+	}
+	head := strings.TrimSuffix(secret, suffix)
+	if head == "" {
+		return ""
+	}
+	labels := strings.Split(head, ".")
+	for i, label := range labels {
+		if label == "" {
+			return ""
+		}
+		labels[i] = "●●●●"
+	}
+	return strings.Join(labels, ".") + suffix
+}
+
+func encryptedZone(zone *string) *crypt.Encrypted[string] {
+	if zone == nil {
+		return nil
+	}
+	sealed := crypt.NewEncrypted(*zone)
+	return &sealed
+}
+
 func fieldText(field validation.Field) string {
 	switch value := field.Value.(type) {
 	case string:
@@ -147,16 +186,17 @@ func httpLink(text string) bool {
 }
 
 type listRow struct {
-	ID        int64  `json:"id"`
-	Name      string `json:"name"`
-	Zone      string `json:"zone"`
-	Kind      string `json:"kind"`
-	Enabled   bool   `json:"enabled"`
-	QueryZone string `json:"query_zone"`
-	DelistURL string `json:"delist_url"`
-	Queries   int    `json:"queries"`
-	Errors    int    `json:"errors"`
-	AverageMS int    `json:"average_ms"`
+	ID           int64  `json:"id"`
+	Name         string `json:"name"`
+	Zone         string `json:"zone"`
+	Kind         string `json:"kind"`
+	Enabled      bool   `json:"enabled"`
+	HasQueryZone bool   `json:"has_query_zone"`
+	QueryLabel   string `json:"query_label"`
+	DelistURL    string `json:"delist_url"`
+	Queries      int    `json:"queries"`
+	Errors       int    `json:"errors"`
+	AverageMS    int    `json:"average_ms"`
 }
 
 type problemRow struct {
@@ -196,7 +236,7 @@ func Index(r *web.Request) *web.Response {
 	for _, list := range lists {
 		row := listRow{
 			ID: list.ID, Name: list.Name, Zone: list.Zone, Kind: list.Kind, Enabled: list.Enabled,
-			QueryZone: textOf(list.QueryZone), DelistURL: textOf(list.DelistURL),
+			HasQueryZone: hasQueryZone(list.QueryZone), QueryLabel: queryLabel(list.Zone, list.QueryZone), DelistURL: textOf(list.DelistURL),
 		}
 		if stats, ok := activity["day"][list.ID]; ok {
 			row.Queries = stats.Queries
@@ -259,7 +299,7 @@ func Store(r *web.Request) *web.Response {
 		Zone:      form.Zone,
 		Kind:      form.Kind,
 		Enabled:   true,
-		QueryZone: form.QueryZone,
+		QueryZone: encryptedZone(form.QueryZone),
 		DelistURL: form.DelistURL,
 	}
 	if err := model.Create(r, &list); err != nil {
@@ -284,13 +324,18 @@ func Edit(r *web.Request) *web.Response {
 	if err != nil {
 		return web.Fail(err)
 	}
-	if err := model.Update(r, &list, db.Values{
+	values := db.Values{
 		"name":       form.Name,
 		"zone":       form.Zone,
 		"kind":       form.Kind,
-		"query_zone": form.QueryZone,
 		"delist_url": form.DelistURL,
-	}); err != nil {
+	}
+	if form.QueryZone != nil {
+		values["query_zone"] = *form.QueryZone
+	} else if form.ClearQueryZone {
+		values["query_zone"] = nil
+	}
+	if err := model.Update(r, &list, values); err != nil {
 		return web.Fail(err)
 	}
 	if err := actions.RefreshLastStatus(r); err != nil {

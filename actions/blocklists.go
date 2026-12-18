@@ -6,6 +6,7 @@ import (
 	"sync"
 	"time"
 
+	"go.laravel.com/crypt"
 	"go.laravel.com/date"
 	"go.laravel.com/db"
 	"go.laravel.com/model"
@@ -87,7 +88,7 @@ func queryLists(ctx context.Context, kind, target string, lists []models.Blockli
 			defer group.Done()
 			slots <- struct{}{}
 			defer func() { <-slots }()
-			results[i] = listResult{list: list, outcome: dnsbl.Query(ctx, resolver, kind, list.Zone, zoneText(list.QueryZone), target)}
+			results[i] = listResult{list: list, outcome: dnsbl.Query(ctx, resolver, kind, list.Zone, queryZoneText(list.QueryZone), target)}
 		}()
 	}
 	group.Wait()
@@ -197,6 +198,13 @@ func zoneText(zone *string) string {
 		return ""
 	}
 	return *zone
+}
+
+func queryZoneText(zone *crypt.Encrypted[string]) string {
+	if zone == nil {
+		return ""
+	}
+	return zone.Value
 }
 
 func createCheck(ctx context.Context, parent any, check *models.BlocklistCheck) error {

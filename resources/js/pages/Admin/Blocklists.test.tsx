@@ -9,7 +9,8 @@ const quiet = {
     zone: 'zen.spamhaus.org',
     kind: 'ipv4',
     enabled: true,
-    query_zone: '',
+    has_query_zone: false,
+    query_label: '',
     delist_url: '',
     queries: 10,
     errors: 1,
@@ -28,7 +29,8 @@ function page(overrides: Partial<typeof quiet>, extra: Partial<typeof quiet> = {
                     zone: 'dbl.spamhaus.org',
                     kind: 'domain',
                     enabled: false,
-                    query_zone: '',
+                    has_query_zone: false,
+                    query_label: '',
                     delist_url: '',
                     queries: 0,
                     errors: 0,
@@ -62,7 +64,8 @@ describe('blocklist admin', () => {
             zone: `${name}.example`,
             kind: 'ipv4',
             enabled,
-            query_zone: '',
+            has_query_zone: false,
+            query_label: '',
             delist_url: '',
             queries: 10,
             errors,
@@ -95,13 +98,19 @@ describe('blocklist admin', () => {
         expect(page({ queries: 0, errors: 0 }).includes('font-medium text-red-700')).toBe(false);
     });
 
-    it('shows a query zone and keeps the delist URL in the edit form', () => {
+    it('hides the query zone and treats the field as a secret', () => {
         const html = page({
-            query_zone: 'paid.zen.example',
+            has_query_zone: true,
+            query_label: '●●●●.zen.spamhaus.org',
             delist_url: 'https://check.spamhaus.org/listed/?searchterm={target}',
         });
 
-        expect(html).toContain('Queried as paid.zen.example');
+        expect(html).toContain('●●●●.zen.spamhaus.org');
+        expect(html).not.toContain('Uses a query zone');
+        expect(html).toContain('type="password"');
+        expect(html).toContain('Leave blank to keep the saved query zone.');
+        expect(html).toContain('Remove the saved query zone');
+        expect(html).not.toContain('paid.zen.example');
         expect(html).toContain('value="https://check.spamhaus.org/listed/?searchterm={target}"');
         expect(html).not.toContain('<p class="truncate text-sm text-stone-500">');
         expect(html).toContain('Add a list');
@@ -239,7 +248,7 @@ describe('blocklist admin', () => {
     });
 
     it('matches a list by name, zone, and status', () => {
-        const zen = { ...quiet, query_zone: 'paid.zen.example', errors: 6 };
+        const zen = { ...quiet, has_query_zone: true, errors: 6 };
         const dbl = {
             ...quiet,
             id: 2,
@@ -247,12 +256,13 @@ describe('blocklist admin', () => {
             zone: 'dbl.spamhaus.org',
             kind: 'domain',
             enabled: false,
-            query_zone: '',
+            has_query_zone: false,
+            query_label: '',
             errors: 0,
         };
 
         expect(listMatches(zen, 'SPAM', 'all')).toBe(true);
-        expect(listMatches(zen, 'paid.zen', 'all')).toBe(true);
+        expect(listMatches(zen, 'paid.zen', 'all')).toBe(false);
         expect(listMatches(zen, 'dbl', 'all')).toBe(false);
         expect(listMatches(dbl, '', 'disabled')).toBe(true);
         expect(listMatches(zen, '', 'disabled')).toBe(false);

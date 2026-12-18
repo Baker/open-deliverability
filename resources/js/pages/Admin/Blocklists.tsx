@@ -23,7 +23,8 @@ type List = {
     zone: string;
     kind: string;
     enabled: boolean;
-    query_zone: string;
+    has_query_zone: boolean;
+    query_label: string;
     delist_url: string;
     queries: number;
     errors: number;
@@ -106,7 +107,7 @@ const statuses: { value: FilterStatus; label: string }[] = [
 export function listMatches(list: List, query: string, status: FilterStatus): boolean {
     const needle = query.trim().toLowerCase();
     if (needle) {
-        const haystack = [list.name, list.zone, list.query_zone, list.delist_url].join('\n').toLowerCase();
+        const haystack = [list.name, list.zone, list.delist_url].join('\n').toLowerCase();
         if (!haystack.includes(needle)) return false;
     }
     if (status === 'enabled') return list.enabled;
@@ -961,9 +962,20 @@ function ListFields({
             </label>
             <label className="grid gap-1 text-base sm:text-sm">
                 Query zone
-                <input name="query_zone" type="text" defaultValue={list?.query_zone} className={fieldClass} />
+                <input name="query_zone" type="password" autoComplete="off" spellCheck={false} className={fieldClass} />
+                {list?.has_query_zone && (
+                    <span className="text-base text-pretty text-stone-500 sm:text-sm dark:text-stone-400">
+                        Leave blank to keep the saved query zone.
+                    </span>
+                )}
                 {errors.query_zone && <p className="text-red-700 dark:text-red-300">{errors.query_zone}</p>}
             </label>
+            {list?.has_query_zone && (
+                <label className="flex items-center gap-2 text-base text-stone-600 sm:col-span-2 sm:text-sm dark:text-stone-400">
+                    <input type="checkbox" name="clear_query_zone" />
+                    Remove the saved query zone
+                </label>
+            )}
             <label className="grid gap-1 text-base sm:col-span-2 sm:text-sm">
                 Delist URL
                 <input name="delist_url" type="text" defaultValue={list?.delist_url} className={fieldClass} />
@@ -1067,14 +1079,11 @@ function ListGroup({
                                     </p>
                                 )}
                             </div>
-                            <p className="truncate text-base text-stone-500 sm:text-sm dark:text-stone-400">
-                                {list.zone}
+                            <p
+                                className={`truncate text-base sm:text-sm ${list.query_label ? 'font-mono text-stone-600 dark:text-stone-300' : 'text-stone-500 dark:text-stone-400'}`}
+                            >
+                                {list.query_label || list.zone}
                             </p>
-                            {list.query_zone && (
-                                <p className="truncate text-base text-stone-500 sm:text-sm dark:text-stone-400">
-                                    Queried as {list.query_zone}
-                                </p>
-                            )}
                         </div>
                         <div className="flex flex-col gap-4 @min-[36rem]:flex-row @min-[36rem]:items-center">
                             <ListMetrics list={list} />
