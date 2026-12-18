@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"go.laravel.com/auth"
+	"go.laravel.com/crypt"
 	"go.laravel.com/date"
 	"go.laravel.com/db"
 	"go.laravel.com/inertia"
@@ -32,11 +33,12 @@ func (f *UpdateList) Rules() validation.Rules {
 }
 
 type ListForm struct {
-	Name      string  `json:"name"`
-	Zone      string  `json:"zone"`
-	Kind      string  `json:"kind"`
-	QueryZone *string `json:"query_zone"`
-	DelistURL *string `json:"delist_url"`
+	Name           string  `json:"name"`
+	Zone           string  `json:"zone"`
+	Kind           string  `json:"kind"`
+	QueryZone      *string `json:"query_zone"`
+	ClearQueryZone bool    `json:"clear_query_zone"`
+	DelistURL      *string `json:"delist_url"`
 }
 
 func (f *ListForm) Rules(r *web.Request) (validation.Rules, error) {
@@ -107,6 +109,43 @@ func textOf(value *string) string {
 	return *value
 }
 
+func hasQueryZone(zone *crypt.Encrypted[string]) bool {
+	return zone != nil && zone.Value != ""
+}
+
+// queryLabel is the lookup name with the private label replaced. A query
+// zone that is not the public zone plus a key stays off the page.
+func queryLabel(public string, zone *crypt.Encrypted[string]) string {
+	if !hasQueryZone(zone) {
+		return ""
+	}
+	secret := zone.Value
+	suffix := "." + public
+	if !strings.HasSuffix(secret, suffix) {
+		return ""
+	}
+	head := strings.TrimSuffix(secret, suffix)
+	if head == "" {
+		return ""
+	}
+	labels := strings.Split(head, ".")
+	for i, label := range labels {
+		if label == "" {
+			return ""
+		}
+		labels[i] = "●●●●"
+	}
+	return strings.Join(labels, ".") + suffix
+}
+
+func encryptedZone(zone *string) *crypt.Encrypted[string] {
+	if zone == nil {
+		return nil
+	}
+	sealed := crypt.NewEncrypted(*zone)
+	return &sealed
+}
+
 func fieldText(field validation.Field) string {
 	switch value := field.Value.(type) {
 	case string:
@@ -147,16 +186,17 @@ func httpLink(text string) bool {
 }
 
 type listRow struct {
-	ID        int64  `json:"id"`
-	Name      string `json:"name"`
-	Zone      string `json:"zone"`
-	Kind      string `json:"kind"`
-	Enabled   bool   `json:"enabled"`
-	QueryZone string `json:"query_zone"`
-	DelistURL string `json:"delist_url"`
-	Queries   int    `json:"queries"`
-	Errors    int    `json:"errors"`
-	AverageMS int    `json:"average_ms"`
+	ID           int64  `json:"id"`
+	Name         string `json:"name"`
+	Zone         string `json:"zone"`
+	Kind         string `json:"kind"`
+	Enabled      bool   `json:"enabled"`
+	HasQueryZone bool   `json:"has_query_zone"`
+	QueryLabel   string `json:"query_label"`
+	DelistURL    string `json:"delist_url"`
+	Queries      int    `json:"queries"`
+	Errors       int    `json:"errors"`
+	AverageMS    int    `json:"average_ms"`
 }
 
 type problemRow struct {
@@ -181,7 +221,7 @@ func Index(r *web.Request) *web.Response {
 	for _, list := range lists {
 		labels[list.ID] = listLabel{Name: list.Name, Enabled: list.Enabled}
 	}
-	trends, activity, standouts, err := lookupTrends(r, date.Now(r), labels)
+	trends, activity, standouts, series, err := lookupTrends(r, date.Now(r), labels)
 	if err != nil {
 		return web.Fail(err)
 	}
@@ -196,7 +236,7 @@ func Index(r *web.Request) *web.Response {
 	for _, list := range lists {
 		row := listRow{
 			ID: list.ID, Name: list.Name, Zone: list.Zone, Kind: list.Kind, Enabled: list.Enabled,
-			QueryZone: textOf(list.QueryZone), DelistURL: textOf(list.DelistURL),
+			HasQueryZone: hasQueryZone(list.QueryZone), QueryLabel: queryLabel(list.Zone, list.QueryZone), DelistURL: textOf(list.DelistURL),
 		}
 		if stats, ok := activity["day"][list.ID]; ok {
 			row.Queries = stats.Queries
@@ -220,6 +260,7 @@ func Index(r *web.Request) *web.Response {
 		"trends":    trends,
 		"activity":  activity,
 		"standouts": standouts,
+		"series":    series,
 	})
 }
 
@@ -258,7 +299,7 @@ func Store(r *web.Request) *web.Response {
 		Zone:      form.Zone,
 		Kind:      form.Kind,
 		Enabled:   true,
-		QueryZone: form.QueryZone,
+		QueryZone: encryptedZone(form.QueryZone),
 		DelistURL: form.DelistURL,
 	}
 	if err := model.Create(r, &list); err != nil {
@@ -283,13 +324,18 @@ func Edit(r *web.Request) *web.Response {
 	if err != nil {
 		return web.Fail(err)
 	}
-	if err := model.Update(r, &list, db.Values{
+	values := db.Values{
 		"name":       form.Name,
 		"zone":       form.Zone,
 		"kind":       form.Kind,
-		"query_zone": form.QueryZone,
 		"delist_url": form.DelistURL,
-	}); err != nil {
+	}
+	if form.QueryZone != nil {
+		values["query_zone"] = *form.QueryZone
+	} else if form.ClearQueryZone {
+		values["query_zone"] = nil
+	}
+	if err := model.Update(r, &list, values); err != nil {
 		return web.Fail(err)
 	}
 	if err := actions.RefreshLastStatus(r); err != nil {
@@ -367,7 +413,7 @@ type trendWindow struct {
 	rows    map[int64][]bucketStats
 }
 
-func lookupTrends(ctx context.Context, now time.Time, labels map[int64]listLabel) (map[string][]trendPoint, map[string]map[int64]listActivity, map[string][]standout, error) {
+func lookupTrends(ctx context.Context, now time.Time, labels map[int64]listLabel) (map[string][]trendPoint, map[string]map[int64]listActivity, map[string][]standout, map[string]map[int64]standout, error) {
 	windows := openWindows(now)
 	earliest := windows[0].start
 	for _, window := range windows[1:] {
@@ -381,7 +427,7 @@ func lookupTrends(ctx context.Context, now time.Time, labels map[int64]listLabel
 		WhereGe("checked_at", earliest).
 		GetInto(ctx, &samples)
 	if err != nil {
-		return nil, nil, nil, err
+		return nil, nil, nil, nil, err
 	}
 	for _, sample := range samples {
 		enabled := labels[sample.BlocklistID].Enabled
@@ -392,12 +438,14 @@ func lookupTrends(ctx context.Context, now time.Time, labels map[int64]listLabel
 	trends := make(map[string][]trendPoint, len(windows))
 	activity := make(map[string]map[int64]listActivity, len(windows))
 	standouts := make(map[string][]standout, len(windows))
+	series := make(map[string]map[int64]standout, len(windows))
 	for _, window := range windows {
 		trends[window.name] = window.points
 		activity[window.name] = window.finish()
 		standouts[window.name] = window.standouts(labels)
+		series[window.name] = window.series(labels)
 	}
-	return trends, activity, standouts, nil
+	return trends, activity, standouts, series, nil
 }
 
 func openWindows(now time.Time) []*trendWindow {
@@ -512,24 +560,34 @@ func (w *trendWindow) standouts(labels map[int64]listLabel) []standout {
 	}
 	out := make([]standout, 0, len(picked))
 	for _, item := range picked {
-		points := make([]trendPoint, w.buckets)
-		rows := w.rows[item.id]
-		for i := range points {
-			points[i].At = w.points[i].At
-			if i >= len(rows) {
-				continue
-			}
-			points[i].Queries = rows[i].queries
-			points[i].Errors = rows[i].errors
-			points[i].DurationMS = rows[i].duration
-			if rows[i].queries > 0 {
-				points[i].AverageMS = int(rows[i].duration / int64(rows[i].queries))
-			}
-		}
 		label := labels[item.id]
-		out = append(out, standout{ID: item.id, Name: label.Name, Enabled: label.Enabled, Points: points})
+		out = append(out, standout{ID: item.id, Name: label.Name, Enabled: label.Enabled, Points: w.pointsFor(item.id)})
 	}
 	return out
+}
+
+func (w *trendWindow) series(labels map[int64]listLabel) map[int64]standout {
+	out := make(map[int64]standout, len(w.rows))
+	for id := range w.rows {
+		label := labels[id]
+		out[id] = standout{ID: id, Name: label.Name, Enabled: label.Enabled, Points: w.pointsFor(id)}
+	}
+	return out
+}
+
+func (w *trendWindow) pointsFor(id int64) []trendPoint {
+	points := make([]trendPoint, w.buckets)
+	rows := w.rows[id]
+	for i := range points {
+		points[i].At = w.points[i].At
+		points[i].Queries = rows[i].queries
+		points[i].Errors = rows[i].errors
+		points[i].DurationMS = rows[i].duration
+		if rows[i].queries > 0 {
+			points[i].AverageMS = int(rows[i].duration / int64(rows[i].queries))
+		}
+	}
+	return points
 }
 
 func (w *trendWindow) finish() map[int64]listActivity {

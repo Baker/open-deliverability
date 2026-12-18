@@ -1,0 +1,37 @@
+# Group membership
+
+Group membership lets a signed-in person put a saved IP into a group and see that membership on the group list.
+
+## Sub-features
+
+- `member-add` adds a saved IP to a group.
+- `member-count` shows `1 IP and 0 domains` on the group list.
+- `member-row` stores the membership.
+
+## How to get to it (user POV)
+
+- Open a group from `Groups`, choose `Choose an IP`, pick the address, and choose `Add IP`.
+- Open a saved IP, choose `Edit`, check the group, and save.
+
+## Driving it with control-open-deliverability
+
+Preconditions:
+
+- The verification server is healthy.
+- Signed in as `user@example.com`.
+- No IP or group exists yet. A fresh launch is that state.
+- `doctor` reports the expected URL and isolated database.
+
+- **Sign in.** Run `.cursor/skills/verify-open-deliverability/bin/control-open-deliverability browser goto /login`, `.cursor/skills/verify-open-deliverability/bin/control-open-deliverability browser fill --role textbox --name "Email" --value "user@example.com"`, `.cursor/skills/verify-open-deliverability/bin/control-open-deliverability browser fill --label "Password" --value "password"`, and `.cursor/skills/verify-open-deliverability/bin/control-open-deliverability browser click --role button --name "Log in"`. Run `.cursor/skills/verify-open-deliverability/bin/control-open-deliverability browser see --role heading --name "Dashboard"`.
+- **Save the address.** Run `.cursor/skills/verify-open-deliverability/bin/control-open-deliverability browser goto /monitored-ips`, `.cursor/skills/verify-open-deliverability/bin/control-open-deliverability browser fill --role textbox --name "Label" --value "Edge"`, `.cursor/skills/verify-open-deliverability/bin/control-open-deliverability browser fill --role textbox --name "Address" --value "203.0.113.10"`, and `.cursor/skills/verify-open-deliverability/bin/control-open-deliverability browser click --role button --name "Add IP"`. Run `.cursor/skills/verify-open-deliverability/bin/control-open-deliverability browser see --role link --name "203.0.113.10"`.
+- **Create the group.** Run `.cursor/skills/verify-open-deliverability/bin/control-open-deliverability browser goto /groups`, `.cursor/skills/verify-open-deliverability/bin/control-open-deliverability browser fill --role textbox --name "Name" --value "Outbound"`, and `.cursor/skills/verify-open-deliverability/bin/control-open-deliverability browser click --role button --name "Create group"`. Run `.cursor/skills/verify-open-deliverability/bin/control-open-deliverability browser see --role heading --name "Outbound"` and `.cursor/skills/verify-open-deliverability/bin/control-open-deliverability browser see --text "No IP addresses in this group."`.
+- **Add the IP.** Choose `Choose an IP`, pick `203.0.113.10, Edge`, and choose `Add IP`. Run `.cursor/skills/verify-open-deliverability/bin/control-open-deliverability browser click --role button --name "Choose an IP"`, `.cursor/skills/verify-open-deliverability/bin/control-open-deliverability browser click --role checkbox --name "203.0.113.10, Edge"`, and `.cursor/skills/verify-open-deliverability/bin/control-open-deliverability browser click --role button --name "Add IP"`. Run `.cursor/skills/verify-open-deliverability/bin/control-open-deliverability browser see --role link --name "203.0.113.10"` and `.cursor/skills/verify-open-deliverability/bin/control-open-deliverability browser missing --text "No IP addresses in this group."`.
+- **Confirm the list.** Return to the group list. Run `.cursor/skills/verify-open-deliverability/bin/control-open-deliverability browser goto /groups` and `.cursor/skills/verify-open-deliverability/bin/control-open-deliverability browser see --text "1 IP and 0 domains"`.
+- **Confirm the row.** Read it back. Run `.cursor/skills/verify-open-deliverability/bin/control-open-deliverability db --sql "select count(*) from group_monitored_ip" --expect "1"`.
+- **Proof.** Capture the group page. Run `.cursor/skills/verify-open-deliverability/bin/control-open-deliverability browser click --role link --name "Outbound"`, `.cursor/skills/verify-open-deliverability/bin/control-open-deliverability browser snapshot --aria --path storage/framework/verify-artifacts/group-membership/group.aria.txt`, and `.cursor/skills/verify-open-deliverability/bin/control-open-deliverability browser screenshot --path storage/framework/verify-artifacts/group-membership/group.png`. Run `.cursor/skills/verify-open-deliverability/bin/control-open-deliverability browser see --text "Open Deliverability"` and `.cursor/skills/verify-open-deliverability/bin/control-open-deliverability browser see --role link --name "203.0.113.10"`.
+
+## Gotchas
+
+- The picker button is named `Choose an IP`. The checkbox name is the address, a comma, and the capitalized label.
+- `Add IP` is disabled until a checkbox is chosen.
+- The stored group name is `outbound`. The page shows `Outbound`.

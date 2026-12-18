@@ -82,12 +82,12 @@ func Show(r *web.Request) *web.Response {
 	if failed != nil {
 		return failed
 	}
-	if err := model.LoadQuery(r, &group, "ips", func(q *model.Builder[models.MonitoredIP]) *model.Builder[models.MonitoredIP] {
+	if err := model.LoadWhere(r, &group, "ips", func(q *model.Builder[models.MonitoredIP]) *model.Builder[models.MonitoredIP] {
 		return q.OrderBy("address").OrderBy("id")
 	}); err != nil {
 		return web.Fail(err)
 	}
-	if err := model.LoadQuery(r, &group, "domains", func(q *model.Builder[models.MonitoredDomain]) *model.Builder[models.MonitoredDomain] {
+	if err := model.LoadWhere(r, &group, "domains", func(q *model.Builder[models.MonitoredDomain]) *model.Builder[models.MonitoredDomain] {
 		return q.OrderBy("domain").OrderBy("id")
 	}); err != nil {
 		return web.Fail(err)

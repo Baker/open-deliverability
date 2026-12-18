@@ -37,6 +37,14 @@ func TestInterpretPrefersAListingOverAPolicyCode(t *testing.T) {
 	if Interpret(nil, &net.DNSError{Err: "timeout", IsTimeout: true}).Status != Error {
 		t.Fatal("a timeout is an error")
 	}
+	multi := Interpret([]netip.Addr{
+		netip.MustParseAddr("127.0.0.36"),
+		netip.MustParseAddr("127.0.0.2"),
+		netip.MustParseAddr("127.0.0.37"),
+	}, nil)
+	if multi.Status != Listed || multi.ReturnCode != "127.0.0.36" {
+		t.Fatalf("multi-code = %+v", multi)
+	}
 }
 
 func TestURIBLMultiDecodesTheReturnCode(t *testing.T) {

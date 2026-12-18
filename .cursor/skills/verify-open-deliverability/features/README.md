@@ -1,0 +1,57 @@
+# Open Deliverability verification map
+
+This directory is the maintained source for verifying the user-facing behavior of Open Deliverability. Read the index before driving the app, then use the matching feature file as the recipe.
+
+## Baseline preconditions
+
+- Launch with `.cursor/skills/verify-open-deliverability/bin/control-open-deliverability launch` and use the URL it prints. Do not open port 8000.
+- Replay every recipe with `.cursor/skills/verify-open-deliverability/bin/control-open-deliverability drive`. Drive cleans up, launches, runs `doctor`, executes each recipe command, and cleans up between features.
+- The isolated database has `admin@example.com` and `user@example.com`, password `password`. `admin@example.com` is the operator. `user@example.com` is not.
+- `SEED_TRIGGER_DOMAIN` is `seed.example.com`. Each account has four trigger addresses on that domain. No IP, domain, group, or seed inbox exists yet.
+- The queue worker and the scheduler are not running. `QUEUE_CONNECTION=sync`.
+- Launch starts a DNS stub and sets `DNSBL_NAMESERVER`. The stub answers NXDOMAIN except `10.113.0.203.zen.spamhaus.org`, which returns `127.0.0.2`.
+- Run `doctor` and require the printed URL, database path, and revision.
+- Never drive an instance that this launch did not start.
+- The browser viewport is 1280×800.
+
+## Driving conventions
+
+- Start every recipe from the baseline state unless its preconditions say otherwise.
+- Prefer ARIA roles and accessible names over CSS selectors or DOM position.
+- Treat every command as literal. Keep quoted names and flags unchanged.
+- Run browser actions through `control-open-deliverability browser`.
+- The binary path is `.cursor/skills/verify-open-deliverability/bin/control-open-deliverability`.
+- Restore the baseline after a mutation by running cleanup and launch. Do not remove proof artifacts during cleanup.
+
+## Proof and skip reporting
+
+- Capture the user action and the resulting state, not only the final screen.
+- UI proof includes an ARIA snapshot and a screenshot with `Open Deliverability` visible.
+- Mutation proof includes the saved value on a second page and a `SELECT` from the isolated database.
+- Record the feature ID and entry point used with every artifact.
+- Report an unreachable path with the attempted command and the unmet precondition.
+- Do not report a skipped entry point as verified through a different path.
+
+## Feature entry contract
+
+Each feature file starts with an H1 title and one paragraph describing the user-visible behavior. It then uses exactly four H2 sections in this order.
+
+1. `Sub-features` lists short IDs with one line for each behavior.
+2. `How to get to it (user POV)` lists every user entry point.
+3. `Driving it with control-open-deliverability` starts with `Preconditions:` and uses labeled bullets that pair each user action with an exact command and observable result.
+4. `Gotchas` lists traps that can waste or invalidate a verification run.
+
+## Features
+
+- [Log in](./log-in.md) covers the home page, `/login`, a wrong password, and the dashboard after a real sign-in.
+- [Add an IP address](./add-ip.md) covers the empty list, a saved address, a rejected address, and removing it.
+- [Add a domain](./add-domain.md) covers the empty list, a saved domain, and a rejected name.
+- [Create a group](./create-group.md) covers a named group, its empty membership, and a duplicate name.
+- [Seed list](./seed-list.md) covers the four trigger addresses, the empty panel, the CSV download, and rotation.
+- [Register](./register.md) covers creating an account and the four trigger addresses that account receives.
+- [Check now and listing history](./check-now.md) covers Check now, a listed Spamhaus ZEN result, and a listing that stays open after a second check.
+- [Group membership](./group-membership.md) covers adding a saved IP to a group.
+- [Seed tests](./seed-tests.md) covers the empty seed-test list and the link to the seed list.
+- [Admin blocklists](./admin-blocklists.md) covers the masked query zone and the refusal of a regular user.
+
+Admin seed inboxes are not in this map. The seed panel stays empty until an operator adds a real mailbox, and this harness has none. A completed seed test stays off this map because the harness has no Inbound Parse and no mailbox.

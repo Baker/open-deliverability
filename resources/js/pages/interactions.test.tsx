@@ -49,7 +49,8 @@ const list = {
     zone: 'zen.spamhaus.org',
     kind: 'ipv4',
     enabled: true,
-    query_zone: '',
+    has_query_zone: false,
+    query_label: '',
     delist_url: '',
     queries: 10,
     errors: 0,
@@ -163,6 +164,74 @@ describe('row actions', () => {
                 new MouseEvent('click', { bubbles: true }),
             );
         });
+    });
+
+    it('focuses both charts on the list chosen from its row', () => {
+        const quiet = {
+            at: '2026-12-12T04:00:00Z',
+            queries: 8,
+            errors: 0,
+            average_ms: 12,
+            duration_ms: 96,
+        };
+        render(
+            <Blocklists
+                ipv4={[{ ...list, id: 4, name: '0spam', zone: 'bl.0spam.org', queries: 8, average_ms: 12 }]}
+                ipv6={[]}
+                domains={[]}
+                problems={[]}
+                trends={{
+                    day: [
+                        {
+                            at: '2026-12-12T04:00:00Z',
+                            queries: 20,
+                            errors: 2,
+                            average_ms: 40,
+                            duration_ms: 800,
+                        },
+                    ],
+                }}
+                standouts={{
+                    day: [
+                        {
+                            id: 9,
+                            name: 'URIBL',
+                            enabled: true,
+                            points: [
+                                {
+                                    at: '2026-12-12T04:00:00Z',
+                                    queries: 8,
+                                    errors: 8,
+                                    average_ms: 200,
+                                    duration_ms: 1600,
+                                },
+                            ],
+                        },
+                    ],
+                }}
+                series={{ day: { '4': { id: 4, name: '0spam', enabled: true, points: [quiet] } } }}
+            />,
+        );
+
+        const chart = [...host.querySelectorAll('button')].find(
+            (item) => item.getAttribute('aria-label') === 'Chart 0spam',
+        );
+        expect(chart?.getAttribute('aria-pressed')).toBe('false');
+        act(() => {
+            fire(chart, new MouseEvent('click', { bubbles: true }));
+        });
+        expect(chart?.getAttribute('aria-pressed')).toBe('true');
+        expect(host.textContent).toContain('0spam. Last 24 hours.');
+        expect(host.innerHTML).toContain('opacity-25');
+        const legend = [...host.querySelectorAll('button')].find((item) => item.textContent?.includes('0spam'));
+        expect(legend?.getAttribute('aria-pressed')).toBe('true');
+
+        act(() => {
+            fire(chart, new MouseEvent('click', { bubbles: true }));
+        });
+        expect(chart?.getAttribute('aria-pressed')).toBe('false');
+        expect(host.textContent).not.toContain('0spam. Last 24 hours.');
+        expect(host.innerHTML).not.toContain('opacity-25');
     });
 
     it('focuses one blocklist from the chart legend', () => {

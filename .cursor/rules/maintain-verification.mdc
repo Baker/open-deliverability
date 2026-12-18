@@ -1,0 +1,16 @@
+---
+description: Run maintain-verification-skill before handing off a major user-facing feature
+alwaysApply: true
+---
+
+# Major features update the verification map
+
+Before calling a major feature done, run `maintain-verification-skill` on `.cursor/skills/verify-open-deliverability/`. Read that skill and follow it. The pass drives every feature on the map, including ones this change did not touch.
+
+A feature is major when a person can see or do something new, or an existing journey changes: a new page or route, a new form action, a new entry point, or a change to what a mapped feature shows, saves, or refuses. Fixing a mapped journey back to what the map already says, a behavior-preserving refactor, and work the map does not drive (a queue job, a DNS lookup, a webhook) are not major.
+
+Do this after the product change is in place and its own tests pass. The maintenance skill edits only the verification skill: its `SKILL.md`, `features/`, and helper scripts. A product bug found during the pass is reported, not patched inside that pass.
+
+Ship the feature and the map correction as the maintenance skill says. If the pass is clean, say so and do not open an empty follow-up. If it is blocked, say what did not get driven.
+
+Example: adding a CSV export of monitored IPs is major, because the IP list gains an entry point the map does not mention. Renaming a private helper in `actions/listings.go` is not.

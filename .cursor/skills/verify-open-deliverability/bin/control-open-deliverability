@@ -1,0 +1,7 @@
+#!/usr/bin/env bash
+set -euo pipefail
+DIR=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
+if [[ ! -d "$DIR/node_modules/playwright" ]]; then
+    pnpm install --dir "$DIR" --ignore-workspace
+fi
+exec node "$DIR/control-open-deliverability.mjs" "$@"

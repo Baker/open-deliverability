@@ -23,7 +23,8 @@ type List = {
     zone: string;
     kind: string;
     enabled: boolean;
-    query_zone: string;
+    has_query_zone: boolean;
+    query_label: string;
     delist_url: string;
     queries: number;
     errors: number;
@@ -66,6 +67,7 @@ type Standout = {
 type Trends = Partial<Record<Range, Point[]>>;
 type ActivityByList = Partial<Record<Range, Record<string, Activity>>>;
 type Standouts = Partial<Record<Range, Standout[]>>;
+type Series = Partial<Record<Range, Record<string, Standout>>>;
 
 const seriesPalette = [
     { stroke: 'stroke-red-700 dark:stroke-red-400', dot: 'bg-red-700 dark:bg-red-400' },
@@ -105,7 +107,7 @@ const statuses: { value: FilterStatus; label: string }[] = [
 export function listMatches(list: List, query: string, status: FilterStatus): boolean {
     const needle = query.trim().toLowerCase();
     if (needle) {
-        const haystack = [list.name, list.zone, list.query_zone, list.delist_url].join('\n').toLowerCase();
+        const haystack = [list.name, list.zone, list.delist_url].join('\n').toLowerCase();
         if (!haystack.includes(needle)) return false;
     }
     if (status === 'enabled') return list.enabled;
@@ -122,6 +124,7 @@ export default function Blocklists({
     trends,
     activity,
     standouts,
+    series,
 }: {
     ipv4: List[];
     ipv6: List[];
@@ -130,6 +133,7 @@ export default function Blocklists({
     trends?: Trends;
     activity?: ActivityByList;
     standouts?: Standouts;
+    series?: Series;
 }) {
     const [query, setQuery] = useState('');
     const [status, setStatus] = useState<FilterStatus>('all');
@@ -137,6 +141,8 @@ export default function Blocklists({
     const [index, setIndex] = useState<number | null>(null);
     const [focusId, setFocusId] = useState<number | null>(null);
     const listsRef = useRef<HTMLDivElement>(null);
+    const chartsRef = useRef<HTMLElement>(null);
+    const catalog = [...ipv4, ...ipv6, ...domains];
     const filtering = query.trim() !== '' || status !== 'all';
     const view = (lists: List[]) => lists.map((list) => viewOf(list, range, activity));
     const ipv4Lists = view(ipv4).filter((list) => listMatches(list, query, status));
@@ -153,6 +159,12 @@ export default function Blocklists({
         isFailing(list, statsFor(list, range, activity)),
     ).length;
     const caption = ranges.find((item) => item.value === range)?.caption ?? 'Last 24 hours.';
+    const focusChart = (id: number) => {
+        const next = focusId === id ? null : id;
+        setFocusId(next);
+        setIndex(null);
+        if (next != null) chartsRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    };
 
     return (
         <div className="flex flex-col gap-10">
@@ -166,7 +178,7 @@ export default function Blocklists({
                 <AddList />
             </div>
 
-            <section className="flex flex-col gap-6">
+            <section ref={chartsRef} className="flex scroll-mt-6 flex-col gap-6">
                 <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
                     <div className="min-w-0">
                         <h2 className="font-serif text-2xl tracking-tight text-balance">Lookup health</h2>
@@ -198,6 +210,8 @@ export default function Blocklists({
                 <Charts
                     points={points}
                     standouts={standouts?.[range] ?? []}
+                    series={series?.[range]}
+                    catalog={catalog}
                     range={range}
                     index={index}
                     focusId={focusId}
@@ -212,13 +226,31 @@ export default function Blocklists({
             <div id="blocklists" ref={listsRef} className="flex scroll-mt-6 flex-col gap-8">
                 <ListFilter query={query} status={status} onQuery={setQuery} onStatus={setStatus} />
                 {ipv4Lists.length > 0 || !filtering ? (
-                    <ListGroup title="IPv4 lists" lists={ipv4Lists} filtered={filtering} />
+                    <ListGroup
+                        title="IPv4 lists"
+                        lists={ipv4Lists}
+                        filtered={filtering}
+                        focusId={focusId}
+                        onChart={focusChart}
+                    />
                 ) : null}
                 {ipv6Lists.length > 0 || !filtering ? (
-                    <ListGroup title="IPv6 lists" lists={ipv6Lists} filtered={filtering} />
+                    <ListGroup
+                        title="IPv6 lists"
+                        lists={ipv6Lists}
+                        filtered={filtering}
+                        focusId={focusId}
+                        onChart={focusChart}
+                    />
                 ) : null}
                 {domainLists.length > 0 || !filtering ? (
-                    <ListGroup title="Domain lists" lists={domainLists} filtered={filtering} />
+                    <ListGroup
+                        title="Domain lists"
+                        lists={domainLists}
+                        filtered={filtering}
+                        focusId={focusId}
+                        onChart={focusChart}
+                    />
                 ) : null}
                 {filtering && ipv4Lists.length === 0 && ipv6Lists.length === 0 && domainLists.length === 0 && (
                     <p className="text-base/7 text-pretty text-stone-500 sm:text-sm/6 dark:text-stone-400">
@@ -334,6 +366,8 @@ function Stats({
 function Charts({
     points,
     standouts,
+    series,
+    catalog,
     range,
     index,
     focusId,
@@ -345,6 +379,8 @@ function Charts({
 }: {
     points: Point[];
     standouts: Standout[];
+    series: Record<string, Standout> | undefined;
+    catalog: List[];
     range: Range;
     index: number | null;
     focusId: number | null;
@@ -355,7 +391,8 @@ function Charts({
     onFocus: (id: number | null) => void;
 }) {
     const shown = standouts.filter((item) => item.enabled !== false);
-    const focus = shown.find((item) => item.id === focusId) ?? null;
+    const focus = focusedSeries(focusId, series, standouts, catalog, points);
+    const legend = focus && !shown.some((item) => item.id === focus.id) ? [...shown, focus] : shown;
     const focusedPoint = focus && index != null ? focus.points[index] : undefined;
     const sample = focus ? (focusedPoint ?? null) : (cursor ?? null);
     const windowSummary = focus ? summarize(focus.points) : summary;
@@ -397,7 +434,7 @@ function Charts({
                         tone="latency"
                         points={points}
                         lines={standoutLines(
-                            shown,
+                            legend,
                             (point) => (point.queries > 0 ? point.average_ms : null),
                             focus?.id ?? null,
                         )}
@@ -417,7 +454,7 @@ function Charts({
                         tone="errors"
                         points={points}
                         lines={standoutLines(
-                            shown,
+                            legend,
                             (point) => (point.queries > 0 ? (point.errors / point.queries) * 100 : null),
                             focus?.id ?? null,
                         )}
@@ -430,7 +467,7 @@ function Charts({
                     />
                 </div>
             </div>
-            <SeriesLegend standouts={shown} index={index} focusId={focus?.id ?? null} onFocus={onFocus} />
+            <SeriesLegend standouts={legend} index={index} focusId={focus?.id ?? null} onFocus={onFocus} />
         </div>
     );
 }
@@ -442,6 +479,28 @@ type TrendLine = {
     dot: string;
     muted: boolean;
 };
+
+function focusedSeries(
+    id: number | null,
+    series: Record<string, Standout> | undefined,
+    standouts: Standout[],
+    catalog: List[],
+    fleet: Point[],
+): Standout | null {
+    if (id == null) return null;
+    const saved = series?.[String(id)];
+    if (saved) return saved;
+    const drawn = standouts.find((item) => item.id === id);
+    if (drawn) return drawn;
+    const list = catalog.find((item) => item.id === id);
+    if (!list) return null;
+    return {
+        id: list.id,
+        name: list.name,
+        enabled: list.enabled,
+        points: fleet.map((point) => ({ at: point.at, queries: 0, errors: 0, average_ms: 0, duration_ms: 0 })),
+    };
+}
 
 function standoutLines(
     standouts: Standout[],
@@ -903,9 +962,20 @@ function ListFields({
             </label>
             <label className="grid gap-1 text-base sm:text-sm">
                 Query zone
-                <input name="query_zone" type="text" defaultValue={list?.query_zone} className={fieldClass} />
+                <input name="query_zone" type="password" autoComplete="off" spellCheck={false} className={fieldClass} />
+                {list?.has_query_zone && (
+                    <span className="text-base text-pretty text-stone-500 sm:text-sm dark:text-stone-400">
+                        Leave blank to keep the saved query zone.
+                    </span>
+                )}
                 {errors.query_zone && <p className="text-red-700 dark:text-red-300">{errors.query_zone}</p>}
             </label>
+            {list?.has_query_zone && (
+                <label className="flex items-center gap-2 text-base text-stone-600 sm:col-span-2 sm:text-sm dark:text-stone-400">
+                    <input type="checkbox" name="clear_query_zone" />
+                    Remove the saved query zone
+                </label>
+            )}
             <label className="grid gap-1 text-base sm:col-span-2 sm:text-sm">
                 Delist URL
                 <input name="delist_url" type="text" defaultValue={list?.delist_url} className={fieldClass} />
@@ -970,7 +1040,19 @@ function ListFilter({
     );
 }
 
-function ListGroup({ title, lists, filtered }: { title: string; lists: List[]; filtered?: boolean }) {
+function ListGroup({
+    title,
+    lists,
+    filtered,
+    focusId,
+    onChart,
+}: {
+    title: string;
+    lists: List[];
+    filtered?: boolean;
+    focusId: number | null;
+    onChart: (id: number) => void;
+}) {
     const ordered = [...lists].sort(compareLists);
     return (
         <section className="@container flex flex-col gap-4">
@@ -997,18 +1079,16 @@ function ListGroup({ title, lists, filtered }: { title: string; lists: List[]; f
                                     </p>
                                 )}
                             </div>
-                            <p className="truncate text-base text-stone-500 sm:text-sm dark:text-stone-400">
-                                {list.zone}
+                            <p
+                                className={`truncate text-base sm:text-sm ${list.query_label ? 'font-mono text-stone-600 dark:text-stone-300' : 'text-stone-500 dark:text-stone-400'}`}
+                            >
+                                {list.query_label || list.zone}
                             </p>
-                            {list.query_zone && (
-                                <p className="truncate text-base text-stone-500 sm:text-sm dark:text-stone-400">
-                                    Queried as {list.query_zone}
-                                </p>
-                            )}
                         </div>
                         <div className="flex flex-col gap-4 @min-[36rem]:flex-row @min-[36rem]:items-center">
                             <ListMetrics list={list} />
                             <div className="flex shrink-0 items-center gap-2">
+                                <ChartList list={list} pressed={focusId === list.id} onChart={onChart} />
                                 <EditList list={list} />
                                 <ConfirmDelete action={`/admin/blocklists/${list.id}`} title={`Remove ${list.name}?`}>
                                     <p>This list is deleted for every account, including the checks stored for it.</p>
@@ -1060,6 +1140,23 @@ function ListMetrics({ list }: { list: List }) {
                 </div>
             ))}
         </div>
+    );
+}
+
+function ChartList({ list, pressed, onChart }: { list: List; pressed: boolean; onChart: (id: number) => void }) {
+    return (
+        <Tip label="Chart">
+            <button
+                type="button"
+                aria-label={`Chart ${list.name}`}
+                aria-pressed={pressed}
+                onClick={() => onChart(list.id)}
+                className={`${iconButtonClass()} relative focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-500 ${pressed ? 'bg-stone-100 text-stone-900 dark:bg-stone-800 dark:text-stone-100' : ''}`}
+            >
+                <HitArea />
+                <ChartIcon />
+            </button>
+        </Tip>
     );
 }
 
@@ -1386,6 +1483,14 @@ function Icon({ children }: { children: ReactNode }) {
         >
             {children}
         </svg>
+    );
+}
+
+function ChartIcon() {
+    return (
+        <Icon>
+            <path strokeLinecap="round" strokeLinejoin="round" d="M3.75 19.25h16.5M6 16.5l3.2-4.2 2.6 2.2L16.5 7.5" />
+        </Icon>
     );
 }
 

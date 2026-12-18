@@ -7,9 +7,47 @@ import (
 	"net/netip"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 )
+
+func TestConfiguredNameserverPrefersTheOverride(t *testing.T) {
+	t.Setenv("DNSBL_NAMESERVER", "127.0.0.1:5353")
+	got := configuredNameservers()
+	if len(got) != 1 || got[0] != "127.0.0.1:5353" {
+		t.Fatalf("override = %v", got)
+	}
+	if nameserverDialAddr(got[0]) != "127.0.0.1:5353" {
+		t.Fatalf("dial = %s", nameserverDialAddr(got[0]))
+	}
+	if nameserverDialAddr("192.168.1.202") != "192.168.1.202:53" {
+		t.Fatalf("uplink dial = %s", nameserverDialAddr("192.168.1.202"))
+	}
+
+	t.Setenv("DNSBL_NAMESERVER", "")
+	got = configuredNameservers()
+	for _, server := range got {
+		if server == "127.0.0.1:5353" {
+			t.Fatalf("empty override still used the stub: %v", got)
+		}
+	}
+}
+
+func TestLookupUsesTheConfiguredNameserver(t *testing.T) {
+	server := startTestDNS(t)
+	t.Setenv("DNSBL_NAMESERVER", server)
+
+	addrs, err := (Net{}).Lookup(context.Background(), "10.113.0.203.zen.spamhaus.org")
+	if err != nil || len(addrs) != 1 || addrs[0].String() != "127.0.0.2" {
+		t.Fatalf("listed = %v err=%v", addrs, err)
+	}
+	_, err = (Net{}).Lookup(context.Background(), "10.113.0.203.bl.spamcop.net")
+	var dnsErr *net.DNSError
+	if !errors.As(err, &dnsErr) || !dnsErr.IsNotFound {
+		t.Fatalf("clean = %v", err)
+	}
+}
 
 func TestNameserversPreferTheUplink(t *testing.T) {
 	dir := t.TempDir()
@@ -106,4 +144,76 @@ func writeResolv(t *testing.T, path, body string) {
 	if err := os.WriteFile(path, []byte(body), 0o644); err != nil {
 		t.Fatal(err)
 	}
+}
+
+func startTestDNS(t *testing.T) string {
+	t.Helper()
+	conn, err := net.ListenUDP("udp", &net.UDPAddr{IP: net.IPv4(127, 0, 0, 1), Port: 0})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { conn.Close() })
+	go func() {
+		buf := make([]byte, 512)
+		for {
+			n, addr, err := conn.ReadFromUDP(buf)
+			if err != nil {
+				return
+			}
+			reply := answerTestDNS(buf[:n])
+			if reply != nil {
+				_, _ = conn.WriteToUDP(reply, addr)
+			}
+		}
+	}()
+	return conn.LocalAddr().String()
+}
+
+func answerTestDNS(query []byte) []byte {
+	if len(query) < 12 {
+		return nil
+	}
+	name, rest := readDNSName(query[12:])
+	if rest < 4 {
+		return nil
+	}
+	listed := strings.EqualFold(name, "10.113.0.203.zen.spamhaus.org")
+	reply := make([]byte, 0, 512)
+	reply = append(reply, query[:2]...)
+	reply = append(reply, 0x81, 0x80)
+	if !listed {
+		reply[3] = 0x83
+	}
+	reply = append(reply, query[4:6]...)
+	if listed {
+		reply = append(reply, 0x00, 0x01)
+	} else {
+		reply = append(reply, 0x00, 0x00)
+	}
+	reply = append(reply, 0x00, 0x00, 0x00, 0x00)
+	questionEnd := 12 + (len(query[12:]) - rest) + 4
+	reply = append(reply, query[12:questionEnd]...)
+	if !listed {
+		return reply
+	}
+	reply = append(reply, 0xc0, 0x0c, 0x00, 0x01, 0x00, 0x01, 0x00, 0x00, 0x00, 0x3c, 0x00, 0x04, 127, 0, 0, 2)
+	return reply
+}
+
+func readDNSName(packet []byte) (string, int) {
+	var labels []string
+	i := 0
+	for i < len(packet) {
+		n := int(packet[i])
+		i++
+		if n == 0 {
+			return strings.Join(labels, "."), len(packet) - i
+		}
+		if i+n > len(packet) {
+			return "", 0
+		}
+		labels = append(labels, string(packet[i:i+n]))
+		i += n
+	}
+	return "", 0
 }

@@ -49,7 +49,7 @@ func Store(r *web.Request) *web.Response {
 	if taken {
 		return web.Invalid("monitored_domain_id", "That domain is already in this group.")
 	}
-	if err := model.Attach(r, &group, "domains", ids...); err != nil {
+	if err := model.AttachTo(r, &group, "domains", ids...); err != nil {
 		return web.Fail(err)
 	}
 
@@ -86,7 +86,7 @@ func Destroy(r *web.Request) *web.Response {
 	if err != nil {
 		return web.Fail(err)
 	}
-	if _, err := model.Detach(r, &group, "domains", domain.ID); err != nil {
+	if _, err := model.DetachFrom(r, &group, "domains", domain.ID); err != nil {
 		return web.Fail(err)
 	}
 

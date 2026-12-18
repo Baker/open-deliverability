@@ -26,6 +26,7 @@ jobs:
                   go-version-file: go.mod
                   cache: true
             - run: go test ./... -coverpkg=./... -coverprofile=coverage.out
+            - run: go test ./.cursor/skills/verify-listing-history -count=1
             - uses: actions/upload-artifact@v4
               with:
                   name: go-coverage
@@ -92,7 +93,7 @@ jobs:
               with:
                   go-version-file: go.mod
                   cache: true
-            - run: go install golang.org/x/vuln/cmd/govulncheck@v1.10.0
+            - run: go install golang.org/x/vuln/cmd/govulncheck@v1.11.0
             - run: govulncheck ./...
 
     audit:
@@ -124,6 +125,26 @@ jobs:
                   sudo install "${RUNNER_TEMP}/gitleaks" /usr/local/bin/gitleaks
             - name: Scan tracked files
               run: gitleaks detect --redact --exit-code 1
+
+    verify:
+        name: Verify
+        runs-on: ubuntu-latest
+        steps:
+            - uses: actions/checkout@v7
+            - uses: actions/setup-go@v7
+              with:
+                  go-version-file: go.mod
+                  cache: true
+            - uses: pnpm/action-setup@v6
+            - uses: actions/setup-node@v7
+              with:
+                  node-version: 22
+                  cache: pnpm
+            - run: pnpm install --frozen-lockfile
+            - run: pnpm install --dir .cursor/skills/verify-open-deliverability/bin --ignore-workspace --frozen-lockfile
+            - run: pnpm --dir .cursor/skills/verify-open-deliverability/bin exec playwright install --with-deps chromium
+            - run: pnpm run build
+            - run: .cursor/skills/verify-open-deliverability/bin/control-open-deliverability drive
 
     dependency-review:
         name: Dependency review

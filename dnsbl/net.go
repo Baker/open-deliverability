@@ -54,7 +54,7 @@ func lookupUplink(ctx context.Context, host string) ([]netip.Addr, error) {
 	if !strings.HasSuffix(host, ".") {
 		host += "."
 	}
-	servers := nameserversIn("/run/systemd/resolve/resolv.conf", "/etc/resolv.conf")
+	servers := configuredNameservers()
 	resolver := net.DefaultResolver
 	if len(servers) > 0 {
 		resolver = &net.Resolver{PreferGo: true, Dial: dialNameservers(servers)}
@@ -74,12 +74,12 @@ func nameUplink(err error, servers []string) error {
 	}
 	rewritten := *dnsErr
 	if len(servers) == 1 {
-		rewritten.Server = net.JoinHostPort(servers[0], "53")
+		rewritten.Server = nameserverDialAddr(servers[0])
 		return &rewritten
 	}
 	named := make([]string, len(servers))
 	for i, server := range servers {
-		named[i] = net.JoinHostPort(server, "53")
+		named[i] = nameserverDialAddr(server)
 	}
 	rewritten.Server = strings.Join(named, ", ")
 	return &rewritten
@@ -89,8 +89,23 @@ func dialNameservers(servers []string) func(context.Context, string, string) (ne
 	var next atomic.Uint64
 	return func(ctx context.Context, network, _ string) (net.Conn, error) {
 		server := servers[(next.Add(1)-1)%uint64(len(servers))]
-		return (&net.Dialer{}).DialContext(ctx, network, net.JoinHostPort(server, "53"))
+		return (&net.Dialer{}).DialContext(ctx, network, nameserverDialAddr(server))
 	}
+}
+
+func configuredNameservers() []string {
+	override := strings.TrimSpace(os.Getenv("DNSBL_NAMESERVER"))
+	if override != "" {
+		return []string{override}
+	}
+	return nameserversIn("/run/systemd/resolve/resolv.conf", "/etc/resolv.conf")
+}
+
+func nameserverDialAddr(server string) string {
+	if host, port, err := net.SplitHostPort(server); err == nil && host != "" && port != "" {
+		return net.JoinHostPort(host, port)
+	}
+	return net.JoinHostPort(server, "53")
 }
 
 func nameserversIn(paths ...string) []string {

@@ -1,0 +1,33 @@
+# Seed tests
+
+Seed tests lists placement checks. On a fresh verification server the list is empty, and the page points at the seed list.
+
+## Sub-features
+
+- `seed-tests-empty` shows that tests appear after Inbound Parse receives mail.
+- `seed-tests-list` opens the seed list from this page.
+
+## How to get to it (user POV)
+
+- Choose `Seed tests` in the sidebar.
+- Choose `All tests` on the dashboard.
+- Open `/seed-tests`.
+
+## Driving it with control-open-deliverability
+
+Preconditions:
+
+- The verification server is healthy.
+- Signed in as `user@example.com`.
+- No seed test exists. This harness has no Inbound Parse and no mailbox.
+- `doctor` reports the expected URL and isolated database.
+
+- **Sign in.** Run `.cursor/skills/verify-open-deliverability/bin/control-open-deliverability browser goto /login`, `.cursor/skills/verify-open-deliverability/bin/control-open-deliverability browser fill --role textbox --name "Email" --value "user@example.com"`, `.cursor/skills/verify-open-deliverability/bin/control-open-deliverability browser fill --label "Password" --value "password"`, and `.cursor/skills/verify-open-deliverability/bin/control-open-deliverability browser click --role button --name "Log in"`. Run `.cursor/skills/verify-open-deliverability/bin/control-open-deliverability browser see --role heading --name "Dashboard"`.
+- **Open the list.** Choose `Seed tests`. Run `.cursor/skills/verify-open-deliverability/bin/control-open-deliverability browser goto /seed-tests`, `.cursor/skills/verify-open-deliverability/bin/control-open-deliverability browser see --role heading --name "Seed tests"`, and `.cursor/skills/verify-open-deliverability/bin/control-open-deliverability browser see --text "Tests appear here after Inbound Parse receives mail at one of your trigger addresses."`.
+- **Seed list link.** Choose `View seed list`. Run `.cursor/skills/verify-open-deliverability/bin/control-open-deliverability browser click --role link --name "View seed list"` and `.cursor/skills/verify-open-deliverability/bin/control-open-deliverability browser see --role heading --name "Seed list"`.
+- **Proof.** Return to seed tests and capture the empty list. Run `.cursor/skills/verify-open-deliverability/bin/control-open-deliverability browser goto /seed-tests`, `.cursor/skills/verify-open-deliverability/bin/control-open-deliverability browser snapshot --aria --path storage/framework/verify-artifacts/seed-tests/list.aria.txt`, and `.cursor/skills/verify-open-deliverability/bin/control-open-deliverability browser screenshot --path storage/framework/verify-artifacts/seed-tests/list.png`. Run `.cursor/skills/verify-open-deliverability/bin/control-open-deliverability browser see --text "Open Deliverability"` and `.cursor/skills/verify-open-deliverability/bin/control-open-deliverability browser see --role heading --name "Seed tests"`.
+
+## Gotchas
+
+- A completed placement needs Inbound Parse and a mailbox. This harness has neither. Do not invent a webhook call to stand in for either system.
+- The empty sentence is the baseline, not a failure.
