@@ -844,3 +844,45 @@ func TestTheSeparateSpamRATSListsAreDroppedWhenUnused(t *testing.T) {
 	client.AssertDatabaseHas("blocklists", db.Values{"id": keyed.ID, "zone": "noptr.spamrats.com"})
 	client.AssertDatabaseHas("blocklists", db.Values{"zone": "all.spamrats.com", "kind": "ipv4"})
 }
+
+func TestPlainQueryZonesAreSealed(t *testing.T) {
+	client := tests.New(t)
+	plain, err := model.Query[models.Blocklist]().WhereEq("zone", "psbl.surriel.com").WhereEq("kind", "ipv4").First(client.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	blank, err := model.Query[models.Blocklist]().WhereEq("zone", "bl.spamcop.net").WhereEq("kind", "ipv4").First(client.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	sealed, err := model.Query[models.Blocklist]().WhereEq("zone", "zen.spamhaus.org").WhereEq("kind", "ipv4").First(client.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Table("blocklists").WhereEq("id", plain.ID).Update(client.Context(), db.Values{"query_zone": "paid.psbl.surriel.com"}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Table("blocklists").WhereEq("id", blank.ID).Update(client.Context(), db.Values{"query_zone": "  "}); err != nil {
+		t.Fatal(err)
+	}
+	if err := model.Update(client.Context(), &sealed, db.Values{"query_zone": "paid.zen.spamhaus.org"}); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := migrations.EncryptBlocklistQueryZones(client.Context()); err != nil {
+		t.Fatal(err)
+	}
+
+	stored, err := model.Query[models.Blocklist]().WhereEq("id", plain.ID).First(client.Context())
+	if err != nil || stored.QueryZone == nil || stored.QueryZone.Value != "paid.psbl.surriel.com" {
+		t.Fatalf("plain zone = %#v err=%v", stored.QueryZone, err)
+	}
+	cleared, err := model.Query[models.Blocklist]().WhereEq("id", blank.ID).First(client.Context())
+	if err != nil || cleared.QueryZone != nil {
+		t.Fatalf("blank zone = %#v err=%v", cleared.QueryZone, err)
+	}
+	kept, err := model.Query[models.Blocklist]().WhereEq("id", sealed.ID).First(client.Context())
+	if err != nil || kept.QueryZone == nil || kept.QueryZone.Value != "paid.zen.spamhaus.org" {
+		t.Fatalf("sealed zone = %#v err=%v", kept.QueryZone, err)
+	}
+}

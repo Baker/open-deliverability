@@ -10,11 +10,12 @@ import (
 
 // Query zones saved before the column was encrypted are plain DNS names.
 // crypt.Encrypted cannot read those, so this seals each one with the app key.
-func encryptBlocklistQueryZones(ctx context.Context) error {
-	rows, err := db.Table("blocklists").
+func EncryptBlocklistQueryZones(ctx context.Context) error {
+	var rows []plainQueryZone
+	err := db.Table("blocklists").
 		WhereNotNull("query_zone").
 		Select("id", "query_zone").
-		Get[plainQueryZone](ctx)
+		GetInto(ctx, &rows)
 	if err != nil {
 		return err
 	}
