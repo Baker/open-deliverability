@@ -25,17 +25,19 @@ jobs:
               with:
                   go-version-file: go.mod
                   cache: true
+            - run: test -z "$(gofmt -l .)"
             - run: go test ./... -coverpkg=./... -coverprofile=coverage.out
             - run: go test -race ./...
             - run: go test -race ./.cursor/skills/verify-listing-history -count=1
-            - run: test -z "$(gofmt -l .)"
             - uses: actions/upload-artifact@v7
               with:
                   name: go-coverage
                   path: coverage.out
                   retention-days: 1
             - run: go vet ./...
-            - run: go build -o /dev/null .
+            - run: go install honnef.co/go/tools/cmd/staticcheck@2026.2.2
+            - run: staticcheck ./...
+            - run: go build ./...
 
     go-coverage:
         name: Go coverage
@@ -68,8 +70,9 @@ jobs:
                   cache: pnpm
             - run: pnpm install --frozen-lockfile
             - run: pnpm test
+            - run: pnpm run format:check
+            - run: pnpm run lint
             - run: pnpm run types:check
-            - run: pnpm run check
             - run: pnpm run build
 
     frontend-coverage:
