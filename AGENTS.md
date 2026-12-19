@@ -19,9 +19,12 @@ This is a full-stack Laravel for Go application with an Inertia + React + TypeSc
 ## Commands
 
 - Run tests: `go test ./...` (filter by name, e.g. `go test ./tests/feature -run Posts`)
+- Run the race detector: `go test -race ./...`
+- Run the listing-history check: `go test -race ./.cursor/skills/verify-listing-history -count=1`
 - Run app commands: `laravel <command>` (e.g. `laravel route:list`, `laravel list`, `laravel migrate`), or `go run . <command>` if the `laravel` CLI is not installed
 - Vet Go: `go vet ./...`
-- Format Go: `gofmt -w .`
+- Format Go: `gofmt -w .` and confirm `gofmt -l .` prints nothing
+- Replay the browser map: `.cursor/skills/verify-open-deliverability/bin/control-open-deliverability drive`
 - Typecheck frontend: `pnpm run types:check`
 - Lint/format frontend: `pnpm run check` / `pnpm run check:fix`
 - Build frontend assets: `pnpm run build` (or `pnpm run build:ssr` for SSR)

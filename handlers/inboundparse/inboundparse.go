@@ -56,7 +56,7 @@ func Store(r *web.Request) *web.Response {
 		from = form.From[0].Address
 	}
 
-	_, placements, created, err := actions.OpenSeedTest(r, actions.InboundMessage{
+	_, placements, _, err := actions.OpenSeedTest(r, actions.InboundMessage{
 		From:                  from,
 		To:                    recipients,
 		Subject:               form.Subject,
@@ -69,11 +69,12 @@ func Store(r *web.Request) *web.Response {
 	if err != nil {
 		return web.Fail(err)
 	}
-	if created {
-		for _, placement := range placements {
-			if _, err := queue.Dispatch(r, jobs.PollSeedPlacement{Placement: placement}); err != nil {
-				return web.Fail(err)
-			}
+	for _, placement := range placements {
+		if placement.Status != "pending" {
+			continue
+		}
+		if _, err := queue.Dispatch(r, jobs.PollSeedPlacement{Placement: placement}); err != nil {
+			return web.Fail(err)
 		}
 	}
 	return web.NoContent()

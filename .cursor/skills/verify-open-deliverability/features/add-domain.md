@@ -11,6 +11,9 @@ Add a domain lets a signed-in person put a sending domain on their list and see 
 ## How to get to it (user POV)
 
 - Choose `Domains` in the sidebar, under `Monitors`.
+- Choose `Domains` on the dashboard, beside `Recent checks`.
+- Open a saved domain, then choose the `Domains` link above the heading.
+- On a group with no domains to add, choose the `Monitors` link.
 - Open `/monitored-domains`.
 
 ## Driving it with control-open-deliverability
@@ -23,7 +26,7 @@ Preconditions:
 - `doctor` reports the expected URL and isolated database.
 
 - **Sign in.** Run `.cursor/skills/verify-open-deliverability/bin/control-open-deliverability browser goto /login`, `.cursor/skills/verify-open-deliverability/bin/control-open-deliverability browser fill --role textbox --name "Email" --value "user@example.com"`, `.cursor/skills/verify-open-deliverability/bin/control-open-deliverability browser fill --label "Password" --value "password"`, and `.cursor/skills/verify-open-deliverability/bin/control-open-deliverability browser click --role button --name "Log in"`. Run `.cursor/skills/verify-open-deliverability/bin/control-open-deliverability browser see --role heading --name "Dashboard"`.
-- **Open the list.** Choose `Domains`. Run `.cursor/skills/verify-open-deliverability/bin/control-open-deliverability browser goto /monitored-domains`, `.cursor/skills/verify-open-deliverability/bin/control-open-deliverability browser see --role heading --name "Domains"`, and `.cursor/skills/verify-open-deliverability/bin/control-open-deliverability browser see --text "No domains yet."`.
+- **Open the list.** Choose `Domains` in the sidebar. Run `.cursor/skills/verify-open-deliverability/bin/control-open-deliverability browser click --role link --name "Domains" --within-role navigation`, `.cursor/skills/verify-open-deliverability/bin/control-open-deliverability browser see --role heading --name "Domains"`, and `.cursor/skills/verify-open-deliverability/bin/control-open-deliverability browser see --text "No domains yet."`.
 - **Enter the domain.** Type the label and domain. Run `.cursor/skills/verify-open-deliverability/bin/control-open-deliverability browser fill --role textbox --name "Label" --value "News"` and `.cursor/skills/verify-open-deliverability/bin/control-open-deliverability browser fill --role textbox --name "Domain" --value "news.example"`.
 - **Save.** Choose `Add domain`. Run `.cursor/skills/verify-open-deliverability/bin/control-open-deliverability browser click --role button --name "Add domain"`, `.cursor/skills/verify-open-deliverability/bin/control-open-deliverability browser see --text "Domain added."`, `.cursor/skills/verify-open-deliverability/bin/control-open-deliverability browser see --role link --name "news.example"`, `.cursor/skills/verify-open-deliverability/bin/control-open-deliverability browser see --text "News"`, and `.cursor/skills/verify-open-deliverability/bin/control-open-deliverability browser see --text "unknown"`.
 - **Open the monitor.** Choose that domain. Run `.cursor/skills/verify-open-deliverability/bin/control-open-deliverability browser click --role link --name "news.example"`, `.cursor/skills/verify-open-deliverability/bin/control-open-deliverability browser see --role heading --name "news.example"`, and `.cursor/skills/verify-open-deliverability/bin/control-open-deliverability browser see --text "Blocklist results for this sending domain."`.
@@ -33,6 +36,7 @@ Preconditions:
 
 ## Gotchas
 
-- The stored domain and label are lowercased. Assert `news.example` on screen and `news` in the database.
+- The stored domain and label are lowercased. The page shows the label with the first letter capitalized. Assert `news.example` and `News` on screen, and `news` in the database.
+- This recipe opens the list from the sidebar. The dashboard link, the monitor breadcrumb, the group `Monitors` link, and `/monitored-domains` are other ways in.
 - `unknown` means no blocklist check has run. Check now belongs to the listing-history recipe, which uses the verification DNS stub.
 - The toast reads `Domain added.` The list link and the database row are the proof that it was saved.

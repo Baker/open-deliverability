@@ -40,7 +40,7 @@ func Index(r *web.Request) *web.Response {
 	if err := auth.Authorize(r, models.ManageSeedInboxes()); err != nil {
 		return web.Fail(err)
 	}
-	inboxes, err := model.Query[models.SeedInbox]().OrderBy("address").Get(r)
+	inboxes, err := model.Query[models.SeedInbox]().WhereEq("active", true).OrderBy("address").Get(r)
 	if err != nil {
 		return web.Fail(err)
 	}
@@ -97,7 +97,7 @@ func Destroy(r *web.Request) *web.Response {
 	if err != nil {
 		return web.Fail(err)
 	}
-	if err := model.Delete(r, &inbox); err != nil {
+	if err := model.Update(r, &inbox, db.Values{"active": false}); err != nil {
 		return web.Fail(err)
 	}
 	inertia.Flash(r, "toast", "Seed inbox removed.")

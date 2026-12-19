@@ -26,7 +26,9 @@ jobs:
                   go-version-file: go.mod
                   cache: true
             - run: go test ./... -coverpkg=./... -coverprofile=coverage.out
-            - run: go test ./.cursor/skills/verify-listing-history -count=1
+            - run: go test -race ./...
+            - run: go test -race ./.cursor/skills/verify-listing-history -count=1
+            - run: test -z "$(gofmt -l .)"
             - uses: actions/upload-artifact@v4
               with:
                   name: go-coverage
@@ -145,6 +147,12 @@ jobs:
             - run: pnpm --dir .cursor/skills/verify-open-deliverability/bin exec playwright install --with-deps chromium
             - run: pnpm run build
             - run: .cursor/skills/verify-open-deliverability/bin/control-open-deliverability drive
+            - uses: actions/upload-artifact@v4
+              if: always()
+              with:
+                  name: verify-artifacts
+                  path: storage/framework/verify-artifacts
+                  retention-days: 7
 
     dependency-review:
         name: Dependency review

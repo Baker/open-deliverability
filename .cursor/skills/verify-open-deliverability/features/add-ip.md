@@ -12,6 +12,9 @@ Add an IP address lets a signed-in person put a sending address on their list, s
 ## How to get to it (user POV)
 
 - Choose `IP addresses` in the sidebar, under `Monitors`.
+- Choose `IP addresses` on the dashboard, beside `Recent checks`.
+- Open a saved IP, then choose the `IP addresses` link above the heading.
+- On a group with no IP addresses to add, choose the `Monitors` link.
 - Open `/monitored-ips`.
 
 ## Driving it with control-open-deliverability
@@ -24,7 +27,7 @@ Preconditions:
 - `doctor` reports the expected URL and isolated database.
 
 - **Sign in.** Run `.cursor/skills/verify-open-deliverability/bin/control-open-deliverability browser goto /login`, `.cursor/skills/verify-open-deliverability/bin/control-open-deliverability browser fill --role textbox --name "Email" --value "user@example.com"`, `.cursor/skills/verify-open-deliverability/bin/control-open-deliverability browser fill --label "Password" --value "password"`, and `.cursor/skills/verify-open-deliverability/bin/control-open-deliverability browser click --role button --name "Log in"`. Run `.cursor/skills/verify-open-deliverability/bin/control-open-deliverability browser see --role heading --name "Dashboard"`.
-- **Open the list.** Choose `IP addresses`. Run `.cursor/skills/verify-open-deliverability/bin/control-open-deliverability browser goto /monitored-ips`, `.cursor/skills/verify-open-deliverability/bin/control-open-deliverability browser see --role heading --name "IP addresses"`, and `.cursor/skills/verify-open-deliverability/bin/control-open-deliverability browser see --text "No IP addresses yet."`.
+- **Open the list.** Choose `IP addresses` in the sidebar. Run `.cursor/skills/verify-open-deliverability/bin/control-open-deliverability browser click --role link --name "IP addresses" --within-role navigation`, `.cursor/skills/verify-open-deliverability/bin/control-open-deliverability browser see --role heading --name "IP addresses"`, and `.cursor/skills/verify-open-deliverability/bin/control-open-deliverability browser see --text "No IP addresses yet."`.
 - **Enter the address.** Type the label and address. Run `.cursor/skills/verify-open-deliverability/bin/control-open-deliverability browser fill --role textbox --name "Label" --value "Edge"` and `.cursor/skills/verify-open-deliverability/bin/control-open-deliverability browser fill --role textbox --name "Address" --value "203.0.113.10"`.
 - **Save.** Choose `Add IP`. Run `.cursor/skills/verify-open-deliverability/bin/control-open-deliverability browser click --role button --name "Add IP"`, `.cursor/skills/verify-open-deliverability/bin/control-open-deliverability browser see --text "IP added."`, `.cursor/skills/verify-open-deliverability/bin/control-open-deliverability browser see --role link --name "203.0.113.10"`, `.cursor/skills/verify-open-deliverability/bin/control-open-deliverability browser see --text "Edge"`, and `.cursor/skills/verify-open-deliverability/bin/control-open-deliverability browser see --text "unknown"`.
 - **Open the monitor.** Choose that address. Run `.cursor/skills/verify-open-deliverability/bin/control-open-deliverability browser click --role link --name "203.0.113.10"`, `.cursor/skills/verify-open-deliverability/bin/control-open-deliverability browser see --role heading --name "203.0.113.10"`, `.cursor/skills/verify-open-deliverability/bin/control-open-deliverability browser see --text "Edge"`, `.cursor/skills/verify-open-deliverability/bin/control-open-deliverability browser see --text "Blocklist results for this sending IP."`, and `.cursor/skills/verify-open-deliverability/bin/control-open-deliverability browser see --text "unknown"`.
@@ -38,5 +41,6 @@ Preconditions:
 - The stored label is lowercased. The page shows it with the first letter capitalized. Assert `Edge` on screen and `edge` in the database.
 - `203.0.113.10` is the documentation address this recipe uses. `unknown` means no blocklist check has run. Check now belongs to the listing-history recipe, which uses the verification DNS stub.
 - The first saved address is `/monitored-ips/1` only on a fresh database. If the remove step cannot open that URL, the database was not at the baseline.
-- The list's `Remove` control and the dialog's `Remove` control share a name. Confirm with `--within-role dialog`.
+- The monitor's `Remove` control and the dialog's `Remove` control share a name. Confirm with `--within-role dialog`.
+- This recipe opens the list from the sidebar. The dashboard link, the monitor breadcrumb, the group `Monitors` link, and `/monitored-ips` are other ways in.
 - `Monitors` starts expanded. If `IP addresses` is not visible, choose the `Monitors` button before the link.
