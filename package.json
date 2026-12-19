@@ -33,7 +33,7 @@
         "vite": "npm:@voidzero-dev/vite-plus-core@8.3.8001"
     },
     "devDependencies": {
-        "@types/node": "^26.6.11",
+        "@types/node": "^26.6.12",
         "@vgpu/wgsl": "^0.6.0",
         "@vitest/coverage-v8": "5.1.1",
         "concurrently": "^10.0.6",
