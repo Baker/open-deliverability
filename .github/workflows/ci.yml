@@ -29,7 +29,7 @@ jobs:
             - run: go test -race ./...
             - run: go test -race ./.cursor/skills/verify-listing-history -count=1
             - run: test -z "$(gofmt -l .)"
-            - uses: actions/upload-artifact@v4
+            - uses: actions/upload-artifact@v7
               with:
                   name: go-coverage
                   path: coverage.out
@@ -50,7 +50,7 @@ jobs:
               with:
                   go-version-file: go.mod
                   cache: true
-            - uses: actions/download-artifact@v4
+            - uses: actions/download-artifact@v8
               with:
                   name: go-coverage
             - run: python3 scripts/covercheck.py coverage.out 95
@@ -147,7 +147,7 @@ jobs:
             - run: pnpm --dir .cursor/skills/verify-open-deliverability/bin exec playwright install --with-deps chromium
             - run: pnpm run build
             - run: .cursor/skills/verify-open-deliverability/bin/control-open-deliverability drive
-            - uses: actions/upload-artifact@v4
+            - uses: actions/upload-artifact@v7
               if: always()
               with:
                   name: verify-artifacts
