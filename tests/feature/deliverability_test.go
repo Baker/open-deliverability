@@ -414,7 +414,7 @@ func TestInboundParseOpensOneTestAndIgnoresStrangers(t *testing.T) {
 		"message_id": "<seed-1@example.com>",
 		"subject":    "Placement check",
 	})
-	queued.AssertPushedTimes[jobs.PollSeedPlacement](1)
+	queued.AssertPushedTimes[jobs.PollSeedPlacement](2)
 
 	stranger := map[string]any{
 		"from":       []map[string]string{{"Name": "", "Address": "ada@example.com"}},

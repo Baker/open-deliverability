@@ -41,11 +41,9 @@ type Reader interface {
 func Classify(hint, folder string, labels []string, headers map[string][]string) string {
 	parts := []string{hint, folder}
 	parts = append(parts, labels...)
-	if headers != nil {
-		for key, values := range headers {
-			if strings.EqualFold(key, "X-GM-LABELS") {
-				parts = append(parts, values...)
-			}
+	for key, values := range headers {
+		if strings.EqualFold(key, "X-GM-LABELS") {
+			parts = append(parts, values...)
 		}
 	}
 

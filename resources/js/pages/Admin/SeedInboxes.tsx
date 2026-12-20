@@ -170,8 +170,8 @@ export default function SeedInboxes({ inboxes }: { inboxes: Inbox[] }) {
                             >
                                 <p>Customers stop seeing this address on the seed list.</p>
                                 <p>
-                                    Placement results already stored for this inbox are deleted. A test still checking
-                                    it loses that mailbox.
+                                    Placement results already stored for this inbox stay on past tests. A test still
+                                    checking it can finish that mailbox.
                                 </p>
                             </ConfirmDelete>
                         </div>

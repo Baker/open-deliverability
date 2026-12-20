@@ -12,7 +12,7 @@ A sender looks at a monitor and trusts the listing timeline. One clean answer is
 From the repo root:
 
 ```bash
-go test ./.cursor/skills/verify-listing-history -count=1
+go test -race ./.cursor/skills/verify-listing-history -count=1
 ```
 
 The test is `TestListingHistory` in `check_test.go`. It calls `actions.Listings` on the real function. A passing run prints how many histories it checked. A failing run prints the history and the listings it got against the listings the property allows. Read that history as a sequence of checks before changing the property.

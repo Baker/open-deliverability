@@ -50,8 +50,8 @@ Each feature file starts with an H1 title and one paragraph describing the user-
 - [Import domains](./import-domains.md) covers a CSV URL, the stripped host, and a rejected domain.
 - [Create a group](./create-group.md) covers a named group, its empty membership, and a duplicate name.
 - [Seed list](./seed-list.md) covers the four trigger addresses, the empty panel, the CSV download, and rotation.
-- [Register](./register.md) covers creating an account and the four trigger addresses that account receives.
-- [Check now and listing history](./check-now.md) covers Check now, a listed Spamhaus ZEN result, and a listing that stays open after a second check.
+- [Register](./register.md) covers creating an account, the four trigger addresses that account receives, and the refusal of a later signup on the admin blocklist page.
+- [Check now and listing history](./check-now.md) covers Check now, a listed Spamhaus ZEN result, and a listing that stays open after a later check.
 - [Group membership](./group-membership.md) covers adding a saved IP to a group.
 - [Seed tests](./seed-tests.md) covers the empty seed-test list and the link to the seed list.
 - [Admin blocklists](./admin-blocklists.md) covers the masked query zone and the refusal of a regular user.

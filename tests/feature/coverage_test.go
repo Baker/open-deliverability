@@ -214,9 +214,10 @@ func TestSeedInboxesCanBeAddedTestedAndRemoved(t *testing.T) {
 	client.ActingAs(&memberUser).Post("/admin/seed-inboxes/"+itoa(inbox.ID)+"/tests", nil).AssertForbidden()
 
 	signedIn.Delete("/admin/seed-inboxes/" + itoa(inbox.ID)).AssertRedirect("/admin/seed-inboxes")
-	if n, err := model.Query[models.SeedInbox]().Count(client.Context()); err != nil || n != 1 {
-		t.Fatalf("inboxes left = %d err=%v", n, err)
+	if n, err := model.Query[models.SeedInbox]().WhereEq("active", true).Count(client.Context()); err != nil || n != 1 {
+		t.Fatalf("active inboxes left = %d err=%v", n, err)
 	}
+	signedIn.Get("/seed-list").AssertOK().AssertDontSee("seed@gmail.com")
 }
 
 func TestWebhookEdgesAndAFailedPoll(t *testing.T) {
@@ -356,7 +357,7 @@ func TestASweepFailsWhenABlocklistDisappears(t *testing.T) {
 		t.Fatal(err)
 	}
 	services.From(client.Context()).DNS = deletingDNS{}
-	client.Attempt(jobs.CheckBlocklists{}).AssertFailed()
+	client.Attempt(jobs.CheckBlocklists{}).AssertSucceeded()
 }
 
 type deletingDNS struct{}

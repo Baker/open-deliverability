@@ -50,7 +50,7 @@ The row is stored with `active` true. The folder map is chosen from the provider
 
 Use Test connection on the saved row. That signs in over IMAP and does not search for a message. A failure comes back as "Could not sign in to that mailbox." The password is not shown again on this page or on the customer seed list.
 
-Removing an inbox deletes the row. Customers only see inboxes that are still active.
+Removing an inbox marks it inactive and keeps the row. Customers only see inboxes that are still active. Past placement results stay on the seed test.
 
 ## Where the customer list comes from
 

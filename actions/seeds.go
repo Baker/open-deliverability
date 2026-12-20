@@ -44,7 +44,8 @@ func OpenSeedTest(ctx context.Context, message InboundMessage) (models.SeedTest,
 		WhereEq("message_id", message.MessageID).
 		First(ctx)
 	if err == nil {
-		return existing, nil, false, nil
+		pending, pendingErr := pendingPlacements(ctx, existing.ID)
+		return existing, pending, false, pendingErr
 	}
 	if !db.IsNotFound(err) {
 		return models.SeedTest{}, nil, false, err
@@ -85,26 +86,39 @@ func OpenSeedTest(ctx context.Context, message InboundMessage) (models.SeedTest,
 		TextPreview:           preview,
 		Status:                status,
 	}
-	if err := model.Create(ctx, &test); err != nil {
+	placements, err := db.TransactionValue(ctx, func(ctx context.Context) ([]models.SeedPlacement, error) {
+		if err := model.Create(ctx, &test); err != nil {
+			return nil, err
+		}
+		placements := make([]models.SeedPlacement, 0, len(inboxes))
+		for _, inbox := range inboxes {
+			placement := models.SeedPlacement{
+				SeedTestID:  test.ID,
+				SeedInboxID: inbox.ID,
+				Status:      "pending",
+				Metadata:    db.NewJSON(models.PlacementMetadata{}),
+				Headers:     db.NewJSON(map[string][]string{}),
+			}
+			if err := model.Create(ctx, &placement); err != nil {
+				return nil, err
+			}
+			placements = append(placements, placement)
+		}
+		return placements, nil
+	})
+	if err != nil {
 		return models.SeedTest{}, nil, false, err
 	}
 
-	placements := make([]models.SeedPlacement, 0, len(inboxes))
-	for _, inbox := range inboxes {
-		placement := models.SeedPlacement{
-			SeedTestID:  test.ID,
-			SeedInboxID: inbox.ID,
-			Status:      "pending",
-			Metadata:    db.NewJSON(models.PlacementMetadata{}),
-			Headers:     db.NewJSON(map[string][]string{}),
-		}
-		if err := model.Create(ctx, &placement); err != nil {
-			return models.SeedTest{}, nil, false, err
-		}
-		placements = append(placements, placement)
-	}
-
 	return test, placements, true, nil
+}
+
+func pendingPlacements(ctx context.Context, testID int64) ([]models.SeedPlacement, error) {
+	return model.Query[models.SeedPlacement]().
+		WhereEq("seed_test_id", testID).
+		WhereEq("status", "pending").
+		OrderBy("id").
+		Get(ctx)
 }
 
 func PollPlacement(ctx context.Context, placement *models.SeedPlacement) (PollOutcome, error) {
