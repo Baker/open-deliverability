@@ -2,6 +2,7 @@ package jobs
 
 import (
 	"context"
+	"log/slog"
 	"time"
 
 	"go.laravel.com/model"
@@ -42,7 +43,7 @@ func (j CheckBlocklists) Handle(ctx context.Context) error {
 	}
 	for _, ip := range ips {
 		if err := actions.CheckIP(ctx, &ip); err != nil {
-			return err
+			slog.ErrorContext(ctx, "Blocklist check failed.", "monitored_ip", ip.ID, "error", err)
 		}
 	}
 
@@ -52,7 +53,7 @@ func (j CheckBlocklists) Handle(ctx context.Context) error {
 	}
 	for _, domain := range domains {
 		if err := actions.CheckDomain(ctx, &domain); err != nil {
-			return err
+			slog.ErrorContext(ctx, "Blocklist check failed.", "monitored_domain", domain.ID, "error", err)
 		}
 	}
 	return nil

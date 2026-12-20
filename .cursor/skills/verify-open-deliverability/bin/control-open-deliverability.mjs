@@ -201,8 +201,8 @@ for row in cur:
     );
     if (result.status !== 0) throw new Error(result.stderr.trim() || 'sqlite query failed');
     process.stdout.write(result.stdout);
-    if (flags.expect !== undefined && !result.stdout.includes(flags.expect)) {
-        throw new Error(`db result did not contain ${JSON.stringify(flags.expect)}`);
+    if (flags.expect !== undefined && !result.stdout.split('\n').includes(flags.expect)) {
+        throw new Error(`db result did not contain the line ${JSON.stringify(flags.expect)}`);
     }
 }
 
@@ -230,6 +230,7 @@ async function browser(argv) {
     }
     if (action === 'goto' && positional[0]) flags.url = positional[0];
     if (action === 'press' && positional[0] && !flags.key) flags.key = positional[0];
+    if (action === 'wait' && positional[0] && !flags.ms) flags.ms = positional[0];
     await ensureDaemon();
     const result = await callDaemon({ op: action, ...flags });
     if (!result.ok) throw new Error(result.error || `${action} failed`);
@@ -275,7 +276,20 @@ async function act(page, state, line) {
     if (msg.op === 'goto') {
         const target = msg.url?.startsWith('http') ? msg.url : new URL(msg.url || '/', state.url).toString();
         const response = await page.goto(target, { waitUntil: 'networkidle' });
-        return { url: page.url(), status: response?.status() ?? 0 };
+        const status = response?.status() ?? 0;
+        const expected = msg['expect-status'] === undefined ? 0 : Number(msg['expect-status']);
+        if (expected) {
+            if (status !== expected) throw new Error(`goto ${msg.url} returned ${status}, expected ${expected}`);
+        } else if (status < 200 || status >= 400) {
+            throw new Error(`goto ${msg.url} returned ${status}`);
+        }
+        return { url: page.url(), status };
+    }
+    if (msg.op === 'wait') {
+        const ms = Number(msg.ms);
+        if (!Number.isFinite(ms) || ms < 0) throw new Error('wait needs --ms');
+        await new Promise((resolve) => setTimeout(resolve, ms));
+        return { url: page.url(), text: `waited ${ms}` };
     }
     if (msg.op === 'missing') {
         const locator = locate(page, msg);
@@ -329,6 +343,22 @@ async function act(page, state, line) {
     if (msg.op === 'screenshot') {
         const dest = outputPath(msg.path);
         fs.mkdirSync(path.dirname(dest), { recursive: true });
+        await page.evaluate(() => {
+            for (const el of document.querySelectorAll('*')) {
+                const style = getComputedStyle(el);
+                if (
+                    style.overflowY === 'auto' ||
+                    style.overflowY === 'scroll' ||
+                    style.height === `${window.innerHeight}px`
+                ) {
+                    el.style.overflow = 'visible';
+                    el.style.height = 'auto';
+                    el.style.maxHeight = 'none';
+                }
+            }
+            document.documentElement.style.height = 'auto';
+            document.body.style.height = 'auto';
+        });
         await page.screenshot({ path: dest, fullPage: true });
         return { url: page.url(), text: dest };
     }
@@ -404,7 +434,7 @@ function callDaemon(message) {
             }
             socket.end();
         });
-        socket.setTimeout(60000, () => fail(new Error('browser command timed out')));
+        socket.setTimeout(120000, () => fail(new Error('browser command timed out')));
         socket.on('error', fail);
     });
 }
@@ -836,8 +866,11 @@ function mappedFeatures() {
     const files = [...readme.matchAll(/\]\(\.\/([^)]+\.md)\)/g)].map((match) => match[1]);
     return files.map((file) => {
         const body = fs.readFileSync(path.join(dir, file), 'utf8');
+        const start = body.indexOf('## Driving it with control-open-deliverability');
+        const end = body.indexOf('## Gotchas');
+        const section = start === -1 ? '' : body.slice(start, end === -1 ? undefined : end);
         const commands = [
-            ...body.matchAll(
+            ...section.matchAll(
                 /`(\.cursor\/skills\/verify-open-deliverability\/bin\/control-open-deliverability [^`]+)`/g,
             ),
         ].map((match) => match[1]);

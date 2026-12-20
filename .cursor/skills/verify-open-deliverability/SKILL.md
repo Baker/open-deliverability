@@ -36,7 +36,7 @@ Assets:
 - When `public/hot` exists and does not answer, launch stops and names the file. It does not delete it.
 - When `public/hot` is absent and `public/build/manifest.json` is absent, launch runs `pnpm run build`, then serves those files.
 
-Ready output includes `OD_VERIFY_HOME` and `URL`. The home page is usable when the browser can render the `Log in` heading, which the doctor check above is the gate for. A database file existing is not readiness.
+Ready output includes `OD_VERIFY_HOME` and `URL`. Doctor is the gate: `GET /login` returns 200 and the page contains `Auth/Login`. A database file existing is not readiness.
 
 Two verification instances are not supported at once. They would share the `latest` pointer and, when a build is required, `public/build`. Stop the current one with cleanup before launching another.
 
@@ -73,9 +73,9 @@ The browser is headless Chromium at 1280×800, so the desktop sidebar is visible
 
 `--role` and `--name` use the accessible name, exact match. Hidden duplicates, such as the mobile header, are ignored. A command that matches more than one visible element fails. Scope a control inside an open dialog with `--within-role dialog --within-name "<dialog heading>"`. Scope a sidebar link with `--within-role navigation`. Password inputs and other fields whose accessible name comes from a label use `--label`.
 
-`browser text` prints the `<main>` text. `browser see` waits until the named element is visible and exits non-zero otherwise. `browser missing` fails when that element is still visible. `browser download` clicks a link and saves the file the browser receives. Paths are relative to the repo root and must stay under `storage/framework/verify-artifacts/`.
+`browser text` prints the `<main>` text. `browser see` waits until the named element is visible and exits non-zero otherwise. `browser missing` fails when that element is still visible. `browser download` clicks a link and saves the file the browser receives. `browser wait --ms 61000` pauses for that many milliseconds. `browser goto` fails on a status outside 200-399 unless `--expect-status` names the status the recipe expects. Paths are relative to the repo root and must stay under `storage/framework/verify-artifacts/`.
 
-Read a row back from the isolated database with a single `SELECT`. `--expect` fails the command when the printed result does not contain that text:
+Read a row back from the isolated database with a single `SELECT`. `--expect` fails the command when no printed line equals that text:
 
 ```bash
 .cursor/skills/verify-open-deliverability/bin/control-open-deliverability db --sql "select address, label, last_status from monitored_ips" --expect "203.0.113.10	edge	unknown"

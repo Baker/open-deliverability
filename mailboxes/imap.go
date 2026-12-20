@@ -100,7 +100,7 @@ func dial(ctx context.Context, account Account) (*client.Client, error) {
 			return nil, err
 		}
 		if err = conn.StartTLS(tlsConfig); err != nil {
-			conn.Logout()
+			conn.Terminate()
 			return nil, err
 		}
 	default:

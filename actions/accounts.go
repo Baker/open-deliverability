@@ -31,6 +31,19 @@ func Register(ctx context.Context, form Registration) (models.User, error) {
 		return models.User{}, err
 	}
 
+	var user models.User
+	for range 3 {
+		user, err = db.TransactionValue(ctx, func(ctx context.Context) (models.User, error) {
+			return register(ctx, form, hashed)
+		})
+		if err == nil || !db.IsUniqueViolation(err) {
+			return user, err
+		}
+	}
+	return user, err
+}
+
+func register(ctx context.Context, form Registration, hashed string) (models.User, error) {
 	count, err := model.Query[models.User]().Count(ctx)
 	if err != nil {
 		return models.User{}, err
@@ -97,28 +110,41 @@ func EnsureLocalUser(ctx context.Context, account LocalAccount) (bool, error) {
 		return false, err
 	}
 
-	team, err := factories.Team.Create(ctx, func(team *models.Team) {
-		team.Name = account.Team
-	})
-	if err != nil {
-		return false, err
-	}
 	hashed, err := hash.Make(ctx, LocalPassword)
 	if err != nil {
 		return false, err
 	}
-	_, err = factories.User.Create(ctx, func(user *models.User) {
-		user.Name = account.Name
-		user.Email = account.Email
-		user.Password = hashed
-		user.IsAdmin = account.Admin
-		user.Role = models.RoleOwner
-		user.CurrentTeamID = &team.ID
+
+	err = db.Transaction(ctx, func(ctx context.Context) error {
+		admin := account.Admin
+		if admin {
+			taken, err := model.Query[models.User]().WhereEq("is_admin", true).Exists(ctx)
+			if err != nil {
+				return err
+			}
+			admin = !taken
+		}
+
+		team, err := factories.Team.Create(ctx, func(team *models.Team) {
+			team.Name = account.Team
+		})
+		if err != nil {
+			return err
+		}
+		_, err = factories.User.Create(ctx, func(user *models.User) {
+			user.Name = account.Name
+			user.Email = account.Email
+			user.Password = hashed
+			user.IsAdmin = admin
+			user.Role = models.RoleOwner
+			user.CurrentTeamID = &team.ID
+		})
+		if err != nil {
+			return err
+		}
+		_, err = EnsureSeedAddresses(ctx, team.ID)
+		return err
 	})
-	if err != nil {
-		return false, err
-	}
-	_, err = EnsureSeedAddresses(ctx, team.ID)
 	return err == nil, err
 }
 
@@ -172,18 +198,20 @@ func RotateSeedAddresses(ctx context.Context, teamID int64) ([]models.SeedAddres
 
 // RotateSeedAddress retires one active trigger address and issues a replacement.
 func RotateSeedAddress(ctx context.Context, current *models.SeedAddress) (models.SeedAddress, error) {
-	if err := model.Update(ctx, current, db.Values{"active": false}); err != nil {
-		return models.SeedAddress{}, err
-	}
-	address, err := TriggerAddress(services.From(ctx).SeedTriggerDomain)
-	if err != nil {
-		return models.SeedAddress{}, err
-	}
-	next := models.SeedAddress{TeamID: current.TeamID, Address: address, Active: true}
-	if err := model.Create(ctx, &next); err != nil {
-		return models.SeedAddress{}, err
-	}
-	return next, nil
+	return db.TransactionValue(ctx, func(ctx context.Context) (models.SeedAddress, error) {
+		if err := model.Update(ctx, current, db.Values{"active": false}); err != nil {
+			return models.SeedAddress{}, err
+		}
+		address, err := TriggerAddress(services.From(ctx).SeedTriggerDomain)
+		if err != nil {
+			return models.SeedAddress{}, err
+		}
+		next := models.SeedAddress{TeamID: current.TeamID, Address: address, Active: true}
+		if err := model.Create(ctx, &next); err != nil {
+			return models.SeedAddress{}, err
+		}
+		return next, nil
+	})
 }
 
 func TriggerAddress(domain string) (string, error) {
