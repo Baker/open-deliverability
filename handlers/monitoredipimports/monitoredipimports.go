@@ -42,9 +42,10 @@ func Create(r *web.Request) *web.Response {
 		return web.Abort(http.StatusForbidden)
 	}
 	return inertia.Render("Monitors/ImportUpload", inertia.Props{
-		"kind":   "ip",
-		"action": "/monitored-ips/import",
-		"back":   "/monitored-ips",
+		"kind":    "ip",
+		"action":  "/monitored-ips/import",
+		"back":    "/monitored-ips",
+		"history": "/imports",
 	})
 }
 
@@ -109,6 +110,7 @@ func Show(r *web.Request) *web.Response {
 		"problems": problems,
 		"groups":   groups,
 		"back":     "/monitored-ips",
+		"history":  "/imports",
 		"action":   "/monitored-ips/imports/" + strconv.FormatInt(imp.ID, 10) + "/run",
 		"review":   "/monitored-ips/imports/" + strconv.FormatInt(imp.ID, 10),
 	})

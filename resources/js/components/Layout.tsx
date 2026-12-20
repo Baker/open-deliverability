@@ -186,6 +186,9 @@ function Navigation({ user, url, onNavigate }: { user: User; url: string; onNavi
                     <NavLink href="/groups" url={url} onNavigate={onNavigate}>
                         Groups
                     </NavLink>
+                    <NavLink href="/imports" url={url} onNavigate={onNavigate}>
+                        Import history
+                    </NavLink>
                 </Folder>
                 <NavLink href="/seed-tests" url={url} onNavigate={onNavigate}>
                     Seed tests
@@ -353,7 +356,8 @@ function inMonitors(url: string) {
         path === '/monitored-domains' ||
         path.startsWith('/monitored-domains/') ||
         path === '/groups' ||
-        path.startsWith('/groups/')
+        path.startsWith('/groups/') ||
+        path === '/imports'
     );
 }
 

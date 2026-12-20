@@ -46,8 +46,9 @@ Each feature file starts with an H1 title and one paragraph describing the user-
 - [Log in](./log-in.md) covers the home page, `/login`, a wrong password, and the dashboard after a real sign-in.
 - [Add an IP address](./add-ip.md) covers the empty list, a saved address, a rejected address, and removing it.
 - [Add a domain](./add-domain.md) covers the empty list, a saved domain, and a rejected name.
-- [Import IP addresses](./import-ips.md) covers a CSV range, the review errors, and the addresses that land on the list.
-- [Import domains](./import-domains.md) covers a CSV URL, the stripped host, and a rejected domain.
+- [Import IP addresses](./import-ips.md) covers a CSV range, the review tables, a row label and group, and the addresses that land on the list.
+- [Import domains](./import-domains.md) covers a CSV URL, the normalized host, a row label and group, and a rejected domain.
+- [Import history](./import-history.md) covers the empty combined history page, a finished import, a later draft, IP and domain rows together, and opening those imports again.
 - [Create a group](./create-group.md) covers a named group, its empty membership, and a duplicate name.
 - [Seed list](./seed-list.md) covers the four trigger addresses, the empty panel, the CSV download, and rotation.
 - [Register](./register.md) covers creating an account, the four trigger addresses that account receives, and the refusal of a later signup on the admin blocklist page.

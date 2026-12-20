@@ -8,18 +8,25 @@ type Props = {
     kind: 'ip' | 'domain';
     action: string;
     back: string;
+    history: string;
 };
 
-export default function ImportUpload({ kind, action, back }: Props) {
+export default function ImportUpload({ kind, action, back, history }: Props) {
     const noun = kind === 'ip' ? 'IP addresses' : 'domains';
     return (
         <div>
-            <p className="text-sm">
+            <p className="flex flex-wrap gap-x-4 gap-y-1 text-sm">
                 <Link
                     href={back}
                     className="text-stone-500 hover:text-stone-800 dark:text-stone-400 dark:hover:text-stone-200"
                 >
                     {kind === 'ip' ? 'IP addresses' : 'Domains'}
+                </Link>
+                <Link
+                    href={history}
+                    className="text-stone-500 hover:text-stone-800 dark:text-stone-400 dark:hover:text-stone-200"
+                >
+                    Import history
                 </Link>
             </p>
             <h1 className="mt-3 font-serif text-3xl">Import {noun}</h1>

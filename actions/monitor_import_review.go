@@ -2,8 +2,11 @@ package actions
 
 import (
 	"context"
+	"errors"
 	"sort"
+	"strings"
 
+	"go.laravel.com/date"
 	"go.laravel.com/db"
 	"go.laravel.com/model"
 	"go.laravel.com/pagination"
@@ -14,13 +17,17 @@ import (
 type ImportChoice struct {
 	SourceLine int    `json:"source_line"`
 	RawValue   string `json:"raw_value"`
+	Value      string `json:"value"`
 	Label      string `json:"label"`
+	GroupID    *int64 `json:"group_id,omitzero"`
+	GroupName  string `json:"group_name,omitzero"`
 	Count      int    `json:"count"`
 }
 
 type ImportProblem struct {
 	SourceLine int    `json:"source_line"`
 	RawValue   string `json:"raw_value"`
+	Value      string `json:"value"`
 	Category   string `json:"category"`
 	Message    string `json:"message"`
 	Count      int    `json:"count"`
@@ -42,6 +49,14 @@ func ReviewMonitorImport(ctx context.Context, imp models.MonitorImport, page pag
 	if err != nil {
 		return nil, nil, err
 	}
+	teamGroups, err := model.Query[models.Group]().WhereEq("team_id", imp.TeamID).Get(ctx)
+	if err != nil {
+		return nil, nil, err
+	}
+	groupNames := make(map[int64]string, len(teamGroups))
+	for _, group := range teamGroups {
+		groupNames[group.ID] = group.Name
+	}
 
 	choices := map[int]*ImportChoice{}
 	var choiceOrder []int
@@ -50,7 +65,16 @@ func ReviewMonitorImport(ctx context.Context, imp models.MonitorImport, page pag
 		if row.Status == RowReady || row.Status == RowImported {
 			choice, ok := choices[row.SourceLine]
 			if !ok {
-				choice = &ImportChoice{SourceLine: row.SourceLine, RawValue: row.RawValue, Label: row.Label}
+				choice = &ImportChoice{
+					SourceLine: row.SourceLine,
+					RawValue:   row.RawValue,
+					Value:      DisplayImportValue(imp.Kind, row.RawValue, row.Canonical),
+					Label:      row.Label,
+					GroupID:    row.GroupID,
+				}
+				if row.GroupID != nil {
+					choice.GroupName = groupNames[*row.GroupID]
+				}
 				choices[row.SourceLine] = choice
 				choiceOrder = append(choiceOrder, row.SourceLine)
 			}
@@ -73,6 +97,7 @@ func ReviewMonitorImport(ctx context.Context, imp models.MonitorImport, page pag
 			problem = &ImportProblem{
 				SourceLine: row.SourceLine,
 				RawValue:   row.RawValue,
+				Value:      DisplayImportValue(imp.Kind, row.RawValue, row.Canonical),
 				Category:   category,
 				Message:    message,
 			}
@@ -168,6 +193,43 @@ func ImportCategoryLabel(category string) string {
 	default:
 		return category
 	}
+}
+
+var ErrImportLineMissing = errors.New("import line is missing")
+
+func UpdateMonitorImportLine(ctx context.Context, imp *models.MonitorImport, line int, label string, groupID *int64) error {
+	n, err := db.Table("monitor_import_rows").
+		WhereEq("monitor_import_id", imp.ID).
+		WhereEq("source_line", line).
+		WhereEq("status", RowReady).
+		Update(ctx, db.Values{
+			"label":      label,
+			"group_id":   groupID,
+			"updated_at": date.Now(ctx),
+		})
+	if err != nil {
+		return err
+	}
+	if n == 0 {
+		return ErrImportLineMissing
+	}
+	return nil
+}
+
+func FindOrCreateImportGroup(ctx context.Context, teamID int64, name string) (models.Group, error) {
+	name = strings.ToLower(strings.TrimSpace(name))
+	group, err := model.Query[models.Group]().WhereEq("team_id", teamID).WhereEq("name", name).First(ctx)
+	if err == nil {
+		return group, nil
+	}
+	if !db.IsNotFound(err) {
+		return models.Group{}, err
+	}
+	group = models.Group{TeamID: teamID, Name: name}
+	if err := model.Create(ctx, &group); err != nil {
+		return models.Group{}, err
+	}
+	return group, nil
 }
 
 func RemoveMonitorImportLine(ctx context.Context, imp *models.MonitorImport, line int) error {

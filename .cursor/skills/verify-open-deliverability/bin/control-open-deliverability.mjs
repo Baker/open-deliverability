@@ -306,7 +306,7 @@ async function act(page, state, line) {
         await locator.setInputFiles(file);
         return { url: page.url(), text: `uploaded ${msg.file}` };
     }
-    if (msg.op === 'click' || msg.op === 'fill' || msg.op === 'see') {
+    if (msg.op === 'click' || msg.op === 'fill' || msg.op === 'see' || msg.op === 'select') {
         const locator = locate(page, msg);
         if (msg.op === 'click') {
             await locator.click();
@@ -316,6 +316,11 @@ async function act(page, state, line) {
         if (msg.op === 'fill') {
             await locator.fill(msg.value ?? '');
             return { url: page.url(), filled: msg.name };
+        }
+        if (msg.op === 'select') {
+            if (!msg.option) throw new Error('select needs --option');
+            await locator.selectOption({ label: msg.option });
+            return { url: page.url(), selected: msg.option };
         }
         await locator.waitFor({ state: 'visible', timeout: 8000 });
         return { url: page.url(), text: `visible ${msg.text || `${msg.role} ${msg.name}`}` };

@@ -21,6 +21,7 @@ import (
 	"app/handlers/monitoredipimportlines"
 	"app/handlers/monitoredipimports"
 	"app/handlers/monitoredips"
+	"app/handlers/monitorimports"
 	"app/handlers/registrations"
 	"app/handlers/seedaddresses"
 	"app/handlers/seedaddressrotations"
@@ -56,6 +57,7 @@ func Web(route *routing.Router, cfg *config.Config) {
 	signedIn.Delete("/groups/{group}/ips/{monitored_ip}", groupips.Destroy).Name("group-ips.destroy")
 	signedIn.Post("/groups/{group}/domains", groupdomains.Store).Name("group-domains.store")
 	signedIn.Delete("/groups/{group}/domains/{monitored_domain}", groupdomains.Destroy).Name("group-domains.destroy")
+	signedIn.Get("/imports", monitorimports.Index).Name("imports.index")
 
 	signedIn.Get("/monitored-ips", monitoredips.Index).Name("monitored-ips.index")
 	signedIn.Post("/monitored-ips", monitoredips.Store).Name("monitored-ips.store")
@@ -63,6 +65,7 @@ func Web(route *routing.Router, cfg *config.Config) {
 	signedIn.Post("/monitored-ips/import", monitoredipimports.Store).Name("monitored-ips.import.store")
 	signedIn.Get("/monitored-ips/imports/{monitor_import}", monitoredipimports.Show).Where("monitor_import", routing.Number).Name("monitored-ips.imports.show")
 	signedIn.Post("/monitored-ips/imports/{monitor_import}/run", monitoredipimports.Update).Where("monitor_import", routing.Number).Name("monitored-ips.imports.update")
+	signedIn.Post("/monitored-ips/imports/{monitor_import}/lines/{line}", monitoredipimportlines.Update).Where("monitor_import", routing.Number).Where("line", routing.Number).Name("monitored-ips.imports.lines.update")
 	signedIn.Delete("/monitored-ips/imports/{monitor_import}/lines/{line}", monitoredipimportlines.Destroy).Where("monitor_import", routing.Number).Where("line", routing.Number).Name("monitored-ips.imports.lines.destroy")
 	signedIn.Get("/monitored-ips/{monitored_ip}", monitoredips.Show).Where("monitored_ip", routing.Number).Name("monitored-ips.show")
 	signedIn.Post("/monitored-ips/{monitored_ip}", monitoredips.Update).Where("monitored_ip", routing.Number).Name("monitored-ips.update")
@@ -75,6 +78,7 @@ func Web(route *routing.Router, cfg *config.Config) {
 	signedIn.Post("/monitored-domains/import", monitoreddomainimports.Store).Name("monitored-domains.import.store")
 	signedIn.Get("/monitored-domains/imports/{monitor_import}", monitoreddomainimports.Show).Where("monitor_import", routing.Number).Name("monitored-domains.imports.show")
 	signedIn.Post("/monitored-domains/imports/{monitor_import}/run", monitoreddomainimports.Update).Where("monitor_import", routing.Number).Name("monitored-domains.imports.update")
+	signedIn.Post("/monitored-domains/imports/{monitor_import}/lines/{line}", monitoreddomainimportlines.Update).Where("monitor_import", routing.Number).Where("line", routing.Number).Name("monitored-domains.imports.lines.update")
 	signedIn.Delete("/monitored-domains/imports/{monitor_import}/lines/{line}", monitoreddomainimportlines.Destroy).Where("monitor_import", routing.Number).Where("line", routing.Number).Name("monitored-domains.imports.lines.destroy")
 	signedIn.Get("/monitored-domains/{monitored_domain}", monitoreddomains.Show).Where("monitored_domain", routing.Number).Name("monitored-domains.show")
 	signedIn.Post("/monitored-domains/{monitored_domain}", monitoreddomains.Update).Where("monitored_domain", routing.Number).Name("monitored-domains.update")

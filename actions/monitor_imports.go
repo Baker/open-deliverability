@@ -177,6 +177,35 @@ func parseImport(r io.Reader, kind string, known map[string]struct{}) (ParsedImp
 	return parsed, nil
 }
 
+func DisplayImportValue(kind, raw, canonical string) string {
+	if kind == ImportKindDomain {
+		if canonical != "" {
+			return canonical
+		}
+		if domain, err := NormalizeImportDomain(raw); err == nil {
+			return domain
+		}
+		return raw
+	}
+	value := strings.TrimSpace(raw)
+	value = strings.TrimPrefix(value, "[")
+	value = strings.TrimSuffix(value, "]")
+	if strings.Contains(value, "/") {
+		prefix, err := netip.ParsePrefix(value)
+		if err == nil {
+			return prefix.Masked().String()
+		}
+	}
+	if canonical != "" {
+		return canonical
+	}
+	addr, err := netip.ParseAddr(value)
+	if err == nil && addr.Zone() == "" {
+		return addr.Unmap().String()
+	}
+	return raw
+}
+
 func classifyImportValue(kind, raw string) ([]string, string, string) {
 	if kind == ImportKindDomain {
 		domain, err := NormalizeImportDomain(raw)
@@ -374,6 +403,7 @@ func SaveMonitorImport(ctx context.Context, teamID, userID int64, kind, filename
 				"raw_value":         row.RawValue,
 				"canonical":         row.Canonical,
 				"label":             row.Label,
+				"group_id":          nil,
 				"status":            row.Status,
 				"error_category":    nil,
 				"error_message":     nil,
@@ -435,6 +465,14 @@ func RunMonitorImport(ctx context.Context, importID int64) error {
 	if err != nil {
 		return failMonitorImport(ctx, &imp, err)
 	}
+	teamGroups, err := model.Query[models.Group]().WhereEq("team_id", imp.TeamID).Get(ctx)
+	if err != nil {
+		return failMonitorImport(ctx, &imp, err)
+	}
+	groupsByID := make(map[int64]models.Group, len(teamGroups))
+	for _, group := range teamGroups {
+		groupsByID[group.ID] = group
+	}
 	known, err := existingImportTargets(ctx, &imp)
 	if err != nil {
 		return failMonitorImport(ctx, &imp, err)
@@ -448,7 +486,15 @@ func RunMonitorImport(ctx context.Context, importID int64) error {
 			return failMonitorImport(ctx, &imp, err)
 		}
 		for i := range rows {
-			if err := importOneRow(ctx, &imp, &rows[i], groups, known); err != nil {
+			rowGroups := groups
+			if rows[i].GroupID != nil {
+				group, ok := groupsByID[*rows[i].GroupID]
+				if !ok {
+					return failMonitorImport(ctx, &imp, fmt.Errorf("import %d refers to a group outside the team", imp.ID))
+				}
+				rowGroups = []models.Group{group}
+			}
+			if err := importOneRow(ctx, &imp, &rows[i], rowGroups, known); err != nil {
 				return failMonitorImport(ctx, &imp, err)
 			}
 		}

@@ -34,6 +34,7 @@ type MonitorImportRow struct {
 	RawValue        string    `json:"raw_value"`
 	Canonical       string    `json:"canonical" db:",default"`
 	Label           string    `json:"label" db:",default"`
+	GroupID         *int64    `json:"group_id,omitzero"`
 	Status          string    `json:"status"`
 	ErrorCategory   *string   `json:"error_category,omitzero"`
 	ErrorMessage    *string   `json:"error_message,omitzero"`

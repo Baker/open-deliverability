@@ -1,6 +1,6 @@
 # Check now and listing history
 
-Check now looks up the saved address against the enabled blocklists. A listed answer shows on the monitor page and opens a history row. A later check, at least one minute after the first, keeps that listing open while the address is still listed.
+Check now looks up a saved IP or domain against the enabled blocklists. A listed answer shows on the monitor page and opens a history row. A later check, at least one minute after the first, keeps that listing open while the monitor is still listed.
 
 ## Sub-features
 
@@ -11,6 +11,7 @@ Check now looks up the saved address against the enabled blocklists. A listed an
 ## How to get to it (user POV)
 
 - Open a saved IP from `IP addresses`, then choose `Check now`.
+- Open a saved domain from `Domains`, then choose `Check now`.
 
 ## Driving it with control-open-deliverability
 
@@ -36,3 +37,4 @@ Preconditions:
 - `listed` appears on the status badge and on the lookup row, so the page assertion is `On a blocklist now.` and `still listed`.
 - Answers less than a minute apart are one sweep. Wait 61000 ms before the second `Check now`.
 - One clean check is not a delisting. This recipe keeps the stub listing on both checks. The listing-history property test covers a later clean answer.
+- Domain `Check now` uses the same monitor page. This stub lists only `203.0.113.10` on Spamhaus ZEN, so the listed proof stays on that IP.

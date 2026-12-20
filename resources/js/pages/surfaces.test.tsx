@@ -10,6 +10,7 @@ import Groups from './Groups/Index';
 import GroupShow from './Groups/Show';
 import MonitorDomains from './Monitors/Domains';
 import MonitorImport from './Monitors/Import';
+import MonitorImportHistory from './Monitors/ImportHistory';
 import MonitorImportUpload from './Monitors/ImportUpload';
 import MonitorIPs from './Monitors/IPs';
 import MonitorShow from './Monitors/Show';
@@ -144,15 +145,91 @@ describe('pages render their main states', () => {
         ).toContain('Previous');
 
         const upload = renderToStaticMarkup(
-            <MonitorImportUpload kind="ip" action="/monitored-ips/import" back="/monitored-ips" />,
+            <MonitorImportUpload kind="ip" action="/monitored-ips/import" back="/monitored-ips" history="/imports" />,
         );
         expect(upload).toContain('Import IP addresses');
         expect(upload).toContain('Drop a CSV here, or choose a file');
+        expect(upload).toContain('Import history');
         expect(
             renderToStaticMarkup(
-                <MonitorImportUpload kind="domain" action="/monitored-domains/import" back="/monitored-domains" />,
+                <MonitorImportUpload
+                    kind="domain"
+                    action="/monitored-domains/import"
+                    back="/monitored-domains"
+                    history="/imports"
+                />,
             ),
         ).toContain('Import domains');
+
+        const history = renderToStaticMarkup(
+            <MonitorImportHistory
+                imports={{
+                    data: [
+                        {
+                            id: 4,
+                            kind: 'ip',
+                            filename: 'ips.csv',
+                            status: 'completed',
+                            imported: 4,
+                            skipped: 2,
+                            created_at: '2026-12-09T21:00:01.000Z',
+                        },
+                        {
+                            id: 5,
+                            kind: 'domain',
+                            filename: 'domains.csv',
+                            status: 'draft',
+                            imported: 0,
+                            skipped: 1,
+                            created_at: '2026-12-09T21:00:02.000Z',
+                        },
+                    ],
+                    current_page: 1,
+                    last_page: 1,
+                    prev_page_url: null,
+                    next_page_url: null,
+                    total: 2,
+                }}
+            />,
+        );
+        expect(history).toContain('Import history');
+        expect(history).toContain('ips.csv');
+        expect(history).toContain('domains.csv');
+        expect(history).toContain('IP addresses');
+        expect(history).toContain('Domains');
+        expect(history).toContain('Finished');
+        expect(history).toContain('aria-label="ips.csv, IP addresses, Finished"');
+        expect(history).toContain('aria-label="domains.csv, Domains, Draft"');
+        expect(history).toContain('/monitored-ips/imports/4');
+        expect(history).toContain('/monitored-domains/imports/5');
+        expect(
+            renderToStaticMarkup(
+                <MonitorImportHistory
+                    imports={{
+                        data: [],
+                        current_page: 1,
+                        last_page: 1,
+                        prev_page_url: null,
+                        next_page_url: null,
+                        total: 0,
+                    }}
+                />,
+            ),
+        ).toContain('No imports yet.');
+        expect(
+            renderToStaticMarkup(
+                <MonitorImportHistory
+                    imports={{
+                        data: [],
+                        current_page: 2,
+                        last_page: 1,
+                        prev_page_url: '/imports?page=1',
+                        next_page_url: null,
+                        total: 3,
+                    }}
+                />,
+            ),
+        ).not.toContain('No imports yet.');
 
         const review = renderToStaticMarkup(
             <MonitorImport
@@ -168,7 +245,15 @@ describe('pages render their main states', () => {
                     skipped: 2,
                 }}
                 choices={{
-                    data: [{ source_line: 2, raw_value: '203.0.113.8/30', label: 'edge', count: 4 }],
+                    data: [
+                        {
+                            source_line: 2,
+                            raw_value: '203.0.113.8/30',
+                            value: '203.0.113.8/30',
+                            label: 'edge',
+                            count: 4,
+                        },
+                    ],
                     current_page: 1,
                     last_page: 2,
                     prev_page_url: null,
@@ -185,6 +270,7 @@ describe('pages render their main states', () => {
                             {
                                 source_line: 3,
                                 raw_value: 'not-an-ip',
+                                value: 'not-an-ip',
                                 message: 'This is not a valid IP address.',
                                 count: 1,
                             },
@@ -193,14 +279,16 @@ describe('pages render their main states', () => {
                 ]}
                 groups={[{ id: 4, name: 'warmup' }]}
                 back="/monitored-ips"
+                history="/imports"
                 action="/monitored-ips/imports/1/run"
                 review="/monitored-ips/imports/1"
             />,
         );
         expect(review).toContain('Review IP addresses');
         expect(review).toContain('203.0.113.8/30');
+        expect(review).toContain('Label');
+        expect(review).toContain('Group');
         expect(review).toContain('Invalid address');
-        expect(review).toContain('Warmup');
         expect(review).toContain('Remove');
 
         const finished = renderToStaticMarkup(
@@ -229,12 +317,14 @@ describe('pages render their main states', () => {
                 problems={[]}
                 groups={[]}
                 back="/monitored-domains"
+                history="/imports"
                 action="/monitored-domains/imports/2/run"
                 review="/monitored-domains/imports/2"
             />,
         );
         expect(finished).toContain('Finished');
         expect(finished).toContain('Back to domains');
+        expect(finished).toContain('Import history');
         expect(finished).toContain('Nothing left to import.');
 
         const failed = renderToStaticMarkup(
@@ -252,7 +342,15 @@ describe('pages render their main states', () => {
                     failure: 'disk full',
                 }}
                 choices={{
-                    data: [{ source_line: 2, raw_value: '203.0.113.10', label: '', count: 1 }],
+                    data: [
+                        {
+                            source_line: 2,
+                            raw_value: '203.0.113.10',
+                            value: '203.0.113.10',
+                            label: '',
+                            count: 1,
+                        },
+                    ],
                     current_page: 1,
                     last_page: 1,
                     prev_page_url: null,
@@ -265,11 +363,20 @@ describe('pages render their main states', () => {
                         category: 'unreadable_row',
                         label: 'Unreadable row',
                         count: 2,
-                        rows: [{ source_line: 4, raw_value: '', message: 'This row could not be read.', count: 2 }],
+                        rows: [
+                            {
+                                source_line: 4,
+                                raw_value: '',
+                                value: '',
+                                message: 'This row could not be read.',
+                                count: 2,
+                            },
+                        ],
                     },
                 ]}
                 groups={[]}
                 back="/monitored-ips"
+                history="/imports"
                 action="/monitored-ips/imports/3/run"
                 review="/monitored-ips/imports/3"
             />,

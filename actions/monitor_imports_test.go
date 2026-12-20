@@ -107,6 +107,24 @@ func TestNormalizeImportDomain(t *testing.T) {
 	}
 }
 
+func TestDisplayImportValueNormalizesDomainsAndAddresses(t *testing.T) {
+	if got := DisplayImportValue(ImportKindDomain, "https://Shop.Example.com/inbox?ref=1", "shop.example.com"); got != "shop.example.com" {
+		t.Fatalf("domain = %q", got)
+	}
+	if got := DisplayImportValue(ImportKindDomain, "Mail.Example.COM", ""); got != "mail.example.com" {
+		t.Fatalf("domain fallback = %q", got)
+	}
+	if got := DisplayImportValue(ImportKindIP, "[2001:db8::2]", "2001:db8::2"); got != "2001:db8::2" {
+		t.Fatalf("ipv6 = %q", got)
+	}
+	if got := DisplayImportValue(ImportKindIP, "::ffff:203.0.113.21", "203.0.113.21"); got != "203.0.113.21" {
+		t.Fatalf("mapped = %q", got)
+	}
+	if got := DisplayImportValue(ImportKindIP, "198.51.100.33/30", ""); got != "198.51.100.32/30" {
+		t.Fatalf("range = %q", got)
+	}
+}
+
 func TestParseIPImportAcceptsIPv6AndBlankRows(t *testing.T) {
 	csv := "\n,\n2001:db8::1,edge\n,missing\n2001:db8::1\n"
 	parsed, err := ParseIPImport(strings.NewReader(csv), []string{"not-an-ip"})

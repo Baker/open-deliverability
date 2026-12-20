@@ -240,6 +240,66 @@ func TestImportPagesAndRowRemoval(t *testing.T) {
 	signedIn.Get("/monitored-domains").AssertOK()
 }
 
+func TestImportLineSettingsNormalizeAndCreateAGroup(t *testing.T) {
+	client := tests.New(t)
+	user, team := member(client, false)
+	signedIn := client.ActingAs(&user)
+
+	signedIn.Upload("/monitored-domains/import", nil, csvFile("file", "domains.csv", "https://Shop.Example.com/inbox?ref=1\n")).
+		AssertRedirect("/monitored-domains/imports/1")
+
+	imp, err := model.Find[models.MonitorImport](client.Context(), 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	choices, _, err := actions.ReviewMonitorImport(client.Context(), imp, pagination.Page{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(choices.Items()) != 1 || choices.Items()[0].Value != "shop.example.com" {
+		t.Fatalf("choices = %+v", choices.Items())
+	}
+
+	signedIn.Post("/monitored-domains/imports/1/lines/1", url.Values{
+		"label":      {"Desk"},
+		"group_name": {"News"},
+	}).AssertRedirect("/monitored-domains/imports/1")
+	client.AssertDatabaseHas("groups", db.Values{"team_id": team.ID, "name": "news"})
+	client.AssertDatabaseHas("monitor_import_rows", db.Values{"canonical": "shop.example.com", "label": "desk"})
+
+	group, err := model.Query[models.Group]().WhereEq("team_id", team.ID).WhereEq("name", "news").First(client.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	client.AssertDatabaseHas("monitor_import_rows", db.Values{"canonical": "shop.example.com", "group_id": group.ID})
+
+	signedIn.Post("/monitored-domains/imports/1/run", url.Values{}).AssertRedirect("/monitored-domains/imports/1")
+	client.AssertDatabaseHas("monitored_domains", db.Values{"domain": "shop.example.com", "label": "desk"})
+	client.AssertDatabaseHas("group_monitored_domain", db.Values{"group_id": group.ID})
+
+	_, otherTeam := member(client, false)
+	foreign := models.Group{TeamID: otherTeam.ID, Name: "other"}
+	if err := model.Create(client.Context(), &foreign); err != nil {
+		t.Fatal(err)
+	}
+	signedIn.Upload("/monitored-ips/import", nil, csvFile("file", "ips.csv", "198.51.100.33/30\n")).
+		AssertRedirect("/monitored-ips/imports/2")
+	ipImport, err := model.Find[models.MonitorImport](client.Context(), 2)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ipChoices, _, err := actions.ReviewMonitorImport(client.Context(), ipImport, pagination.Page{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(ipChoices.Items()) != 1 || ipChoices.Items()[0].Value != "198.51.100.32/30" {
+		t.Fatalf("ip choices = %+v", ipChoices.Items())
+	}
+	signedIn.Post("/monitored-ips/imports/2/lines/1", url.Values{
+		"group_id": {itoa(foreign.ID)},
+	}).AssertNotFound()
+}
+
 func TestImportRejectsAForeignGroupAndAMissingFile(t *testing.T) {
 	client := tests.New(t)
 	user, _ := member(client, false)
@@ -259,6 +319,99 @@ func TestImportRejectsAForeignGroupAndAMissingFile(t *testing.T) {
 	lonely := client.Create(factories.User)
 	client.ActingAs(&lonely).Get("/monitored-ips/import").AssertForbidden()
 	client.ActingAs(&lonely).Get("/monitored-domains/import").AssertForbidden()
+	client.ActingAs(&lonely).Get("/imports").AssertForbidden()
+}
+
+func TestImportHistoryListsPreviousImports(t *testing.T) {
+	client := tests.New(t)
+	user, _ := member(client, false)
+	other, _ := member(client, false)
+	signedIn := client.ActingAs(&user)
+
+	client.Get("/imports").AssertRedirect("/login")
+
+	signedIn.Get("/imports").AssertOK().AssertInertia("Monitors/ImportHistory").
+		AssertProp("imports.total", 0)
+
+	signedIn.Upload("/monitored-ips/import", nil, csvFile("file", "first.csv", "203.0.113.10\n"))
+	first, err := model.Query[models.MonitorImport]().WhereEq("filename", "first.csv").First(client.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	signedIn.Post("/monitored-ips/imports/"+itoa(first.ID)+"/run", url.Values{"label": {"edge"}}).
+		AssertRedirect("/monitored-ips/imports/" + itoa(first.ID))
+
+	signedIn.Upload("/monitored-ips/import", nil, csvFile("file", "second.csv", "203.0.113.11\n"))
+	second, err := model.Query[models.MonitorImport]().WhereEq("filename", "second.csv").First(client.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	signedIn.Upload("/monitored-domains/import", nil, csvFile("file", "domains.csv", "news.example.com\n"))
+	domain, err := model.Query[models.MonitorImport]().WhereEq("filename", "domains.csv").First(client.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	signedIn.Get("/imports").AssertOK().AssertInertia("Monitors/ImportHistory").
+		AssertProp("imports.total", 3).
+		AssertProp("imports.data.0.id", domain.ID).
+		AssertProp("imports.data.0.filename", "domains.csv").
+		AssertProp("imports.data.0.kind", "domain").
+		AssertProp("imports.data.0.status", "draft").
+		AssertProp("imports.data.1.id", second.ID).
+		AssertProp("imports.data.1.filename", "second.csv").
+		AssertProp("imports.data.1.kind", "ip").
+		AssertProp("imports.data.1.status", "draft").
+		AssertProp("imports.data.2.id", first.ID).
+		AssertProp("imports.data.2.filename", "first.csv").
+		AssertProp("imports.data.2.kind", "ip").
+		AssertProp("imports.data.2.status", "completed").
+		AssertProp("imports.data.2.imported", 1)
+	signedIn.Get("/monitored-ips/imports/"+itoa(first.ID)).AssertOK().AssertInertia("Monitors/Import").
+		AssertProp("import.filename", "first.csv").
+		AssertProp("history", "/imports")
+	signedIn.Get("/monitored-domains/imports/"+itoa(domain.ID)).AssertOK().AssertInertia("Monitors/Import").
+		AssertProp("import.filename", "domains.csv").
+		AssertProp("history", "/imports")
+
+	client.ActingAs(&other).Get("/imports").AssertOK().AssertProp("imports.total", 0)
+
+	signedIn.Get("/imports?page=2").AssertRedirect("/imports")
+}
+
+func TestImportHistoryPaginatesOlderImports(t *testing.T) {
+	client := tests.New(t)
+	user, team := member(client, false)
+	signedIn := client.ActingAs(&user)
+
+	var oldest models.MonitorImport
+	for i := 0; i < 26; i++ {
+		imp := models.MonitorImport{
+			TeamID:   team.ID,
+			UserID:   user.ID,
+			Kind:     actions.ImportKindIP,
+			Filename: "page.csv",
+			Status:   actions.ImportDraft,
+		}
+		if err := model.Create(client.Context(), &imp); err != nil {
+			t.Fatal(err)
+		}
+		if i == 0 {
+			oldest = imp
+		}
+	}
+
+	signedIn.Get("/imports").AssertOK().AssertInertia("Monitors/ImportHistory").
+		AssertProp("imports.total", 26).
+		AssertProp("imports.current_page", 1).
+		AssertProp("imports.last_page", 2).
+		AssertPropCount("imports.data", 25)
+	signedIn.Get("/imports?page=2").AssertOK().AssertInertia("Monitors/ImportHistory").
+		AssertProp("imports.current_page", 2).
+		AssertPropCount("imports.data", 1).
+		AssertProp("imports.data.0.id", oldest.ID)
+	signedIn.Get("/imports?page=3").AssertRedirect("/imports?page=2")
 }
 
 func TestImportSkipsAnAddressAddedAfterReview(t *testing.T) {

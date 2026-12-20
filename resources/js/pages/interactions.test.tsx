@@ -981,7 +981,15 @@ describe('row actions', () => {
                     skipped: 0,
                 }}
                 choices={{
-                    data: [{ source_line: 2, raw_value: '203.0.113.8/30', label: '', count: 4 }],
+                    data: [
+                        {
+                            source_line: 2,
+                            raw_value: '203.0.113.8/30',
+                            value: '203.0.113.8/30',
+                            label: '',
+                            count: 4,
+                        },
+                    ],
                     current_page: 2,
                     last_page: 2,
                     prev_page_url: '/monitored-ips/imports/1?page=1',
@@ -992,6 +1000,7 @@ describe('row actions', () => {
                 problems={[]}
                 groups={[]}
                 back="/monitored-ips"
+                history="/imports"
                 action="/monitored-ips/imports/1/run"
                 review="/monitored-ips/imports/1"
             />,
