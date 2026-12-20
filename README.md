@@ -14,11 +14,53 @@ Open Deliverability is for people who send mail and want to see the result thems
 
 ## What it does
 
-**Blocklists.** Add an IP or a domain. The scheduler checks every monitor every 30 minutes, and you can check one monitor immediately. The dashboard shows what is listed, the recent results, and the return code when a list sent one.
+**Blocklists.** Add an IP or a domain, or import a CSV of either. The scheduler checks every monitor every 30 minutes, and you can check one monitor immediately. The dashboard shows what is listed and the newest check for each monitor. The monitor page shows each list, and the return code when a list sent one.
 
 **Seed tests.** Send one message to the published panel and to any of your four trigger addresses. [Inbound Parse](https://github.com/Baker/inboundparse) accepts the copy on the trigger domain and POSTs it here. IMAP then searches each panel inbox for that same message. Placement comes from the folder and, on Gmail, from the `X-GM-LABELS` header. The labels this app records are inbox, spam, promotions, social, and updates. The test page shows those placements, the headers, a short text preview, and SPF, DKIM, and DMARC from the inbound copy.
 
 A message that has not arrived yet stays pending until the deadline. After that it is marked missing. If IMAP is still failing when the deadline hits, the placement is an error.
+
+## Features
+
+### Dashboard
+
+After you sign in, the dashboard counts listed IPs and domains, names anything on a blocklist now, and shows the newest check for each monitor. Hits are a fraction of the lists in that check. Seed tests appear here after a trigger address receives mail.
+
+![Dashboard with one listed IP and the newest check for each monitor](docs/screenshots/dashboard.png)
+
+### Monitors
+
+IP addresses and domains live under Monitors. Add one at a time, or import a file. Check now looks up that monitor against the enabled lists, and hits come first. Turn on the Code column to see the return code. History keeps one row for each stretch on a list. The row stays open while the address is still listed. Two clean checks close it.
+
+![IP addresses with one listed sending IP](docs/screenshots/ip-addresses.png)
+
+![Monitor page for 203.0.113.10, listed on Spamhaus ZEN with return code 127.0.0.2](docs/screenshots/monitor.png)
+
+![Listing history for that IP, with Spamhaus ZEN still listed](docs/screenshots/listing-history.png)
+
+### Groups
+
+A group is a named set of the IPs and domains you monitor. Add a member from the group page, from the monitor, or while reviewing an import. Open the group to see the current status of each member.
+
+![Outbound group with four sending IPs and one domain](docs/screenshots/group.png)
+
+### CSV import
+
+Upload a CSV of IPs or domains. The first column is the address, range, or domain. An optional second column is a label. A `/30` becomes four monitors. Invalid rows and duplicates stay off the list. Before the import runs, you can set a label and a group on a ready row.
+
+![Review page for an IP CSV, with a /30 ready to import and two rows skipped](docs/screenshots/import-review.png)
+
+### Import history
+
+Import history sits under Monitors, below Groups. IP imports and domain imports share the page. Open a finished import to see what landed, or a draft you have not run yet.
+
+![Import history listing a finished domain CSV and a finished IP CSV](docs/screenshots/import-history.png)
+
+### Seed tests
+
+Each account gets four trigger addresses on your Inbound Parse domain. The seed list is what you mail, along with the panel inboxes the operator adds. The panel stays empty until those inboxes exist. After a trigger address receives the message, the test page shows where each inbox filed it.
+
+![Seed list with four trigger addresses on seed.example.com](docs/screenshots/seed-list.png)
 
 ## Left out on purpose
 
