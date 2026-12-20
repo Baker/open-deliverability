@@ -23,4 +23,5 @@ var All = []db.Migration{
 	{Name: "0001_01_01_000017_lowercase_names", Run: LowercaseNames},
 	{Name: "0001_01_01_000018_encrypt_blocklist_query_zones", Run: EncryptBlocklistQueryZones},
 	{Name: "0001_01_01_000019_drop_separate_spamrats_lists", Run: DropSeparateSpamRATSLists},
+	{Name: "0001_01_01_000020_create_monitor_imports", Run: createMonitorImports},
 }

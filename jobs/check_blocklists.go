@@ -41,7 +41,8 @@ func (j CheckBlocklists) Handle(ctx context.Context) error {
 		return err
 	}
 	for _, ip := range ips {
-		if err := actions.CheckIP(ctx, &ip); err != nil {
+		id := ip.ID
+		if _, err := queue.Dispatch(ctx, CheckBlocklists{MonitoredIPID: &id}); err != nil {
 			return err
 		}
 	}
@@ -51,7 +52,8 @@ func (j CheckBlocklists) Handle(ctx context.Context) error {
 		return err
 	}
 	for _, domain := range domains {
-		if err := actions.CheckDomain(ctx, &domain); err != nil {
+		id := domain.ID
+		if _, err := queue.Dispatch(ctx, CheckBlocklists{MonitoredDomainID: &id}); err != nil {
 			return err
 		}
 	}

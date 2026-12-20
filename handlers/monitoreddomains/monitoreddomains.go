@@ -32,11 +32,15 @@ func Index(r *web.Request) *web.Response {
 	if !ok {
 		return web.Abort(http.StatusForbidden)
 	}
-	domains, err := model.Query[models.MonitoredDomain]().WhereEq("team_id", teamID).OrderBy("domain").Get(r)
+	domains, err := model.Query[models.MonitoredDomain]().WhereEq("team_id", teamID).OrderBy("domain").OrderBy("id").Paginate(r, r.Page(50))
 	if err != nil {
 		return web.Fail(err)
 	}
-	return inertia.Render("Monitors/Domains", inertia.Props{"domains": domains})
+	latest, err := actions.LatestMonitorImport(r, teamID, actions.ImportKindDomain)
+	if err != nil {
+		return web.Fail(err)
+	}
+	return inertia.Render("Monitors/Domains", inertia.Props{"domains": domains.WithQueryString(), "import": latest})
 }
 
 func Store(r *web.Request) *web.Response {

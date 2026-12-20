@@ -31,11 +31,15 @@ func Index(r *web.Request) *web.Response {
 	if !ok {
 		return web.Abort(http.StatusForbidden)
 	}
-	ips, err := model.Query[models.MonitoredIP]().WhereEq("team_id", teamID).OrderBy("address").Get(r)
+	ips, err := model.Query[models.MonitoredIP]().WhereEq("team_id", teamID).OrderBy("address").OrderBy("id").Paginate(r, r.Page(50))
 	if err != nil {
 		return web.Fail(err)
 	}
-	return inertia.Render("Monitors/IPs", inertia.Props{"ips": ips})
+	latest, err := actions.LatestMonitorImport(r, teamID, actions.ImportKindIP)
+	if err != nil {
+		return web.Fail(err)
+	}
+	return inertia.Render("Monitors/IPs", inertia.Props{"ips": ips.WithQueryString(), "import": latest})
 }
 
 func Store(r *web.Request) *web.Response {

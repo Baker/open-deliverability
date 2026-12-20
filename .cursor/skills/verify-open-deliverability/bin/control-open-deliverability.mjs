@@ -285,6 +285,13 @@ async function act(page, state, line) {
         }
         return { url: page.url(), text: `missing ${msg.text || msg.name || msg.label}` };
     }
+    if (msg.op === 'upload') {
+        const locator = locate(page, msg);
+        if (!msg.file) throw new Error('upload needs --file');
+        const file = path.resolve(repo, msg.file);
+        await locator.setInputFiles(file);
+        return { url: page.url(), text: `uploaded ${msg.file}` };
+    }
     if (msg.op === 'click' || msg.op === 'fill' || msg.op === 'see') {
         const locator = locate(page, msg);
         if (msg.op === 'click') {

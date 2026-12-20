@@ -52,19 +52,47 @@ describe('pages render their main states', () => {
 
     it('renders monitors, seed tests, and the seed list', () => {
         const ips = renderToStaticMarkup(
-            <MonitorIPs ips={[{ id: 1, label: 'kmta shared', address: '203.0.113.10', last_status: 'clean' }]} />,
+            <MonitorIPs
+                ips={{
+                    data: [{ id: 1, label: 'kmta shared', address: '203.0.113.10', last_status: 'clean' }],
+                    current_page: 1,
+                    last_page: 1,
+                    prev_page_url: null,
+                    next_page_url: null,
+                    total: 1,
+                }}
+                import={null}
+            />,
         );
         expect(ips).toContain('Kmta shared');
         expect(ips).not.toContain('Kmta Shared');
         expect(ips).toContain('203.0.113.10');
         expect(ips).toContain('Remove 203.0.113.10?');
         const domains = renderToStaticMarkup(
-            <MonitorDomains domains={[{ id: 2, label: '', domain: 'news.example', last_status: 'listed' }]} />,
+            <MonitorDomains
+                domains={{
+                    data: [{ id: 2, label: '', domain: 'news.example', last_status: 'listed' }],
+                    current_page: 1,
+                    last_page: 1,
+                    prev_page_url: null,
+                    next_page_url: null,
+                    total: 1,
+                }}
+                import={null}
+            />,
         );
         expect(domains).toContain('Remove news.example?');
 
-        expect(renderToStaticMarkup(<MonitorIPs ips={[]} />)).toContain('No IP addresses yet.');
-        expect(renderToStaticMarkup(<MonitorDomains domains={[]} />)).toContain('No domains yet.');
+        const emptyPage = {
+            data: [],
+            current_page: 1,
+            last_page: 1,
+            prev_page_url: null,
+            next_page_url: null,
+            total: 0,
+        };
+        expect(renderToStaticMarkup(<MonitorIPs ips={emptyPage} import={null} />)).toContain('No IP addresses yet.');
+        expect(renderToStaticMarkup(<MonitorDomains domains={emptyPage} import={null} />)).toContain('No domains yet.');
 
         const groups = renderToStaticMarkup(
             <Groups

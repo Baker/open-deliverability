@@ -73,7 +73,7 @@ The browser is headless Chromium at 1280×800, so the desktop sidebar is visible
 
 `--role` and `--name` use the accessible name, exact match. Hidden duplicates, such as the mobile header, are ignored. A command that matches more than one visible element fails. Scope a control inside an open dialog with `--within-role dialog --within-name "<dialog heading>"`. Scope a sidebar link with `--within-role navigation`. Password inputs and other fields whose accessible name comes from a label use `--label`.
 
-`browser text` prints the `<main>` text. `browser see` waits until the named element is visible and exits non-zero otherwise. `browser missing` fails when that element is still visible. `browser download` clicks a link and saves the file the browser receives. Paths are relative to the repo root and must stay under `storage/framework/verify-artifacts/`.
+`browser text` prints the `<main>` text. `browser see` waits until the named element is visible and exits non-zero otherwise. `browser missing` fails when that element is still visible. `browser download` clicks a link and saves the file the browser receives. `browser upload --label "CSV file" --file <path>` sets a file input. Paths are relative to the repo root. Proof files must stay under `storage/framework/verify-artifacts/`.
 
 Read a row back from the isolated database with a single `SELECT`. `--expect` fails the command when the printed result does not contain that text:
 
