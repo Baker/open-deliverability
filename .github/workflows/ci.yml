@@ -15,7 +15,7 @@ permissions:
 jobs:
     go:
         name: Go
-        runs-on: ubuntu-slim
+        runs-on: ubuntu-latest
         permissions:
             contents: read
             actions: write
