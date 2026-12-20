@@ -9,8 +9,11 @@ import ErrorPage from './Error';
 import Groups from './Groups/Index';
 import GroupShow from './Groups/Show';
 import MonitorDomains from './Monitors/Domains';
+import MonitorImport from './Monitors/Import';
+import MonitorImportUpload from './Monitors/ImportUpload';
 import MonitorIPs from './Monitors/IPs';
 import MonitorShow from './Monitors/Show';
+import { ImportBannerNotice, Pager } from './Monitors/list';
 import SeedList from './Seeds/List';
 import SeedIndex from './Seeds/Index';
 import SeedShow from './Seeds/Show';
@@ -93,6 +96,188 @@ describe('pages render their main states', () => {
         };
         expect(renderToStaticMarkup(<MonitorIPs ips={emptyPage} import={null} />)).toContain('No IP addresses yet.');
         expect(renderToStaticMarkup(<MonitorDomains domains={emptyPage} import={null} />)).toContain('No domains yet.');
+
+        const paged = renderToStaticMarkup(
+            <MonitorIPs
+                ips={{
+                    data: [{ id: 1, label: '', address: '203.0.113.10', last_status: 'unknown' }],
+                    current_page: 1,
+                    last_page: 2,
+                    prev_page_url: null,
+                    next_page_url: '/monitored-ips?page=2',
+                    total: 51,
+                }}
+                import={{ id: 9, status: 'running', imported: 0, skipped: 0, filename: 'ips.csv' }}
+            />,
+        );
+        expect(paged).toContain('Importing ips.csv.');
+        expect(paged).toContain('Next');
+        expect(
+            renderToStaticMarkup(
+                <ImportBannerNotice
+                    record={{ id: 3, status: 'draft', imported: 0, skipped: 0, filename: 'ips.csv' }}
+                    href="/monitored-ips/imports/3"
+                />,
+            ),
+        ).toContain('Review the import of ips.csv.');
+        expect(
+            renderToStaticMarkup(
+                <ImportBannerNotice
+                    record={{ id: 3, status: 'failed', imported: 0, skipped: 0, filename: 'ips.csv' }}
+                    href="/monitored-ips/imports/3"
+                />,
+            ),
+        ).toContain('Import of ips.csv failed.');
+        expect(
+            renderToStaticMarkup(
+                <Pager
+                    page={{
+                        data: [],
+                        current_page: 2,
+                        last_page: 2,
+                        prev_page_url: '/monitored-ips?page=1',
+                        next_page_url: null,
+                        total: 51,
+                    }}
+                />,
+            ),
+        ).toContain('Previous');
+
+        const upload = renderToStaticMarkup(
+            <MonitorImportUpload kind="ip" action="/monitored-ips/import" back="/monitored-ips" />,
+        );
+        expect(upload).toContain('Import IP addresses');
+        expect(upload).toContain('Drop a CSV here, or choose a file');
+        expect(
+            renderToStaticMarkup(
+                <MonitorImportUpload kind="domain" action="/monitored-domains/import" back="/monitored-domains" />,
+            ),
+        ).toContain('Import domains');
+
+        const review = renderToStaticMarkup(
+            <MonitorImport
+                kind="ip"
+                import={{
+                    id: 1,
+                    filename: 'ips.csv',
+                    status: 'draft',
+                    label: '',
+                    ready: 4,
+                    processed: 0,
+                    imported: 0,
+                    skipped: 2,
+                }}
+                choices={{
+                    data: [{ source_line: 2, raw_value: '203.0.113.8/30', label: 'edge', count: 4 }],
+                    current_page: 1,
+                    last_page: 2,
+                    prev_page_url: null,
+                    next_page_url: '/monitored-ips/imports/1?page=2',
+                    links: [],
+                    total: 2,
+                }}
+                problems={[
+                    {
+                        category: 'invalid_address',
+                        label: 'Invalid address',
+                        count: 1,
+                        rows: [
+                            {
+                                source_line: 3,
+                                raw_value: 'not-an-ip',
+                                message: 'This is not a valid IP address.',
+                                count: 1,
+                            },
+                        ],
+                    },
+                ]}
+                groups={[{ id: 4, name: 'warmup' }]}
+                back="/monitored-ips"
+                action="/monitored-ips/imports/1/run"
+                review="/monitored-ips/imports/1"
+            />,
+        );
+        expect(review).toContain('Review IP addresses');
+        expect(review).toContain('203.0.113.8/30');
+        expect(review).toContain('Invalid address');
+        expect(review).toContain('Warmup');
+        expect(review).toContain('Remove');
+
+        const finished = renderToStaticMarkup(
+            <MonitorImport
+                kind="domain"
+                import={{
+                    id: 2,
+                    filename: 'domains.csv',
+                    status: 'completed',
+                    label: 'news',
+                    ready: 0,
+                    processed: 1,
+                    imported: 1,
+                    skipped: 2,
+                    failure: null,
+                }}
+                choices={{
+                    data: [],
+                    current_page: 1,
+                    last_page: 1,
+                    prev_page_url: null,
+                    next_page_url: null,
+                    links: [],
+                    total: 0,
+                }}
+                problems={[]}
+                groups={[]}
+                back="/monitored-domains"
+                action="/monitored-domains/imports/2/run"
+                review="/monitored-domains/imports/2"
+            />,
+        );
+        expect(finished).toContain('Finished');
+        expect(finished).toContain('Back to domains');
+        expect(finished).toContain('Nothing left to import.');
+
+        const failed = renderToStaticMarkup(
+            <MonitorImport
+                kind="ip"
+                import={{
+                    id: 3,
+                    filename: 'ips.csv',
+                    status: 'failed',
+                    label: '',
+                    ready: 2,
+                    processed: 1,
+                    imported: 1,
+                    skipped: 0,
+                    failure: 'disk full',
+                }}
+                choices={{
+                    data: [{ source_line: 2, raw_value: '203.0.113.10', label: '', count: 1 }],
+                    current_page: 1,
+                    last_page: 1,
+                    prev_page_url: null,
+                    next_page_url: null,
+                    links: [],
+                    total: 1,
+                }}
+                problems={[
+                    {
+                        category: 'unreadable_row',
+                        label: 'Unreadable row',
+                        count: 2,
+                        rows: [{ source_line: 4, raw_value: '', message: 'This row could not be read.', count: 2 }],
+                    },
+                ]}
+                groups={[]}
+                back="/monitored-ips"
+                action="/monitored-ips/imports/3/run"
+                review="/monitored-ips/imports/3"
+            />,
+        );
+        expect(failed).toContain('Failed');
+        expect(failed).toContain('disk full');
+        expect(failed).toContain('Line 4');
+        expect(failed).toContain('· 2');
 
         const groups = renderToStaticMarkup(
             <Groups

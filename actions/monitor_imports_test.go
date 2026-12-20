@@ -93,4 +93,50 @@ func TestNormalizeImportDomain(t *testing.T) {
 	if _, err := NormalizeImportDomain("com"); err == nil {
 		t.Fatal("bare tld accepted")
 	}
+	for _, raw := range []string{"", "https://", "not a domain", "-bad.example.com", "example..com", "news.example.com:443", "//cdn.example.com/x", "news.example.com/path"} {
+		got, err := NormalizeImportDomain(raw)
+		if raw == "news.example.com:443" || raw == "//cdn.example.com/x" || raw == "news.example.com/path" {
+			if err != nil || got == "" {
+				t.Fatalf("%q => %q %v", raw, got, err)
+			}
+			continue
+		}
+		if err == nil {
+			t.Fatalf("%q accepted as %q", raw, got)
+		}
+	}
+}
+
+func TestParseIPImportAcceptsIPv6AndBlankRows(t *testing.T) {
+	csv := "\n,\n2001:db8::1,edge\n,missing\n2001:db8::1\n"
+	parsed, err := ParseIPImport(strings.NewReader(csv), []string{"not-an-ip"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if parsed.Ready != 1 || parsed.Rows[0].Canonical != "2001:db8::1" {
+		t.Fatalf("parsed = %+v", parsed)
+	}
+	var unreadable, duplicate bool
+	for _, row := range parsed.Rows {
+		if row.ErrorCategory == CategoryUnreadableRow {
+			unreadable = true
+		}
+		if row.ErrorCategory == CategoryDuplicateInFile {
+			duplicate = true
+		}
+	}
+	if !unreadable || !duplicate {
+		t.Fatalf("rows = %+v", parsed.Rows)
+	}
+	if ImportCategoryLabel("custom") != "custom" || ImportCategoryLabel(CategoryInvalidRange) != "Invalid range" || ImportCategoryLabel(CategoryUnreadableRow) != "Unreadable row" || ImportCategoryLabel(CategoryRangeTooLarge) != "Range too large" || ImportCategoryLabel(CategoryAlreadyMonitored) != "Already monitored" {
+		t.Fatal("category labels")
+	}
+	if _, err := ParseIPImport(strings.NewReader("\"unterminated\n203.0.113.10\n"), nil); err != nil {
+		t.Fatal(err)
+	}
+	long := strings.Repeat("a", 300)
+	parsed, err = ParseDomainImport(strings.NewReader("news.example.com,"+long+"\n"), []string{"not a domain"})
+	if err != nil || parsed.Ready != 1 || len(parsed.Rows[0].Label) != 255 {
+		t.Fatalf("long label = %+v err=%v", parsed, err)
+	}
 }

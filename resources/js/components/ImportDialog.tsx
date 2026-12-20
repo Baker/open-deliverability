@@ -1,6 +1,6 @@
 import { useId, useRef, useState } from 'react';
 
-import { ImportDropzone } from '../pages/Monitors/ImportUpload';
+import ImportDropzone from './ImportDropzone';
 
 export default function ImportDialog({ action, title }: { action: string; title: string }) {
     const dialog = useRef<HTMLDialogElement>(null);
