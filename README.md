@@ -44,7 +44,7 @@ Open http://localhost:8000. `laravel dev:users` creates two accounts, both with 
 | `admin@example.com` | Operator. Opens Inboxes and adds the seed mailboxes. |
 | `user@example.com` | Regular account. Sees only their own monitors and tests. |
 
-Add the seed inboxes from the Inboxes page while signed in as the operator. The steps are in [`_docs/seed-list-testing/loading-the-seed-list.md`](_docs/seed-list-testing/loading-the-seed-list.md).
+Add the seed inboxes from the Inboxes page while signed in as the operator. The steps are in [`_docs/seed-list/loading-the-seed-list.md`](_docs/seed-list/loading-the-seed-list.md).
 
 `pnpm dev` starts the web server, the queue worker, the scheduler, and Vite. The queue polls IMAP. The scheduler runs the blocklist sweep.
 
@@ -76,7 +76,7 @@ SMTP is on port 2525. Copy a trigger address from the seed list page, then send 
 swaks --server localhost:2525 --to <trigger>@seed.localhost --from you@example.com
 ```
 
-That does not need a public MX. Mail from the internet still needs port 25 and DNS. IMAP inboxes stay real mailboxes. Add them from the Inboxes page. The steps are in [`_docs/seed-list-testing/loading-the-seed-list.md`](_docs/seed-list-testing/loading-the-seed-list.md).
+That does not need a public MX. Mail from the internet still needs port 25 and DNS. IMAP inboxes stay real mailboxes. Add them from the Inboxes page. The steps are in [`_docs/seed-list/loading-the-seed-list.md`](_docs/seed-list/loading-the-seed-list.md).
 
 Set `INBOUNDPARSE_CONTEXT` to a local checkout, such as `../inboundparse`, when Compose should build that directory instead of the GitHub repository.
 
