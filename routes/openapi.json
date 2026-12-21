@@ -1,0 +1,167 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "Open Deliverability",
+    "version": "1.0.0"
+  },
+  "paths": {
+    "/api/version": {
+      "get": {
+        "operationId": "version",
+        "tags": [
+          "routes"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/webhooks/inbound-parse": {
+      "post": {
+        "operationId": "webhooks.inbound-parse",
+        "tags": [
+          "inboundparse"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Payload"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "422": {
+            "description": "Unprocessable Entity",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "Payload": {
+        "type": "object",
+        "properties": {
+          "timestamp": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "from": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/mailAddress"
+            }
+          },
+          "to": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/mailAddress"
+            }
+          },
+          "subject": {
+            "type": "string"
+          },
+          "message_id": {
+            "type": "string",
+            "maxLength": 998
+          },
+          "headers": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          },
+          "text_body": {
+            "type": "string"
+          },
+          "html_body": {
+            "type": "string"
+          },
+          "enriched_text_body": {
+            "type": "string"
+          },
+          "attachments": {},
+          "inline_files": {},
+          "authentication_results": {
+            "type": "object",
+            "additionalProperties": {}
+          }
+        },
+        "required": [
+          "message_id",
+          "to"
+        ]
+      },
+      "ValidationError": {
+        "type": "object",
+        "description": "The input failed validation.",
+        "properties": {
+          "message": {
+            "type": "string",
+            "description": "The first error, and a count of the rest."
+          },
+          "errors": {
+            "type": "object",
+            "description": "Each invalid field's messages, keyed by its dot-separated path.",
+            "additionalProperties": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          }
+        },
+        "required": [
+          "message",
+          "errors"
+        ]
+      },
+      "mailAddress": {
+        "type": "object",
+        "properties": {
+          "Name": {
+            "type": "string"
+          },
+          "Address": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "Name",
+          "Address"
+        ]
+      }
+    }
+  }
+}

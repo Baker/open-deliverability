@@ -1,6 +1,7 @@
 package bootstrap
 
 import (
+	"github.com/emmajiugo/laravel-go-openapi"
 	laravel "go.laravel.com"
 	"go.laravel.com/auth"
 	"go.laravel.com/config"
@@ -24,6 +25,7 @@ import (
 
 func Options() laravel.Options {
 	return laravel.Options{
+		Packages: []laravel.Package{openapi.New(routes.OpenAPI)},
 		Routes: laravel.Routes{
 			Web:      routes.Web,
 			API:      routes.API,

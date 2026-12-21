@@ -100,6 +100,12 @@ WEBHOOK_PASS=choose-a-long-secret
 
 `SEED_TRIGGER_DOMAIN` has to be a domain Inbound Parse already receives. `SEED_POLL_DEADLINE_MINUTES` defaults to 30.
 
+`GET /api/version` and `POST /api/webhooks/inbound-parse` are documented at `/api/docs` when `OPENAPI_DOCS=true`. The page stays off otherwise. After you change either route, regenerate the document:
+
+```bash
+go tool openapi -title "Open Deliverability" -out routes/openapi.json
+```
+
 `laravel db:seed` also creates those two accounts, and it loads the blocklist catalog. Seed `blocklists` alone if you want your own signup to be the operator. The first account created through `/register` is that operator.
 
 ## Run it in Docker

@@ -30,6 +30,7 @@ func New(t testing.TB, with ...laraveltest.Option) *laraveltest.Client {
 			"SESSION_DRIVER":             "memory",
 			"SMS_SENDER":                 "log",
 			"WORKFLOW_STORE":             "memory",
+			"OPENAPI_DOCS":               "false",
 		}),
 		laraveltest.RefreshDatabase,
 	}, with...)
