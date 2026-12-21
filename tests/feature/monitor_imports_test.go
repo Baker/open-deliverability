@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"go.laravel.com/db"
+	"go.laravel.com/laraveltest"
 	"go.laravel.com/model"
 	"go.laravel.com/pagination"
 	"go.laravel.com/queuetest"
@@ -432,4 +433,59 @@ func TestImportSkipsAnAddressAddedAfterReview(t *testing.T) {
 	client.AssertDatabaseHas("monitored_ips", db.Values{"address": "2001:db8::1", "kind": "ipv6", "label": "edge"})
 	client.AssertDatabaseHas("monitor_imports", db.Values{"id": 1, "status": "completed", "imported": 1, "skipped": 1})
 	client.Attempt(jobs.ImportMonitors{ImportID: 99}).AssertFailed()
+}
+
+func TestImportBannerStaysUntilDismissedOrReplaced(t *testing.T) {
+	client := tests.New(t)
+	user, _ := member(client, false)
+	other, _ := member(client, false)
+	signedIn := client.ActingAs(&user)
+
+	client.Post("/monitored-domains/imports/1/dismissal", nil).AssertRedirect("/login")
+
+	signedIn.Upload("/monitored-domains/import", nil, csvFile("file", "domains.csv", "news.example.com\n")).
+		AssertRedirect("/monitored-domains/imports/1")
+	signedIn.Get("/monitored-domains").AssertOK().AssertInertia("Monitors/Domains").
+		AssertProp("import.filename", "domains.csv").
+		AssertProp("import.status", "draft")
+
+	signedIn.Upload("/monitored-ips/import", nil, csvFile("file", "ips.csv", "203.0.113.10\n")).
+		AssertRedirect("/monitored-ips/imports/2")
+	signedIn.Post("/monitored-domains/imports/1/dismissal", nil).AssertRedirect("/monitored-domains")
+	client.AssertDatabaseHas("users", db.Values{"id": user.ID, "dismissed_domain_import_id": 1})
+	user = reloadUser(t, client, user.ID)
+	signedIn = client.ActingAs(&user)
+	signedIn.Get("/monitored-domains").AssertOK().AssertInertia("Monitors/Domains").
+		AssertProp("import", nil)
+	signedIn.Get("/monitored-ips").AssertOK().AssertInertia("Monitors/IPs").
+		AssertProp("import.filename", "ips.csv")
+
+	signedIn.Post("/monitored-domains/imports/1/run", url.Values{"label": {"news"}}).
+		AssertRedirect("/monitored-domains/imports/1")
+	signedIn.Get("/monitored-domains").AssertOK().AssertInertia("Monitors/Domains").
+		AssertProp("import", nil)
+
+	client.ActingAs(&other).Post("/monitored-domains/imports/1/dismissal", nil).AssertNotFound()
+	signedIn.Post("/monitored-domains/imports/99/dismissal", nil).AssertNotFound()
+
+	signedIn.Upload("/monitored-domains/import", nil, csvFile("file", "later.csv", "later.example.com\n")).
+		AssertRedirect("/monitored-domains/imports/3")
+	signedIn.Get("/monitored-domains").AssertOK().AssertInertia("Monitors/Domains").
+		AssertProp("import.filename", "later.csv")
+	signedIn.Post("/monitored-domains/imports/1/dismissal", nil).AssertNotFound()
+
+	signedIn.Post("/monitored-ips/imports/2/dismissal", nil).AssertRedirect("/monitored-ips")
+	user = reloadUser(t, client, user.ID)
+	signedIn = client.ActingAs(&user)
+	signedIn.Get("/monitored-ips").AssertOK().AssertInertia("Monitors/IPs").
+		AssertProp("import", nil)
+}
+
+func reloadUser(t *testing.T, client *laraveltest.Client, id int64) models.User {
+	t.Helper()
+	user, err := model.Find[models.User](client.Context(), id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return user
 }

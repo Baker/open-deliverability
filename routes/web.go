@@ -14,10 +14,12 @@ import (
 	"app/handlers/groupips"
 	"app/handlers/groups"
 	"app/handlers/monitoreddomainchecks"
+	"app/handlers/monitoreddomainimportdismissals"
 	"app/handlers/monitoreddomainimportlines"
 	"app/handlers/monitoreddomainimports"
 	"app/handlers/monitoreddomains"
 	"app/handlers/monitoredipchecks"
+	"app/handlers/monitoredipimportdismissals"
 	"app/handlers/monitoredipimportlines"
 	"app/handlers/monitoredipimports"
 	"app/handlers/monitoredips"
@@ -67,6 +69,7 @@ func Web(route *routing.Router, cfg *config.Config) {
 	signedIn.Post("/monitored-ips/imports/{monitor_import}/run", monitoredipimports.Update).Where("monitor_import", routing.Number).Name("monitored-ips.imports.update")
 	signedIn.Post("/monitored-ips/imports/{monitor_import}/lines/{line}", monitoredipimportlines.Update).Where("monitor_import", routing.Number).Where("line", routing.Number).Name("monitored-ips.imports.lines.update")
 	signedIn.Delete("/monitored-ips/imports/{monitor_import}/lines/{line}", monitoredipimportlines.Destroy).Where("monitor_import", routing.Number).Where("line", routing.Number).Name("monitored-ips.imports.lines.destroy")
+	signedIn.Post("/monitored-ips/imports/{monitor_import}/dismissal", monitoredipimportdismissals.Store).Where("monitor_import", routing.Number).Name("monitored-ips.imports.dismissal")
 	signedIn.Get("/monitored-ips/{monitored_ip}", monitoredips.Show).Where("monitored_ip", routing.Number).Name("monitored-ips.show")
 	signedIn.Post("/monitored-ips/{monitored_ip}", monitoredips.Update).Where("monitored_ip", routing.Number).Name("monitored-ips.update")
 	signedIn.Delete("/monitored-ips/{monitored_ip}", monitoredips.Destroy).Where("monitored_ip", routing.Number).Name("monitored-ips.destroy")
@@ -80,6 +83,7 @@ func Web(route *routing.Router, cfg *config.Config) {
 	signedIn.Post("/monitored-domains/imports/{monitor_import}/run", monitoreddomainimports.Update).Where("monitor_import", routing.Number).Name("monitored-domains.imports.update")
 	signedIn.Post("/monitored-domains/imports/{monitor_import}/lines/{line}", monitoreddomainimportlines.Update).Where("monitor_import", routing.Number).Where("line", routing.Number).Name("monitored-domains.imports.lines.update")
 	signedIn.Delete("/monitored-domains/imports/{monitor_import}/lines/{line}", monitoreddomainimportlines.Destroy).Where("monitor_import", routing.Number).Where("line", routing.Number).Name("monitored-domains.imports.lines.destroy")
+	signedIn.Post("/monitored-domains/imports/{monitor_import}/dismissal", monitoreddomainimportdismissals.Store).Where("monitor_import", routing.Number).Name("monitored-domains.imports.dismissal")
 	signedIn.Get("/monitored-domains/{monitored_domain}", monitoreddomains.Show).Where("monitored_domain", routing.Number).Name("monitored-domains.show")
 	signedIn.Post("/monitored-domains/{monitored_domain}", monitoreddomains.Update).Where("monitored_domain", routing.Number).Name("monitored-domains.update")
 	signedIn.Delete("/monitored-domains/{monitored_domain}", monitoreddomains.Destroy).Where("monitored_domain", routing.Number).Name("monitored-domains.destroy")

@@ -13,6 +13,7 @@ Import history lists a team's previous CSV imports for IP addresses and domains 
 
 - Choose `Import history` in the sidebar, under `Monitors`, below `Groups`.
 - Open an IP or domain import, then choose `Import history`.
+- Open `/monitored-ips/import` or `/monitored-domains/import`, then choose `Import history`.
 - Open `/imports`.
 
 ## Driving it with control-open-deliverability
@@ -40,4 +41,6 @@ Preconditions:
 - The second IP upload is a draft. Its addresses are already monitored, so the row stays `Draft` with `0` imported.
 - The queue runs inside the import request here, so the review page shows `Finished` without a worker.
 - The review page also has an `Import history` link. Scope the sidebar click with `--within-role navigation`.
-- This recipe opens history from the sidebar. The import page link and `/imports` are other ways in.
+- This recipe opens history from the sidebar. The import page link, the upload page link, and `/imports` are other ways in.
+- History paginates at 25 imports. This recipe creates three, so `Previous` and `Next` stay hidden.
+- Dismissing the list banner does not remove that import from history.

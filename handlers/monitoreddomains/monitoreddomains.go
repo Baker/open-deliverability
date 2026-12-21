@@ -36,7 +36,7 @@ func Index(r *web.Request) *web.Response {
 	if err != nil {
 		return web.Fail(err)
 	}
-	latest, err := actions.LatestMonitorImport(r, teamID, actions.ImportKindDomain)
+	latest, err := actions.MonitorImportBanner(r, models.CurrentUser(r), actions.ImportKindDomain)
 	if err != nil {
 		return web.Fail(err)
 	}

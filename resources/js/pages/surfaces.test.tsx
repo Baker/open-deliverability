@@ -112,12 +112,14 @@ describe('pages render their main states', () => {
             />,
         );
         expect(paged).toContain('Importing ips.csv.');
+        expect(paged).toContain('Dismiss');
         expect(paged).toContain('Next');
         expect(
             renderToStaticMarkup(
                 <ImportBannerNotice
                     record={{ id: 3, status: 'draft', imported: 0, skipped: 0, filename: 'ips.csv' }}
                     href="/monitored-ips/imports/3"
+                    dismiss="/monitored-ips/imports/3/dismissal"
                 />,
             ),
         ).toContain('Review the import of ips.csv.');
@@ -126,6 +128,7 @@ describe('pages render their main states', () => {
                 <ImportBannerNotice
                     record={{ id: 3, status: 'failed', imported: 0, skipped: 0, filename: 'ips.csv' }}
                     href="/monitored-ips/imports/3"
+                    dismiss="/monitored-ips/imports/3/dismissal"
                 />,
             ),
         ).toContain('Import of ips.csv failed.');

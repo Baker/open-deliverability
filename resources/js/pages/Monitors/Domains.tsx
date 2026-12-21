@@ -34,6 +34,7 @@ export default function Domains({
             <ImportBannerNotice
                 record={latest}
                 href={latest ? `/monitored-domains/imports/${latest.id}` : '/monitored-domains'}
+                dismiss={latest ? `/monitored-domains/imports/${latest.id}/dismissal` : '/monitored-domains'}
             />
             <AddMonitor
                 action="/monitored-domains"

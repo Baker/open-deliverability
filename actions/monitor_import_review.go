@@ -258,3 +258,34 @@ func LatestMonitorImport(ctx context.Context, teamID int64, kind string) (*model
 	}
 	return &imp, nil
 }
+
+func MonitorImportBanner(ctx context.Context, user *models.User, kind string) (*models.MonitorImport, error) {
+	teamID, ok := user.TeamID()
+	if !ok {
+		return nil, nil
+	}
+	latest, err := LatestMonitorImport(ctx, teamID, kind)
+	if err != nil || latest == nil {
+		return latest, err
+	}
+	if dismissed := dismissedImportID(user, kind); dismissed != nil && *dismissed == latest.ID {
+		return nil, nil
+	}
+	return latest, nil
+}
+
+func DismissMonitorImportBanner(ctx context.Context, user *models.User, imp models.MonitorImport) error {
+	if imp.Kind == ImportKindIP {
+		user.DismissedIPImportID = &imp.ID
+	} else {
+		user.DismissedDomainImportID = &imp.ID
+	}
+	return model.Save(ctx, user)
+}
+
+func dismissedImportID(user *models.User, kind string) *int64 {
+	if kind == ImportKindIP {
+		return user.DismissedIPImportID
+	}
+	return user.DismissedDomainImportID
+}

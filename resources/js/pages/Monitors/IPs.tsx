@@ -28,6 +28,7 @@ export default function IPs({ ips, import: latest }: { ips: Paginator<IP>; impor
             <ImportBannerNotice
                 record={latest}
                 href={latest ? `/monitored-ips/imports/${latest.id}` : '/monitored-ips'}
+                dismiss={latest ? `/monitored-ips/imports/${latest.id}/dismissal` : '/monitored-ips'}
             />
             <AddMonitor
                 action="/monitored-ips"

@@ -72,7 +72,15 @@ export function AddMonitor({
     );
 }
 
-export function ImportBannerNotice({ record, href }: { record: ImportBanner | null; href: string }) {
+export function ImportBannerNotice({
+    record,
+    href,
+    dismiss,
+}: {
+    record: ImportBanner | null;
+    href: string;
+    dismiss: string;
+}) {
     if (!record) return null;
     const text =
         record.status === 'draft'
@@ -83,12 +91,22 @@ export function ImportBannerNotice({ record, href }: { record: ImportBanner | nu
                 ? `Import of ${record.filename} failed.`
                 : `Importing ${record.filename}.`;
     return (
-        <p className="mt-4 rounded-md border border-stone-200 bg-white px-4 py-3 text-sm dark:border-stone-800 dark:bg-stone-900">
-            {text}{' '}
-            <Link href={href} className="underline">
-                View import
-            </Link>
-        </p>
+        <div className="mt-4 flex items-start justify-between gap-4 rounded-md border border-stone-200 bg-white px-4 py-3 text-sm dark:border-stone-800 dark:bg-stone-900">
+            <p>
+                {text}{' '}
+                <Link href={href} className="underline">
+                    View import
+                </Link>
+            </p>
+            <Form action={dismiss} method="post">
+                <button
+                    type="submit"
+                    className="shrink-0 text-stone-500 underline hover:text-stone-800 dark:text-stone-400 dark:hover:text-stone-200"
+                >
+                    Dismiss
+                </button>
+            </Form>
+        </div>
     );
 }
 
