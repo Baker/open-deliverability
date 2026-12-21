@@ -233,6 +233,81 @@ describe('pages render their main states', () => {
                 />,
             ),
         ).not.toContain('No imports yet.');
+        expect(
+            renderToStaticMarkup(
+                <MonitorImportHistory
+                    imports={{
+                        data: [
+                            {
+                                id: 6,
+                                kind: 'ip',
+                                filename: 'queued.csv',
+                                status: 'queued',
+                                imported: 0,
+                                skipped: 0,
+                                created_at: '2026-12-09T21:00:03.000Z',
+                            },
+                            {
+                                id: 7,
+                                kind: 'domain',
+                                filename: 'running.csv',
+                                status: 'running',
+                                imported: 1,
+                                skipped: 0,
+                                created_at: '2026-12-09T21:00:04.000Z',
+                            },
+                            {
+                                id: 8,
+                                kind: 'ip',
+                                filename: 'failed.csv',
+                                status: 'failed',
+                                imported: 0,
+                                skipped: 1,
+                                created_at: '2026-12-09T21:00:05.000Z',
+                            },
+                            {
+                                id: 9,
+                                kind: 'other',
+                                filename: 'other.csv',
+                                status: 'paused',
+                                imported: 0,
+                                skipped: 0,
+                                created_at: '2026-12-09T21:00:06.000Z',
+                            },
+                        ],
+                        current_page: 1,
+                        last_page: 1,
+                        prev_page_url: null,
+                        next_page_url: null,
+                        total: 4,
+                    }}
+                />,
+            ),
+        ).toContain('Queued');
+        expect(
+            renderToStaticMarkup(
+                <MonitorImportHistory
+                    imports={{
+                        data: [
+                            {
+                                id: 7,
+                                kind: 'domain',
+                                filename: 'running.csv',
+                                status: 'running',
+                                imported: 1,
+                                skipped: 0,
+                                created_at: '2026-12-09T21:00:04.000Z',
+                            },
+                        ],
+                        current_page: 1,
+                        last_page: 1,
+                        prev_page_url: null,
+                        next_page_url: null,
+                        total: 1,
+                    }}
+                />,
+            ),
+        ).toContain('Running');
 
         const review = renderToStaticMarkup(
             <MonitorImport
@@ -254,6 +329,8 @@ describe('pages render their main states', () => {
                             raw_value: '203.0.113.8/30',
                             value: '203.0.113.8/30',
                             label: 'edge',
+                            group_id: 4,
+                            group_name: 'warmup',
                             count: 4,
                         },
                     ],
@@ -292,7 +369,95 @@ describe('pages render their main states', () => {
         expect(review).toContain('Label');
         expect(review).toContain('Group');
         expect(review).toContain('Invalid address');
+        expect(review).toContain('Warmup');
         expect(review).toContain('Remove');
+        expect(
+            renderToStaticMarkup(
+                <MonitorImport
+                    kind="ip"
+                    import={{
+                        id: 4,
+                        filename: 'queued.csv',
+                        status: 'queued',
+                        label: '',
+                        ready: 1,
+                        processed: 0,
+                        imported: 0,
+                        skipped: 1,
+                    }}
+                    choices={{
+                        data: [
+                            {
+                                source_line: 2,
+                                raw_value: '203.0.113.10',
+                                value: '203.0.113.10',
+                                label: '',
+                                count: 1,
+                            },
+                        ],
+                        current_page: 1,
+                        last_page: 1,
+                        prev_page_url: null,
+                        next_page_url: null,
+                        links: [],
+                        total: 1,
+                    }}
+                    problems={[
+                        {
+                            category: 'invalid_address',
+                            label: 'Invalid address',
+                            count: 1,
+                            rows: [
+                                {
+                                    source_line: 3,
+                                    raw_value: 'not-an-ip',
+                                    value: 'not-an-ip',
+                                    message: 'This is not a valid IP address.',
+                                    count: 1,
+                                },
+                            ],
+                        },
+                    ]}
+                    groups={[]}
+                    back="/monitored-ips"
+                    history="/imports"
+                    action="/monitored-ips/imports/4/run"
+                    review="/monitored-ips/imports/4"
+                />,
+            ),
+        ).toContain('Queued');
+        expect(
+            renderToStaticMarkup(
+                <MonitorImport
+                    kind="domain"
+                    import={{
+                        id: 5,
+                        filename: 'paused.csv',
+                        status: 'paused',
+                        label: '',
+                        ready: 0,
+                        processed: 0,
+                        imported: 0,
+                        skipped: 0,
+                    }}
+                    choices={{
+                        data: [],
+                        current_page: 1,
+                        last_page: 1,
+                        prev_page_url: null,
+                        next_page_url: null,
+                        links: [],
+                        total: 0,
+                    }}
+                    problems={[]}
+                    groups={[]}
+                    back="/monitored-domains"
+                    history="/imports"
+                    action="/monitored-domains/imports/5/run"
+                    review="/monitored-domains/imports/5"
+                />,
+            ),
+        ).toContain('paused');
 
         const finished = renderToStaticMarkup(
             <MonitorImport

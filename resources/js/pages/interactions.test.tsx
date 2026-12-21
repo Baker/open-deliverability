@@ -1008,4 +1008,80 @@ describe('row actions', () => {
         expect(host.textContent).toContain('Running');
         expect(host.textContent).toContain('Previous');
     });
+
+    it('selects an import row and edits its group', () => {
+        render(
+            <MonitorImport
+                kind="ip"
+                import={{
+                    id: 1,
+                    filename: 'ips.csv',
+                    status: 'draft',
+                    label: '',
+                    ready: 1,
+                    processed: 0,
+                    imported: 0,
+                    skipped: 0,
+                }}
+                choices={{
+                    data: [
+                        {
+                            source_line: 2,
+                            raw_value: '203.0.113.10',
+                            value: '203.0.113.10',
+                            label: 'edge',
+                            group_id: 4,
+                            group_name: 'warmup',
+                            count: 1,
+                        },
+                    ],
+                    current_page: 1,
+                    last_page: 1,
+                    prev_page_url: null,
+                    next_page_url: null,
+                    links: [],
+                    total: 1,
+                }}
+                problems={[]}
+                groups={[{ id: 4, name: 'warmup' }]}
+                back="/monitored-ips"
+                history="/imports"
+                action="/monitored-ips/imports/1/run"
+                review="/monitored-ips/imports/1"
+            />,
+        );
+        const select = host.querySelector('input[aria-label="Select 203.0.113.10"]') as HTMLInputElement;
+        act(() => {
+            select.click();
+        });
+        expect(select.checked).toBe(true);
+        const edit = [...host.querySelectorAll('button')].find(
+            (button) => button.getAttribute('aria-label') === 'Edit 203.0.113.10',
+        );
+        act(() => {
+            edit?.click();
+        });
+        expect(host.querySelector('dialog')?.hasAttribute('open')).toBe(true);
+        expect(host.textContent).toContain('Edit 203.0.113.10');
+        const group = host.querySelector('select[aria-label="Group"]') as HTMLSelectElement;
+        expect(group.value).toBe('4');
+        act(() => {
+            group.value = 'new';
+            group.dispatchEvent(new Event('change', { bubbles: true }));
+        });
+        expect(host.textContent).toContain('New group');
+        const cancel = [...host.querySelectorAll('button')].find((button) => button.textContent === 'Cancel');
+        act(() => {
+            cancel?.click();
+        });
+        expect(host.querySelector('dialog')?.hasAttribute('open')).toBe(false);
+        act(() => {
+            host.querySelector('dialog')?.dispatchEvent(new Event('close'));
+        });
+        expect(host.querySelector('dialog')).toBeNull();
+        act(() => {
+            select.click();
+        });
+        expect(select.checked).toBe(false);
+    });
 });

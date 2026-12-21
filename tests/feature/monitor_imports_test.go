@@ -481,6 +481,95 @@ func TestImportBannerStaysUntilDismissedOrReplaced(t *testing.T) {
 		AssertProp("import", nil)
 }
 
+func TestImportDismissalsAndLineEditsCoverTheRemainingPaths(t *testing.T) {
+	client := tests.New(t)
+	user, team := member(client, false)
+	signedIn := client.ActingAs(&user)
+	lonely := client.Create(factories.User)
+
+	client.ActingAs(&lonely).Post("/monitored-ips/imports/1/dismissal", nil).AssertForbidden()
+	client.ActingAs(&lonely).Post("/monitored-domains/imports/1/dismissal", nil).AssertForbidden()
+	client.ActingAs(&lonely).Post("/monitored-ips/imports/1/lines/1", url.Values{"label": {"edge"}}).AssertForbidden()
+	client.ActingAs(&lonely).Post("/monitored-domains/imports/1/lines/1", url.Values{"label": {"news"}}).AssertForbidden()
+	if banner, err := actions.MonitorImportBanner(client.Context(), &lonely, actions.ImportKindIP); err != nil || banner != nil {
+		t.Fatalf("banner = %v err=%v", banner, err)
+	}
+
+	signedIn.Post("/monitored-ips/imports/1/dismissal", nil).AssertNotFound()
+	signedIn.Upload("/monitored-ips/import", nil, csvFile("file", "ips.csv", "203.0.113.10\n")).
+		AssertRedirect("/monitored-ips/imports/1")
+	signedIn.Post("/monitored-ips/imports/99/dismissal", nil).AssertNotFound()
+
+	signedIn.Post("/monitored-domains/import", url.Values{}).AssertInvalid("file")
+	signedIn.Upload("/monitored-domains/import", nil, csvFile("file", "domains.txt", "news.example.com\n")).AssertInvalid("file")
+
+	group := models.Group{TeamID: team.ID, Name: "edge"}
+	if err := model.Create(client.Context(), &group); err != nil {
+		t.Fatal(err)
+	}
+	signedIn.Post("/monitored-ips/imports/1/lines/1", url.Values{
+		"label":      {"Pool"},
+		"group_name": {"Edge"},
+	}).AssertRedirect("/monitored-ips/imports/1")
+	signedIn.Post("/monitored-ips/imports/1/lines/1", url.Values{
+		"label":      {"Pool"},
+		"group_name": {"Edge"},
+	}).AssertRedirect("/monitored-ips/imports/1")
+	signedIn.Post("/monitored-ips/imports/1/lines/1", url.Values{
+		"label":    {"Pool"},
+		"group_id": {itoa(group.ID)},
+	}).AssertRedirect("/monitored-ips/imports/1")
+	signedIn.Post("/monitored-ips/imports/1/lines/1", url.Values{
+		"label":    {"Pool"},
+		"group_id": {"0"},
+	}).AssertRedirect("/monitored-ips/imports/1")
+	signedIn.Post("/monitored-ips/imports/1/lines/9", url.Values{"label": {"missing"}}).AssertNotFound()
+	signedIn.Post("/monitored-ips/imports/1/lines/0", url.Values{"label": {"missing"}}).AssertNotFound()
+	signedIn.Get("/monitored-ips/imports/1").AssertOK().AssertInertia("Monitors/Import")
+
+	signedIn.Upload("/monitored-domains/import", nil, csvFile("file", "domains.csv", "news.example.com\nbad.invalidtld\n")).
+		AssertRedirect("/monitored-domains/imports/2")
+	signedIn.Post("/monitored-domains/imports/2/lines/1", url.Values{
+		"label":    {"Desk"},
+		"group_id": {itoa(group.ID)},
+	}).AssertRedirect("/monitored-domains/imports/2")
+	signedIn.Post("/monitored-domains/imports/2/lines/1", url.Values{
+		"label":    {"Desk"},
+		"group_id": {"0"},
+	}).AssertRedirect("/monitored-domains/imports/2")
+	signedIn.Post("/monitored-domains/imports/2/lines/9", url.Values{"label": {"missing"}}).AssertNotFound()
+	signedIn.Post("/monitored-domains/imports/2/lines/0", url.Values{"label": {"missing"}}).AssertNotFound()
+
+	if _, err := db.Table("monitor_import_rows").
+		WhereEq("monitor_import_id", 2).
+		WhereEq("source_line", 2).
+		Update(client.Context(), db.Values{"error_category": "custom_problem", "error_message": nil}); err != nil {
+		t.Fatal(err)
+	}
+	signedIn.Get("/monitored-domains/imports/2").AssertOK().AssertInertia("Monitors/Import")
+
+	queued := models.MonitorImport{
+		TeamID:   team.ID,
+		UserID:   user.ID,
+		Kind:     actions.ImportKindIP,
+		Filename: "gone.csv",
+		Status:   actions.ImportQueued,
+		GroupIDs: db.NewJSON([]int64{group.ID}),
+		Ready:    1,
+	}
+	if err := model.Create(client.Context(), &queued); err != nil {
+		t.Fatal(err)
+	}
+	if err := model.Delete(client.Context(), &group); err != nil {
+		t.Fatal(err)
+	}
+	client.Attempt(jobs.ImportMonitors{ImportID: queued.ID}).AssertFailed()
+	failed, err := model.Find[models.MonitorImport](client.Context(), queued.ID)
+	if err != nil || failed.Status != actions.ImportFailed || failed.Failure == nil {
+		t.Fatalf("failed import = %+v err=%v", failed, err)
+	}
+}
+
 func reloadUser(t *testing.T, client *laraveltest.Client, id int64) models.User {
 	t.Helper()
 	user, err := model.Find[models.User](client.Context(), id)

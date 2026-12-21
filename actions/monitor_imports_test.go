@@ -1,6 +1,8 @@
 package actions
 
 import (
+	"errors"
+	"io"
 	"strings"
 	"testing"
 )
@@ -93,7 +95,10 @@ func TestNormalizeImportDomain(t *testing.T) {
 	if _, err := NormalizeImportDomain("com"); err == nil {
 		t.Fatal("bare tld accepted")
 	}
-	for _, raw := range []string{"", "https://", "not a domain", "-bad.example.com", "example..com", "news.example.com:443", "//cdn.example.com/x", "news.example.com/path"} {
+	if _, err := NormalizeImportDomain("co.uk"); err == nil {
+		t.Fatal("public suffix accepted")
+	}
+	for _, raw := range []string{"", "https://", "not a domain", "-bad.example.com", "example..com", "bad!.example.com", "news.example.com:443", "//cdn.example.com/x", "news.example.com/path"} {
 		got, err := NormalizeImportDomain(raw)
 		if raw == "news.example.com:443" || raw == "//cdn.example.com/x" || raw == "news.example.com/path" {
 			if err != nil || got == "" {
@@ -119,6 +124,9 @@ func TestDisplayImportValueNormalizesDomainsAndAddresses(t *testing.T) {
 	}
 	if got := DisplayImportValue(ImportKindIP, "::ffff:203.0.113.21", "203.0.113.21"); got != "203.0.113.21" {
 		t.Fatalf("mapped = %q", got)
+	}
+	if got := DisplayImportValue(ImportKindIP, "::ffff:203.0.113.21", ""); got != "203.0.113.21" {
+		t.Fatalf("mapped without canonical = %q", got)
 	}
 	if got := DisplayImportValue(ImportKindIP, "198.51.100.33/30", ""); got != "198.51.100.32/30" {
 		t.Fatalf("range = %q", got)
@@ -152,9 +160,23 @@ func TestParseIPImportAcceptsIPv6AndBlankRows(t *testing.T) {
 	if _, err := ParseIPImport(strings.NewReader("\"unterminated\n203.0.113.10\n"), nil); err != nil {
 		t.Fatal(err)
 	}
+	parsed, err = ParseIPImport(&onceErrReader{}, nil)
+	if err != nil || parsed.Skipped != 1 || len(parsed.Rows) != 1 || parsed.Rows[0].ErrorCategory != CategoryUnreadableRow {
+		t.Fatalf("unreadable = %+v err=%v", parsed, err)
+	}
 	long := strings.Repeat("a", 300)
 	parsed, err = ParseDomainImport(strings.NewReader("news.example.com,"+long+"\n"), []string{"not a domain"})
 	if err != nil || parsed.Ready != 1 || len(parsed.Rows[0].Label) != 255 {
 		t.Fatalf("long label = %+v err=%v", parsed, err)
 	}
+}
+
+type onceErrReader struct{ failed bool }
+
+func (r *onceErrReader) Read([]byte) (int, error) {
+	if r.failed {
+		return 0, io.EOF
+	}
+	r.failed = true
+	return 0, errors.New("unreadable")
 }
