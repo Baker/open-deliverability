@@ -8,6 +8,9 @@ import Blocklists from './Admin/Blocklists';
 import SeedInboxes from './Admin/SeedInboxes';
 import Dashboard from './Dashboard';
 import GroupShow from './Groups/Show';
+import ImportDialog from '../components/ImportDialog';
+import MonitorImport from './Monitors/Import';
+import ImportDropzone from '../components/ImportDropzone';
 import MonitorShow from './Monitors/Show';
 import SeedList from './Seeds/List';
 
@@ -917,5 +920,168 @@ describe('row actions', () => {
         });
         expect(checked?.textContent).toContain(full);
         expect(checked?.querySelector('[role="tooltip"]')).toBeTruthy();
+    });
+
+    it('opens the import dialog and accepts a dropped CSV', () => {
+        render(<ImportDialog action="/monitored-ips/import" title="Import IP addresses" />);
+        const open = [...host.querySelectorAll('button')].find((button) => button.textContent === 'Import');
+        act(() => {
+            open?.click();
+        });
+        expect(host.querySelector('dialog')?.hasAttribute('open')).toBe(true);
+        expect(host.textContent).toContain('Drop a CSV here, or choose a file');
+
+        const cancel = [...host.querySelectorAll('button')].find((button) => button.textContent === 'Cancel');
+        act(() => {
+            cancel?.click();
+        });
+        expect(host.querySelector('dialog')?.hasAttribute('open')).toBe(false);
+
+        act(() => {
+            open?.click();
+        });
+        const dialog = host.querySelector('dialog');
+        act(() => {
+            dialog?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+        });
+
+        render(<ImportDropzone action="/monitored-ips/import" />);
+        const zone = host.querySelector('label');
+        const input = host.querySelector('input[type="file"]') as HTMLInputElement;
+        const file = new File(['203.0.113.10\n'], 'ips.csv', { type: 'text/csv' });
+        act(() => {
+            zone?.dispatchEvent(new Event('dragover', { bubbles: true }));
+        });
+        act(() => {
+            const drop = new Event('drop', { bubbles: true }) as Event & { dataTransfer: { files: File[] } };
+            drop.dataTransfer = { files: [file] };
+            zone?.dispatchEvent(drop);
+        });
+        expect(host.textContent).toContain('ips.csv');
+        act(() => {
+            zone?.dispatchEvent(new Event('dragleave', { bubbles: true }));
+        });
+        Object.defineProperty(input, 'files', { value: [file], configurable: true });
+        act(() => {
+            input.dispatchEvent(new Event('change', { bubbles: true }));
+        });
+        expect(host.textContent).toContain('ips.csv');
+
+        render(
+            <MonitorImport
+                kind="ip"
+                import={{
+                    id: 1,
+                    filename: 'ips.csv',
+                    status: 'running',
+                    label: '',
+                    ready: 4,
+                    processed: 1,
+                    imported: 1,
+                    skipped: 0,
+                }}
+                choices={{
+                    data: [
+                        {
+                            source_line: 2,
+                            raw_value: '203.0.113.8/30',
+                            value: '203.0.113.8/30',
+                            label: '',
+                            count: 4,
+                        },
+                    ],
+                    current_page: 2,
+                    last_page: 2,
+                    prev_page_url: '/monitored-ips/imports/1?page=1',
+                    next_page_url: null,
+                    links: [],
+                    total: 2,
+                }}
+                problems={[]}
+                groups={[]}
+                back="/monitored-ips"
+                history="/imports"
+                action="/monitored-ips/imports/1/run"
+                review="/monitored-ips/imports/1"
+            />,
+        );
+        expect(host.textContent).toContain('Running');
+        expect(host.textContent).toContain('Previous');
+    });
+
+    it('selects an import row and edits its group', () => {
+        render(
+            <MonitorImport
+                kind="ip"
+                import={{
+                    id: 1,
+                    filename: 'ips.csv',
+                    status: 'draft',
+                    label: '',
+                    ready: 1,
+                    processed: 0,
+                    imported: 0,
+                    skipped: 0,
+                }}
+                choices={{
+                    data: [
+                        {
+                            source_line: 2,
+                            raw_value: '203.0.113.10',
+                            value: '203.0.113.10',
+                            label: 'edge',
+                            group_id: 4,
+                            group_name: 'warmup',
+                            count: 1,
+                        },
+                    ],
+                    current_page: 1,
+                    last_page: 1,
+                    prev_page_url: null,
+                    next_page_url: null,
+                    links: [],
+                    total: 1,
+                }}
+                problems={[]}
+                groups={[{ id: 4, name: 'warmup' }]}
+                back="/monitored-ips"
+                history="/imports"
+                action="/monitored-ips/imports/1/run"
+                review="/monitored-ips/imports/1"
+            />,
+        );
+        const select = host.querySelector('input[aria-label="Select 203.0.113.10"]') as HTMLInputElement;
+        act(() => {
+            select.click();
+        });
+        expect(select.checked).toBe(true);
+        const edit = [...host.querySelectorAll('button')].find(
+            (button) => button.getAttribute('aria-label') === 'Edit 203.0.113.10',
+        );
+        act(() => {
+            edit?.click();
+        });
+        expect(host.querySelector('dialog')?.hasAttribute('open')).toBe(true);
+        expect(host.textContent).toContain('Edit 203.0.113.10');
+        const group = host.querySelector('select[aria-label="Group"]') as HTMLSelectElement;
+        expect(group.value).toBe('4');
+        act(() => {
+            group.value = 'new';
+            group.dispatchEvent(new Event('change', { bubbles: true }));
+        });
+        expect(host.textContent).toContain('New group');
+        const cancel = [...host.querySelectorAll('button')].find((button) => button.textContent === 'Cancel');
+        act(() => {
+            cancel?.click();
+        });
+        expect(host.querySelector('dialog')?.hasAttribute('open')).toBe(false);
+        act(() => {
+            host.querySelector('dialog')?.dispatchEvent(new Event('close'));
+        });
+        expect(host.querySelector('dialog')).toBeNull();
+        act(() => {
+            select.click();
+        });
+        expect(select.checked).toBe(false);
     });
 });

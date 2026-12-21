@@ -30,6 +30,7 @@ import Dashboard from '../pages/Dashboard';
 import Groups from '../pages/Groups/Index';
 import GroupShow from '../pages/Groups/Show';
 import MonitorDomains from '../pages/Monitors/Domains';
+import MonitorImportHistory from '../pages/Monitors/ImportHistory';
 import MonitorIPs from '../pages/Monitors/IPs';
 import MonitorShow from '../pages/Monitors/Show';
 import SeedList from '../pages/Seeds/List';
@@ -50,6 +51,7 @@ const pages = [
     SeedInboxes,
     MonitorIPs,
     MonitorDomains,
+    MonitorImportHistory,
     MonitorShow,
     SeedIndex,
     SeedList,
@@ -104,6 +106,7 @@ describe('layout', () => {
         expect(html).toMatch(/aria-current="page"[^>]*href="\/monitored-ips"/);
         expect(html).toContain('Domains');
         expect(html).toContain('Groups');
+        expect(html).toContain('Import history');
         expect(html).not.toMatch(/aria-current="page"[^>]*href="\/dashboard"/);
         expect(renderToStaticMarkup(pageLayout('Hi'))).toContain('Hi');
         for (const Page of pages) {
@@ -150,6 +153,7 @@ describe('layout', () => {
         expect(host.textContent).toContain('IP addresses');
         expect(host.textContent).toContain('Domains');
         expect(host.textContent).toContain('Groups');
+        expect(host.textContent).toContain('Import history');
 
         act(() => folder?.click());
         expect(folder?.getAttribute('aria-expanded')).toBe('false');

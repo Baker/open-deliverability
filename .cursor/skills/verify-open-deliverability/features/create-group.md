@@ -12,7 +12,7 @@ Create a group lets a signed-in person name a set of monitors and open that set.
 
 - Choose `Groups` in the sidebar, under `Monitors`.
 - Open `/groups`.
-- On a monitor page with no groups yet, choose `Create one`.
+- On a monitor page with no groups yet, choose `Edit`, then choose `Create one`.
 
 ## Driving it with control-open-deliverability
 

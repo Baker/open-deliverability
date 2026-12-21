@@ -44,3 +44,4 @@ Preconditions:
 - The monitor's `Remove` control and the dialog's `Remove` control share a name. Confirm with `--within-role dialog`.
 - This recipe opens the list from the sidebar. The dashboard link, the monitor breadcrumb, the group `Monitors` link, and `/monitored-ips` are other ways in.
 - `Monitors` starts expanded. If `IP addresses` is not visible, choose the `Monitors` button before the link.
+- A fresh launch has no IP import, so this list has no import banner. The banner and `Dismiss` belong to the import IP addresses recipe.

@@ -46,11 +46,14 @@ Each feature file starts with an H1 title and one paragraph describing the user-
 - [Log in](./log-in.md) covers the home page, `/login`, a wrong password, and the dashboard after a real sign-in.
 - [Add an IP address](./add-ip.md) covers the empty list, a saved address, a rejected address, and removing it.
 - [Add a domain](./add-domain.md) covers the empty list, a saved domain, and a rejected name.
+- [Import IP addresses](./import-ips.md) covers a CSV range, the review tables, a row label and group, the addresses that land on the list, and dismissing the import banner until the next IP import.
+- [Import domains](./import-domains.md) covers a CSV URL, the normalized host, a row label and group, a rejected domain, and dismissing the import banner until the next domain import.
+- [Import history](./import-history.md) covers the empty combined history page, a finished import, a later draft, IP and domain rows together, and opening those imports again.
 - [Create a group](./create-group.md) covers a named group, its empty membership, and a duplicate name.
 - [Seed list](./seed-list.md) covers the four trigger addresses, the empty panel, the CSV download, and rotation.
 - [Register](./register.md) covers creating an account, the four trigger addresses that account receives, and the refusal of a later signup on the admin blocklist page.
 - [Check now and listing history](./check-now.md) covers Check now, a listed Spamhaus ZEN result, and a listing that stays open after a later check.
-- [Group membership](./group-membership.md) covers adding a saved IP to a group.
+- [Group membership](./group-membership.md) covers adding a saved IP to a group, removing it, saving groups from the monitor Edit dialog, the list count, and attaching imported addresses.
 - [Seed tests](./seed-tests.md) covers the empty seed-test list and the link to the seed list.
 - [Admin blocklists](./admin-blocklists.md) covers the masked query zone and the refusal of a regular user.
 

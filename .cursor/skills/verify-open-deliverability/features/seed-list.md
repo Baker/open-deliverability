@@ -41,4 +41,5 @@ Preconditions:
 - An unscoped query of active seed addresses also returns the other team's four rows. Scope the query to `user@example.com`.
 - Rotation retires the old addresses. Mail to an old address does not start a test. Do not rotate during a proof that still needs the original four.
 - `No seed inboxes are connected yet.` is the baseline, not a failure. Adding an inbox is an operator action on `/admin/seed-inboxes` and needs a real mailbox this harness does not have.
-- The queue worker is not running, so this recipe cannot prove a placement check. Do not invent a webhook call to stand in for Inbound Parse.
+- `QUEUE_CONNECTION=sync` runs a queued job inside the request. This recipe still cannot prove a placement check, because the harness has no Inbound Parse and no mailbox. Do not invent a webhook call to stand in for either system.
+- The four trigger addresses are list items on the page. They are random, so assert the domain and the count rather than a fixed local part.

@@ -40,3 +40,4 @@ Preconditions:
 - This recipe opens the list from the sidebar. The dashboard link, the monitor breadcrumb, the group `Monitors` link, and `/monitored-domains` are other ways in.
 - `unknown` means no blocklist check has run. Check now belongs to the listing-history recipe, which uses the verification DNS stub.
 - The toast reads `Domain added.` The list link and the database row are the proof that it was saved.
+- A fresh launch has no domain import, so this list has no import banner. The banner and `Dismiss` belong to the import domains recipe.

@@ -1,6 +1,6 @@
 # Seed tests
 
-Seed tests lists placement checks. On a fresh verification server the list is empty, and the page points at the seed list.
+Seed tests lists the team's placement tests. On a fresh verification server the list is empty, and the page points at the seed list.
 
 ## Sub-features
 
@@ -26,7 +26,7 @@ Preconditions:
 - **Dashboard entry.** Choose `All tests` on the dashboard. Run `.cursor/skills/verify-open-deliverability/bin/control-open-deliverability browser click --role link --name "All tests"`, `.cursor/skills/verify-open-deliverability/bin/control-open-deliverability browser see --role heading --name "Seed tests"`, and `.cursor/skills/verify-open-deliverability/bin/control-open-deliverability browser see --text "Tests appear here after Inbound Parse receives mail at one of your trigger addresses."`.
 - **Sidebar entry.** Return to the dashboard and choose `Seed tests`. Run `.cursor/skills/verify-open-deliverability/bin/control-open-deliverability browser goto /dashboard` and `.cursor/skills/verify-open-deliverability/bin/control-open-deliverability browser click --role link --name "Seed tests" --within-role navigation`. Run `.cursor/skills/verify-open-deliverability/bin/control-open-deliverability browser see --role heading --name "Seed tests"`.
 - **Seed list link.** Choose `View seed list`. Run `.cursor/skills/verify-open-deliverability/bin/control-open-deliverability browser click --role link --name "View seed list"` and `.cursor/skills/verify-open-deliverability/bin/control-open-deliverability browser see --role heading --name "Seed list"`.
-- **Proof.** Return to seed tests and capture the empty list. Run `.cursor/skills/verify-open-deliverability/bin/control-open-deliverability browser goto /seed-tests`, `.cursor/skills/verify-open-deliverability/bin/control-open-deliverability browser snapshot --aria --path storage/framework/verify-artifacts/seed-tests/list.aria.txt`, and `.cursor/skills/verify-open-deliverability/bin/control-open-deliverability browser screenshot --path storage/framework/verify-artifacts/seed-tests/list.png`. Run `.cursor/skills/verify-open-deliverability/bin/control-open-deliverability browser see --text "Open Deliverability"` and `.cursor/skills/verify-open-deliverability/bin/control-open-deliverability browser see --role heading --name "Seed tests"`.
+- **Proof.** Return to seed tests and capture the empty list. Run `.cursor/skills/verify-open-deliverability/bin/control-open-deliverability browser goto /seed-tests`, `.cursor/skills/verify-open-deliverability/bin/control-open-deliverability browser snapshot --aria --path storage/framework/verify-artifacts/seed-tests/list.aria.txt`, and `.cursor/skills/verify-open-deliverability/bin/control-open-deliverability browser screenshot --path storage/framework/verify-artifacts/seed-tests/list.png`. Run `.cursor/skills/verify-open-deliverability/bin/control-open-deliverability browser see --text "Open Deliverability"`, `.cursor/skills/verify-open-deliverability/bin/control-open-deliverability browser see --role heading --name "Seed tests"`, and `.cursor/skills/verify-open-deliverability/bin/control-open-deliverability browser see --text "Tests appear here after Inbound Parse receives mail at one of your trigger addresses."`.
 
 ## Gotchas
 

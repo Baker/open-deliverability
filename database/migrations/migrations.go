@@ -24,4 +24,7 @@ var All = []db.Migration{
 	{Name: "0001_01_01_000018_encrypt_blocklist_query_zones", Run: EncryptBlocklistQueryZones},
 	{Name: "0001_01_01_000019_drop_separate_spamrats_lists", Run: DropSeparateSpamRATSLists},
 	{Name: "0001_01_01_000020_keep_one_operator", Run: KeepOneOperator},
+	{Name: "0001_01_01_000021_create_monitor_imports", Run: createMonitorImports},
+	{Name: "0001_01_01_000022_add_group_id_to_monitor_import_rows", Run: addGroupIDToMonitorImportRows},
+	{Name: "0001_01_01_000023_add_dismissed_import_ids_to_users_table", Run: addDismissedImportIDsToUsersTable},
 }
