@@ -19,7 +19,7 @@ import (
 	"app/tests"
 )
 
-const webhookSecret = "whsec_MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY="
+var webhookSecret = "whsec_" + base64.StdEncoding.EncodeToString([]byte("0123456789abcdef0123456789abcdef"))
 
 func TestTheWebhookAcceptsASignedBody(t *testing.T) {
 	client, address := webhookClient(t)
