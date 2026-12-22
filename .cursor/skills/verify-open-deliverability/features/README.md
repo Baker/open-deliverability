@@ -17,6 +17,8 @@ This directory is the maintained source for verifying the user-facing behavior o
 ## Driving conventions
 
 - Start every recipe from the baseline state unless its preconditions say otherwise.
+- Start signed out when the first step opens `/login`. A “Signed in as” precondition names the account that step establishes. An existing session redirects `/login` away from the form.
+- Each named route has its own allowance. For example, uploading a CSV and running the import each allow 10 requests per minute per user. A `429` on either action is unexpected during a fresh replay.
 - Prefer ARIA roles and accessible names over CSS selectors or DOM position.
 - Treat every command as literal. Keep quoted names and flags unchanged.
 - Run browser actions through `control-open-deliverability browser`.

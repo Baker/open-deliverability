@@ -42,9 +42,9 @@ func Web(route *routing.Router, cfg *config.Config) {
 
 	guests := route.Middleware(auth.RedirectIfAuthenticated{})
 	guests.Get("/login", sessions.Create).Name("login")
-	guests.Post("/login", sessions.Store)
+	guests.Post("/login", sessions.Store).Name("login.store")
 	guests.Get("/register", registrations.Create).Name("register")
-	guests.Post("/register", registrations.Store)
+	guests.Post("/register", registrations.Store).Name("register.store")
 
 	signedIn := route.Middleware(auth.Authenticate{})
 	signedIn.Post("/logout", sessions.Destroy).Name("logout")

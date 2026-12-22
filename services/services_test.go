@@ -20,8 +20,10 @@ func TestNewUsesDefaultsWhenTheDeadlineIsMissing(t *testing.T) {
 		"SEED_TRIGGER_DOMAIN":        "seed.example.com",
 		"WEBHOOK_USER":               "inbound",
 		"WEBHOOK_PASS":               "secret",
+		"WEBHOOK_SECRET":             "whsec_MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY=",
+		"API_KEY":                    "test-api-key",
 	}), nil)
-	if custom.PollFor != 15*time.Minute || custom.WebhookUser != "inbound" || custom.WebhookPassword != "secret" {
+	if custom.PollFor != 15*time.Minute || custom.WebhookUser != "inbound" || custom.WebhookPassword != "secret" || custom.WebhookSecret != "whsec_MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY=" || custom.APIKey != "test-api-key" {
 		t.Fatalf("custom = %+v", custom)
 	}
 }

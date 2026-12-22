@@ -26,6 +26,8 @@ func New(t testing.TB, with ...laraveltest.Option) *laraveltest.Client {
 			"SEED_POLL_DEADLINE_MINUTES": "30",
 			"WEBHOOK_USER":               "inbound",
 			"WEBHOOK_PASS":               "secret",
+			"WEBHOOK_SECRET":             "whsec_MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY=",
+			"API_KEY":                    "test-api-key",
 			"SEARCH_ENGINE":              "database",
 			"SESSION_DRIVER":             "memory",
 			"SMS_SENDER":                 "log",

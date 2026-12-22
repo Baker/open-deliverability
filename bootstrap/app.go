@@ -1,6 +1,8 @@
 package bootstrap
 
 import (
+	"net/http"
+
 	"github.com/emmajiugo/laravel-go-openapi"
 	laravel "go.laravel.com"
 	"go.laravel.com/auth"
@@ -18,6 +20,7 @@ import (
 	"app/listeners"
 	"app/middleware"
 	"app/models"
+	"app/ratelimit"
 	"app/resources"
 	"app/routes"
 	"app/services"
@@ -33,9 +36,11 @@ func Options() laravel.Options {
 			Health:   "/up",
 		},
 		Middleware: func(m *laravel.Middleware, cfg *config.Config) {
+			m.Global.Prepend(middleware.DocsCopy{})
 			if cfg.App.Env == config.Local {
 				m.Global.Prepend(middleware.ViteDev{})
 			}
+			m.Global.Append(ratelimit.Middleware{})
 
 			m.Web.Append(auth.Session[models.User]{})
 
@@ -43,10 +48,13 @@ func Options() laravel.Options {
 				Share:     share,
 				ErrorPage: "Error",
 			})
+			m.Web.Append(ratelimit.Middleware{})
+			m.API.Append(ratelimit.Middleware{})
 		},
 		Views: resources.Views,
 		Errors: web.Errors{
 			DontFlash: []string{"query_zone"},
+			Respond:   finishError,
 		},
 
 		Drivers:    []db.Driver{sqlite.Driver},
@@ -80,4 +88,34 @@ func share(r *web.Request) (inertia.Props, error) {
 		"status": r.Session().Get("status"),
 		"auth":   map[string]any{"user": account},
 	}, nil
+}
+
+func finishError(r *web.Request, res *web.Response, _ error) *web.Response {
+	if res.Status != http.StatusTooManyRequests {
+		return res
+	}
+
+	res = res.WithHeader("Cache-Control", "no-store")
+	if r.ExpectsJSON() {
+		return res.WithBody(web.JSON(map[string]string{
+			"message": tooManyRequestsMessage(res.Header.Get("X-RateLimit-Limit"), res.Header.Get("Retry-After")),
+		}))
+	}
+
+	return res
+}
+
+func tooManyRequestsMessage(limit, retry string) string {
+	switch {
+	case limit != "" && retry == "1":
+		return "This client has reached its limit of " + limit + " requests. Retry after 1 second."
+	case limit != "" && retry != "":
+		return "This client has reached its limit of " + limit + " requests. Retry after " + retry + " seconds."
+	case retry == "1":
+		return "Too many requests. Retry after 1 second."
+	case retry != "":
+		return "Too many requests. Retry after " + retry + " seconds."
+	default:
+		return "Too many requests."
+	}
 }

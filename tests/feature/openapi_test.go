@@ -27,7 +27,9 @@ func TestTheAPIDocsServeTheDocumentWhenEnabled(t *testing.T) {
 
 	client.Get("/api/docs").AssertOK().
 		AssertSee("<title>Open Deliverability</title>").
+		AssertSee("stopImmediatePropagation").
 		AssertSee("Scalar.createApiReference")
+	client.Get("/login").AssertOK().AssertDontSee("clipboard.writeText")
 	client.GetJSON("/api/docs/openapi.json").AssertOK().
 		AssertJSONPath("info.title", "Open Deliverability").
 		AssertJSONPath("paths./api/version.get.operationId", "version").
@@ -51,6 +53,8 @@ func TestTheOpenAPIDocumentIsCurrent(t *testing.T) {
 	t.Setenv("SEED_TRIGGER_DOMAIN", "seed.test")
 	t.Setenv("WEBHOOK_USER", "inbound")
 	t.Setenv("WEBHOOK_PASS", "secret")
+	t.Setenv("WEBHOOK_SECRET", "webhook-secret")
+	t.Setenv("API_KEY", "test-api-key")
 
 	routes, err := generate.LoadRoutes(t.Context(), "../..")
 	if err != nil {

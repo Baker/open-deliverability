@@ -90,12 +90,14 @@ Add the seed inboxes from the Inboxes page while signed in as the operator. The 
 
 `pnpm dev` starts the web server, the queue worker, the scheduler, and Vite. The queue polls IMAP. The scheduler runs the blocklist sweep.
 
-Point Inbound Parse at `POST /api/webhooks/inbound-parse` with HTTP basic auth. Set these in `.env` before you send a test.
+Point Inbound Parse at `POST /api/webhooks/inbound-parse`. The endpoint accepts the HTTP basic auth Inbound Parse already sends, and a [Standard Webhooks](https://www.standardwebhooks.com/) signature. A signed request sends `webhook-id`, `webhook-timestamp`, and `webhook-signature`. The signature is `v1,` plus the base64 HMAC-SHA256 of `webhook-id.webhook-timestamp.body`, keyed by the base64 bytes after `whsec_` in `WEBHOOK_SECRET`. The timestamp must be within five minutes. `GET /api/version` needs `Authorization: Bearer` with `API_KEY`. Set these in `.env` before you send a test.
 
 ```
 SEED_TRIGGER_DOMAIN=seed.yourdomain.com
 WEBHOOK_USER=inbound
 WEBHOOK_PASS=choose-a-long-secret
+WEBHOOK_SECRET=whsec_choose-a-base64-secret
+API_KEY=choose-a-long-secret
 ```
 
 `SEED_TRIGGER_DOMAIN` has to be a domain Inbound Parse already receives. `SEED_POLL_DEADLINE_MINUTES` defaults to 30.
@@ -108,6 +110,14 @@ go tool openapi -title "Open Deliverability" -out routes/openapi.json
 
 `laravel db:seed` also creates those two accounts, and it loads the blocklist catalog. Seed `blocklists` alone if you want your own signup to be the operator. The first account created through `/register` is that operator.
 
+### Rate limits
+
+Each named route counts requests separately, by user for signed-in web requests and by IP for guests and API clients. `GET /api/version` allows 60 requests per minute and `POST /api/webhooks/inbound-parse` allows 600. Both count requests before authentication.
+
+Assign a profile in [`ratelimit/ratelimit.go`](ratelimit/ratelimit.go): Extra Small (5/min), Small (10/min), Medium (30/min), High (60/min), Extra High (120/min), Ultra (300/min), or Maximum (600/min). For example, all IP checks count toward one Small allowance, regardless of the IP being checked. Downloading the seed CSV has its own Small allowance.
+
+A full Extra Small allowance lets you send five requests immediately, then one every 12 seconds. If a request gets a `429`, wait the number of seconds in `Retry-After` before trying again.
+
 ## Run it in Docker
 
 ```bash
@@ -116,7 +126,7 @@ docker compose up
 
 The app container migrates, runs `dev:users`, and starts the same four processes as `pnpm dev`. Sign in as `admin@example.com` or `user@example.com`. Both passwords are `password`. Open http://localhost:8000.
 
-The container still reads `.env` for the application key and the database. Compose sets `SEED_TRIGGER_DOMAIN` to `seed.localhost`. The webhook user is `inbound` and the password is `local-inbound`, unless `.env` already sets `WEBHOOK_USER` and `WEBHOOK_PASS`.
+The container still reads `.env` for the application key and the database. Compose sets `SEED_TRIGGER_DOMAIN` to `seed.localhost`. The webhook user is `inbound` and the password is `local-inbound`, unless `.env` already sets `WEBHOOK_USER` and `WEBHOOK_PASS`. The webhook secret is `whsec_bG9jYWwtd2ViaG9vay1zZWNyZXQtMzItYnl0ZXMhIQ==` and the API key is `local-api-key`, unless `.env` already sets `WEBHOOK_SECRET` and `API_KEY`.
 
 SMTP is on port 2525. Copy a trigger address from the seed list page, then send to it. Accounts this stack creates use `seed.localhost`. An account that already existed keeps the addresses it has.
 

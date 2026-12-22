@@ -7,13 +7,13 @@ import (
 	"go.laravel.com/web"
 
 	"app/handlers/inboundparse"
-	"app/middleware"
+	appmiddleware "app/middleware"
 )
 
 func API(route *routing.Router, cfg *config.Config) {
-	route.Get("/version", version)
+	route.Get("/version", version).Middleware(appmiddleware.APIKey{}).Name("version")
 	route.Post("/webhooks/inbound-parse", inboundparse.Store).
-		Middleware(middleware.WebhookAuth{}).
+		Middleware(appmiddleware.WebhookAuth{}).
 		Name("webhooks.inbound-parse")
 }
 

@@ -16,6 +16,8 @@ type Services struct {
 	Mailboxes         mailboxes.Reader
 	WebhookUser       string
 	WebhookPassword   string
+	WebhookSecret     string
+	APIKey            string
 	SeedTriggerDomain string
 	PollFor           time.Duration
 }
@@ -31,6 +33,8 @@ func New(env *config.Env, app *laravel.App) Services {
 		Mailboxes:         mailboxes.IMAP{},
 		WebhookUser:       env.String("WEBHOOK_USER", ""),
 		WebhookPassword:   env.String("WEBHOOK_PASS", ""),
+		WebhookSecret:     env.String("WEBHOOK_SECRET", ""),
+		APIKey:            env.String("API_KEY", ""),
 		SeedTriggerDomain: env.String("SEED_TRIGGER_DOMAIN", "seed.example.com"),
 		PollFor:           time.Duration(minutes) * time.Minute,
 	}

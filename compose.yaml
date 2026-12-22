@@ -22,6 +22,8 @@ services:
             - pnpm-store:/pnpm/store
         environment:
             <<: *webhook
+            WEBHOOK_SECRET: ${WEBHOOK_SECRET:-whsec_bG9jYWwtd2ViaG9vay1zZWNyZXQtMzItYnl0ZXMhIQ==}
+            API_KEY: ${API_KEY:-local-api-key}
             SERVER_HOST: 0.0.0.0
             APP_ENV: local
             APP_URL: http://localhost:8000
