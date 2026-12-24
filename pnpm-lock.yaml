@@ -194,8 +194,8 @@ importers:
         specifier: ^3.12.0
         version: 3.12.0(@types/react-dom@19.3.0(@types/react@19.3.4))(@types/react@19.3.4)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       '@inertiajs/vite':
-        specifier: ^3.8.0
-        version: 3.11.0(@voidzero-dev/vite-plus-core@8.3.8001(@types/node@26.6.12)(jiti@2.7.0)(typescript@5.9.3))
+        specifier: ^3.12.0
+        version: 3.12.0(@voidzero-dev/vite-plus-core@8.3.8001(@types/node@26.6.12)(jiti@2.7.0)(typescript@5.9.3))
       '@tailwindcss/vite':
         specifier: ^4.3.3
         version: 4.3.5(@voidzero-dev/vite-plus-core@8.3.8001(@types/node@26.6.12)(jiti@2.7.0)(typescript@5.9.3))
@@ -286,14 +286,6 @@ packages:
   '@blazediff/core@1.10.0':
     resolution: {integrity: sha512-AOQff0zgR7cGsZL+4E7hVkmujoPUpm0J9xzWGWZj5wCjd3gmxESXAPfKyuzs93VdpQNFhHlBhfOjrcZ+XTERtQ==}
 
-  '@inertiajs/core@3.11.0':
-    resolution: {integrity: sha512-YDqkKHsTiDUKofVzE3p6IduuU1u0ZwmheSpk2AZP6Eig3ZwhTlchDiLbUhFUCd138naqlhjRh2rTxIXeKrnmOQ==}
-    peerDependencies:
-      axios: ^1.15.2
-    peerDependenciesMeta:
-      axios:
-        optional: true
-
   '@inertiajs/core@3.12.0':
     resolution: {integrity: sha512-lYJ/6LBHZaLfkUfClIlu01uYtBvaJcwopypMTiqTndlO29nK2WhCW4CaFPlpA2CsXz7xm0ZqwSAVdQC2v7fJYw==}
     peerDependencies:
@@ -318,8 +310,8 @@ packages:
       '@types/react-dom':
         optional: true
 
-  '@inertiajs/vite@3.11.0':
-    resolution: {integrity: sha512-BQDD++BbQ/Q7U2E3yPGYki/vkwC+pT2DNUXUItrGeMefLy8aBaJXftF979+hupU/V3rfXf1RpGZZRi+BcQ5jRQ==}
+  '@inertiajs/vite@3.12.0':
+    resolution: {integrity: sha512-G2AAJ0m1gXtoNbLijG58NUTWq3Jr2+LkafZZU/mpw7YyVLfVOcWmXLl1xq9D21ca6fRlsKA7yDEANWIu3jsC8w==}
     peerDependencies:
       vite: ^7.0.0 || ^8.0.0
 
@@ -1659,12 +1651,6 @@ snapshots:
 
   '@blazediff/core@1.10.0': {}
 
-  '@inertiajs/core@3.11.0':
-    dependencies:
-      '@jridgewell/trace-mapping': 0.3.31
-      es-toolkit: 1.53.2
-      laravel-precognition: 2.1.1
-
   '@inertiajs/core@3.12.0':
     dependencies:
       '@jridgewell/trace-mapping': 0.3.31
@@ -1684,9 +1670,9 @@ snapshots:
     transitivePeerDependencies:
       - axios
 
-  '@inertiajs/vite@3.11.0(@voidzero-dev/vite-plus-core@8.3.8001(@types/node@26.6.12)(jiti@2.7.0)(typescript@5.9.3))':
+  '@inertiajs/vite@3.12.0(@voidzero-dev/vite-plus-core@8.3.8001(@types/node@26.6.12)(jiti@2.7.0)(typescript@5.9.3))':
     dependencies:
-      '@inertiajs/core': 3.11.0
+      '@inertiajs/core': 3.12.0
       '@jridgewell/remapping': 2.3.5
       magic-string: 0.30.21
       tinyglobby: 0.2.17
