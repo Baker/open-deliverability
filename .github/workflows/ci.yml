@@ -166,3 +166,11 @@ jobs:
             - uses: actions/dependency-review-action@v5
               with:
                   fail-on-severity: high
+
+    cleanup-scripts:
+        name: Cleanup scripts
+        runs-on: ubuntu-slim
+        steps:
+            - uses: actions/checkout@v7
+            - run: shellcheck -x -P scripts/ci scripts/ci/*.sh
+            - run: node --test scripts/__tests__/*.test.mjs
