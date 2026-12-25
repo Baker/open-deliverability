@@ -32,16 +32,16 @@
         "tailwindcss": "^4.3.3",
         "typescript": "^5.9.3",
         "vgpu": "^0.6.0",
-        "vite": "npm:@voidzero-dev/vite-plus-core@8.3.8001"
+        "vite": "npm:@voidzero-dev/vite-plus-core@8.4.0"
     },
     "devDependencies": {
         "@types/node": "^26.6.12",
         "@vgpu/wgsl": "^0.6.0",
-        "@vitest/coverage-v8": "5.1.1",
+        "@vitest/coverage-v8": "5.1.2",
         "concurrently": "^10.0.6",
         "happy-dom": "^21.0.4",
         "laravel-vite-plugin": "^3.2.0",
-        "vite-plus": "1.8.0",
+        "vite-plus": "1.9.0",
         "vitest": "5.1.2"
     },
     "engines": {
