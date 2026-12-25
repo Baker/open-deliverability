@@ -1,0 +1,3 @@
+# Dummy webhook signing fixture from the webhook auth tests. The value is
+# built at runtime now; this fingerprint is the commit that first added it.
+bd7e57636d2d962de74b500d3fc164b52126f6f6:tests/feature/webhook_auth_test.go:generic-api-key:22
