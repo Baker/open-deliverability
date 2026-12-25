@@ -28,6 +28,7 @@ export default defineConfig({
         wgslVitePlugin(),
     ]),
     test: {
+        include: ['resources/js/**/*.test.{ts,tsx}'],
         coverage: {
             provider: 'v8',
             reporter: ['text', 'text-summary'],
