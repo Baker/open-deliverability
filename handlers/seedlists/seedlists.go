@@ -1,8 +1,7 @@
 package seedlists
 
 import (
-	"net/http"
-
+	"go.laravel.com/auth"
 	"go.laravel.com/inertia"
 	"go.laravel.com/model"
 	"go.laravel.com/web"
@@ -12,11 +11,11 @@ import (
 )
 
 func Show(r *web.Request) *web.Response {
-	user := models.CurrentUser(r)
-	teamID, ok := user.TeamID()
-	if !ok {
-		return web.Abort(http.StatusForbidden)
+	if err := auth.Authorize(r, models.UseTeam()); err != nil {
+		return web.Fail(err)
 	}
+	user := models.CurrentUser(r)
+	teamID, _ := user.TeamID()
 
 	addresses, err := actions.EnsureSeedAddresses(r, teamID)
 	if err != nil {

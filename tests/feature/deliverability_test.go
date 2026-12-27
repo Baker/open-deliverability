@@ -36,7 +36,8 @@ func TestRegistrationCreatesATeamAndTriggerAddress(t *testing.T) {
 	client := tests.New(t)
 
 	client.Post("/register", url.Values{
-		"name":                  {"Ada Lovelace"},
+		"first_name":            {"Ada"},
+		"last_name":             {"Lovelace"},
 		"email":                 {"ada@example.com"},
 		"password":              {"password123"},
 		"password_confirmation": {"password123"},

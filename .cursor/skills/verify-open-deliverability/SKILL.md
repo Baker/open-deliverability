@@ -1,11 +1,11 @@
 ---
 name: verify-open-deliverability
-description: Drive the Open Deliverability web app in a browser against an isolated local server and prove a user-facing change. Use when a change touches pages, routes, login, monitors, groups, seed tests, or admin blocklists and the proof has to be what a signed-in user sees.
+description: Drive the Open Deliverability web app in a browser against an isolated local server and prove a user-facing change. Use when a change touches pages, routes, login, account settings, monitors, groups, seed tests, or admin blocklists and the proof has to be what a signed-in user sees.
 ---
 
 # Verify Open Deliverability
 
-Open Deliverability is a web app. A person signs in and watches sending IPs and domains, groups them, and reads seed-test placement. The helper drives that UI in headless Chromium against a server this run started. Feature recipes live in [features/README.md](features/README.md). Read the index, then the feature file, before driving.
+Open Deliverability is a web app. A person signs in, can change their name, email, and password, can turn on two-factor authentication, and watches sending IPs and domains, groups them, and reads seed-test placement. Settings, the theme switch, and Log out sit in the account menu at the bottom of the sidebar. The helper drives that UI in headless Chromium against a server this run started. Feature recipes live in [features/README.md](features/README.md). Read the index, then the feature file, before driving.
 
 The binary is `.cursor/skills/verify-open-deliverability/bin/control-open-deliverability`. Run it from the repo root. It installs Playwright 1.62.0 into that directory on first use. That release uses the Chromium build already cached on this machine.
 
@@ -73,7 +73,7 @@ The browser is headless Chromium at 1280×800, so the desktop sidebar is visible
 
 `--role` and `--name` use the accessible name, exact match. Hidden duplicates, such as the mobile header, are ignored. A command that matches more than one visible element fails. Scope a control inside an open dialog with `--within-role dialog --within-name "<dialog heading>"`. Scope a sidebar link with `--within-role navigation`. Password inputs and other fields whose accessible name comes from a label use `--label`.
 
-`browser text` prints the `<main>` text. `browser see` waits until the named element is visible and exits non-zero otherwise. `browser missing` fails when that element is still visible. `browser download` clicks a link and saves the file the browser receives. `browser upload --label "CSV file" --file <path>` sets a file input. `browser select --label "Group" --option "Add a group"` chooses a visible option in a `<select>`. `browser wait --ms 61000` pauses for that many milliseconds. `browser goto` fails on a status outside 200-399 unless `--expect-status` names the status the recipe expects. Paths are relative to the repo root. Proof files must stay under `storage/framework/verify-artifacts/`.
+`browser text` prints the `<main>` text. `browser see` waits until the named element is visible and exits non-zero otherwise. `browser missing` fails when that element is still visible. `browser download` clicks a link and saves the file the browser receives. `browser upload --label "CSV file" --file <path>` sets a file input. `browser select --label "Group" --option "Add a group"` chooses a visible option in a `<select>`. `browser wait --ms 61000` pauses for that many milliseconds. `browser remember-setup-key` reads the authenticator setup key from the current page. `browser fill --label "Authentication code" --totp` fills the current six-digit code for that remembered key. `browser see-recovery-codes` fails unless the security page shows eight distinct recovery codes. `browser see-seed-triggers` fails unless the page shows four distinct `@seed.example.com` addresses, and remembers them. `browser see-seed-triggers-replaced` fails unless the page now shows four different trigger addresses. `browser check-seed-csv --path <file>` fails unless that download lists the same four trigger addresses. `browser open-verification-link` opens the latest email confirmation link written to this run's server log. The isolated server uses the app's log mailer, so that link is the message a person would open. `browser goto` fails on a status outside 200-399 unless `--expect-status` names the status the recipe expects. Paths are relative to the repo root. Proof files must stay under `storage/framework/verify-artifacts/`.
 
 Read a row back from the isolated database with a single `SELECT`. `--expect` fails the command when no printed line equals that text:
 
@@ -108,7 +108,7 @@ A proof shows the user action and the state it produced:
 .cursor/skills/verify-open-deliverability/bin/control-open-deliverability cleanup
 ```
 
-Cleanup sends `SIGTERM` to the server process group recorded at launch, the DNS stub, and the browser process this run started. It does not kill by process name. It then deletes only that run's directory under `/tmp/open-deliverability-verify/`. It does not delete `storage/framework/verify-artifacts/`, `public/hot`, `public/build`, or `storage/database.sqlite`.
+Cleanup sends `SIGTERM` to the server process group recorded at launch, the DNS stub, and the browser process this run started. If one of those processes is still alive after a short wait, cleanup sends `SIGKILL`. It does not kill by process name. It then deletes only that run's directory under `/tmp/open-deliverability-verify/`. It does not delete `storage/framework/verify-artifacts/`, `public/hot`, `public/build`, or `storage/database.sqlite`.
 
 Run cleanup after a failed launch attempt too, so a half-started server is not left on the port. Launch already does this when readiness fails after the process has started.
 

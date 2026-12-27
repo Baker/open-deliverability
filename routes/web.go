@@ -5,6 +5,7 @@ import (
 
 	"go.laravel.com/auth"
 	"go.laravel.com/config"
+	laravelmiddleware "go.laravel.com/middleware"
 	"go.laravel.com/routing"
 	"go.laravel.com/web"
 
@@ -24,6 +25,7 @@ import (
 	"app/handlers/monitoredipimports"
 	"app/handlers/monitoredips"
 	"app/handlers/monitorimports"
+	"app/handlers/passwordconfirmations"
 	"app/handlers/registrations"
 	"app/handlers/seedaddresses"
 	"app/handlers/seedaddressrotations"
@@ -33,6 +35,14 @@ import (
 	"app/handlers/seedlists"
 	"app/handlers/seedtests"
 	"app/handlers/sessions"
+	"app/handlers/twofactor"
+	"app/handlers/twofactorchallenges"
+	"app/handlers/twofactorconfirmations"
+	"app/handlers/twofactorrecoverycodes"
+	"app/handlers/userprofiles"
+	"app/handlers/usersecurity"
+	"app/handlers/usersettings"
+	"app/handlers/verification"
 	"app/handlers/welcome"
 	"app/middleware"
 )
@@ -45,10 +55,36 @@ func Web(route *routing.Router, cfg *config.Config) {
 	guests.Post("/login", sessions.Store)
 	guests.Get("/register", registrations.Create).Name("register")
 	guests.Post("/register", registrations.Store)
+	guests.Get("/two-factor-challenge", twofactorchallenges.Create).Name("two-factor.challenge")
+	guests.Post("/two-factor-challenge", twofactorchallenges.Store)
 
 	signedIn := route.Middleware(auth.Authenticate{})
 	signedIn.Post("/logout", sessions.Destroy).Name("logout")
 	signedIn.Get("/dashboard", dashboard.Show).Name("dashboard")
+	signedIn.Get("/confirm-password", passwordconfirmations.Create).Name("password.confirm")
+	signedIn.Post("/confirm-password", passwordconfirmations.Store).Middleware(laravelmiddleware.ThrottlePerMinute(5))
+
+	signedIn.Get("/user/settings", usersettings.Show).Name("user.settings")
+	signedIn.Post("/user/profile", userprofiles.Update).Name("user.profile")
+	signedIn.Post("/user/email", usersettings.Update).Name("user.email")
+	signedIn.Get("/email/verify", verification.Notice).Name("verification.notice")
+	signedIn.Post("/email/verification-notification", verification.Resend).
+		Middleware(laravelmiddleware.ThrottlePerMinute(6).WithBucket("verification-resend")).
+		Name("verification.send")
+	signedIn.Get("/email/verify/{id}/{hash}", verification.Verify).
+		Middleware(laravelmiddleware.ThrottlePerMinute(6).WithBucket("verification-verify")).
+		Name("verification.verify")
+
+	security := signedIn.Middleware(auth.RequirePassword{})
+	security.Get("/user/security", usersecurity.Show).Name("user.security")
+	security.Post("/user/password", usersecurity.Update).Name("user.password")
+	security.Post("/user/security/two-factor", twofactor.Store).Name("two-factor.store")
+	security.Post("/user/security/two-factor/confirm", twofactorconfirmations.Store).Name("two-factor.confirm")
+	security.Post("/user/security/two-factor/recovery-codes", twofactorrecoverycodes.Store).Name("two-factor.recovery-codes")
+	security.Delete("/user/security/two-factor", twofactor.Destroy).Name("two-factor.destroy")
+	security.Get("/settings/two-factor", func(r *web.Request) *web.Response {
+		return web.RedirectRoute("user.security")
+	})
 
 	signedIn.Get("/groups", groups.Index).Name("groups.index")
 	signedIn.Post("/groups", groups.Store).Name("groups.store")

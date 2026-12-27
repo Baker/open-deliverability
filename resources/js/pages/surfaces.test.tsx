@@ -2,9 +2,14 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 
 import SeedInboxes from './Admin/SeedInboxes';
+import ConfirmPassword from './Auth/ConfirmPassword';
 import Login from './Auth/Login';
 import Register from './Auth/Register';
+import TwoFactorChallenge from './Auth/TwoFactorChallenge';
 import Dashboard from './Dashboard';
+import VerifyEmail from './Auth/VerifyEmail';
+import Security from './User/Security';
+import Settings from './User/Settings';
 import ErrorPage from './Error';
 import Groups from './Groups/Index';
 import GroupShow from './Groups/Show';
@@ -25,7 +30,46 @@ describe('pages render their main states', () => {
     it('renders the public and account pages', () => {
         expect(renderToStaticMarkup(<Welcome laravelVersion="0.3.0" />)).toContain('Laravel Go 0.3.0');
         expect(renderToStaticMarkup(<Login />)).toContain('Log in');
-        expect(renderToStaticMarkup(<Register />)).toContain('Create an account');
+        expect(renderToStaticMarkup(<Login status="Please sign in again." />)).toContain('Please sign in again.');
+        expect(renderToStaticMarkup(<Register />)).toContain('First name');
+        expect(renderToStaticMarkup(<Register />)).toContain('Last name');
+        expect(renderToStaticMarkup(<ConfirmPassword />)).toContain('Confirm your password');
+        expect(renderToStaticMarkup(<TwoFactorChallenge />)).toContain('Two-factor authentication');
+        expect(
+            renderToStaticMarkup(<Settings email="ada@example.com" verified first_name="Ada" last_name="Lovelace" />),
+        ).toContain('Update name');
+        expect(
+            renderToStaticMarkup(<Settings email="ada@example.com" verified first_name="Ada" last_name="Lovelace" />),
+        ).toContain('href="/user/security"');
+        expect(renderToStaticMarkup(<Security enabled={false} setup={null} recoveryCodes={null} />)).toContain(
+            'href="/user/settings"',
+        );
+        expect(
+            renderToStaticMarkup(<Settings email="ada@example.com" verified first_name="Ada" last_name="Lovelace" />),
+        ).toContain('Update email');
+        expect(
+            renderToStaticMarkup(
+                <Settings email="ada@example.com" verified={false} first_name={null} last_name={null} />,
+            ),
+        ).toContain('Resend confirmation link');
+        expect(renderToStaticMarkup(<VerifyEmail email="ada@example.com" />)).toContain('Confirm your email');
+        expect(renderToStaticMarkup(<Security enabled={false} setup={null} recoveryCodes={null} />)).toContain(
+            'Enable two-factor authentication',
+        );
+        expect(
+            renderToStaticMarkup(
+                <Security enabled={false} setup={{ qrCode: '<svg></svg>', key: 'SETUPKEY' }} recoveryCodes={null} />,
+            ),
+        ).toContain('SETUPKEY');
+        expect(
+            renderToStaticMarkup(<Security enabled setup={null} recoveryCodes={['aaaa-bbbb', 'cccc-dddd']} />),
+        ).toContain('aaaa-bbbb');
+        expect(renderToStaticMarkup(<Security enabled setup={null} recoveryCodes={[]} />)).toContain(
+            'No recovery codes remain',
+        );
+        expect(renderToStaticMarkup(<Security enabled={false} setup={null} recoveryCodes={null} />)).toContain(
+            'Update password',
+        );
         expect(renderToStaticMarkup(<ErrorPage error={{ status: 404, message: 'Not found' }} />)).toContain(
             'Not found',
         );

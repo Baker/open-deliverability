@@ -1,9 +1,9 @@
 package groups
 
 import (
-	"net/http"
 	"strings"
 
+	"go.laravel.com/auth"
 	"go.laravel.com/inertia"
 	"go.laravel.com/model"
 	"go.laravel.com/validation"
@@ -41,10 +41,10 @@ func (f *GroupForm) Rules(r *web.Request) (validation.Rules, error) {
 }
 
 func Index(r *web.Request) *web.Response {
-	teamID, ok := models.CurrentUser(r).TeamID()
-	if !ok {
-		return web.Abort(http.StatusForbidden)
+	if err := auth.Authorize(r, models.UseTeam()); err != nil {
+		return web.Fail(err)
 	}
+	teamID, _ := models.CurrentUser(r).TeamID()
 
 	rows, err := model.Query[models.Group]().
 		WhereEq("team_id", teamID).
@@ -60,10 +60,10 @@ func Index(r *web.Request) *web.Response {
 }
 
 func Store(r *web.Request) *web.Response {
-	teamID, ok := models.CurrentUser(r).TeamID()
-	if !ok {
-		return web.Abort(http.StatusForbidden)
+	if err := auth.Authorize(r, models.UseTeam()); err != nil {
+		return web.Fail(err)
 	}
+	teamID, _ := models.CurrentUser(r).TeamID()
 	form, err := r.Validate[GroupForm]()
 	if err != nil {
 		return web.Fail(err)
@@ -124,6 +124,9 @@ func Update(r *web.Request) *web.Response {
 	if failed != nil {
 		return failed
 	}
+	if err := auth.Authorize(r, models.UpdateGroup(&group)); err != nil {
+		return web.Fail(err)
+	}
 	form, err := r.Validate[GroupForm]()
 	if err != nil {
 		return web.Fail(err)
@@ -143,6 +146,9 @@ func Destroy(r *web.Request) *web.Response {
 	if failed != nil {
 		return failed
 	}
+	if err := auth.Authorize(r, models.DeleteGroup(&group)); err != nil {
+		return web.Fail(err)
+	}
 	if err := model.Delete(r, &group); err != nil {
 		return web.Fail(err)
 	}
@@ -151,12 +157,15 @@ func Destroy(r *web.Request) *web.Response {
 }
 
 func Find(r *web.Request) (models.Group, *web.Response) {
-	teamID, ok := models.CurrentUser(r).TeamID()
-	if !ok {
-		return models.Group{}, web.Abort(http.StatusForbidden)
+	if err := auth.Authorize(r, models.UseTeam()); err != nil {
+		return models.Group{}, web.Fail(err)
 	}
+	teamID, _ := models.CurrentUser(r).TeamID()
 	group, err := model.Query[models.Group]().WhereEq("team_id", teamID).FromRoute(r, "group")
 	if err != nil {
+		return models.Group{}, web.Fail(err)
+	}
+	if err := auth.Authorize(r, models.ViewGroup(&group)); err != nil {
 		return models.Group{}, web.Fail(err)
 	}
 	return group, nil

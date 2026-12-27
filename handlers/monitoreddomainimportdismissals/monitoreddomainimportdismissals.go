@@ -3,6 +3,7 @@ package monitoreddomainimportdismissals
 import (
 	"net/http"
 
+	"go.laravel.com/auth"
 	"go.laravel.com/model"
 	"go.laravel.com/web"
 
@@ -11,16 +12,19 @@ import (
 )
 
 func Store(r *web.Request) *web.Response {
-	user := models.CurrentUser(r)
-	teamID, ok := user.TeamID()
-	if !ok {
-		return web.Abort(http.StatusForbidden)
+	if err := auth.Authorize(r, models.UseTeam()); err != nil {
+		return web.Fail(err)
 	}
+	user := models.CurrentUser(r)
+	teamID, _ := user.TeamID()
 	imp, err := model.Query[models.MonitorImport]().
 		WhereEq("team_id", teamID).
 		WhereEq("kind", actions.ImportKindDomain).
 		FromRoute(r, "monitor_import")
 	if err != nil {
+		return web.Fail(err)
+	}
+	if err := auth.Authorize(r, models.UpdateMonitorImport(&imp)); err != nil {
 		return web.Fail(err)
 	}
 	latest, err := actions.LatestMonitorImport(r, teamID, actions.ImportKindDomain)

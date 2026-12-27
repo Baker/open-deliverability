@@ -6,6 +6,7 @@ import (
 	"strconv"
 	"strings"
 
+	"go.laravel.com/auth"
 	"go.laravel.com/inertia"
 	"go.laravel.com/model"
 	"go.laravel.com/queue"
@@ -38,8 +39,8 @@ func (f *StartIPImport) Rules() validation.Rules {
 }
 
 func Create(r *web.Request) *web.Response {
-	if _, ok := models.CurrentUser(r).TeamID(); !ok {
-		return web.Abort(http.StatusForbidden)
+	if err := auth.Authorize(r, models.UseTeam()); err != nil {
+		return web.Fail(err)
 	}
 	return inertia.Render("Monitors/ImportUpload", inertia.Props{
 		"kind":    "ip",
@@ -50,10 +51,10 @@ func Create(r *web.Request) *web.Response {
 }
 
 func Store(r *web.Request) *web.Response {
-	teamID, ok := models.CurrentUser(r).TeamID()
-	if !ok {
-		return web.Abort(http.StatusForbidden)
+	if err := auth.Authorize(r, models.UseTeam()); err != nil {
+		return web.Fail(err)
 	}
+	teamID, _ := models.CurrentUser(r).TeamID()
 	form, err := r.Validate[UploadIPImport]()
 	if err != nil {
 		return web.Fail(err)
@@ -121,6 +122,9 @@ func Update(r *web.Request) *web.Response {
 	if failed != nil {
 		return failed
 	}
+	if err := auth.Authorize(r, models.UpdateMonitorImport(&imp)); err != nil {
+		return web.Fail(err)
+	}
 	if imp.Status != actions.ImportDraft {
 		return web.Redirect("/monitored-ips/imports/" + strconv.FormatInt(imp.ID, 10))
 	}
@@ -158,15 +162,18 @@ func Update(r *web.Request) *web.Response {
 }
 
 func findImport(r *web.Request) (models.MonitorImport, *web.Response) {
-	teamID, ok := models.CurrentUser(r).TeamID()
-	if !ok {
-		return models.MonitorImport{}, web.Abort(http.StatusForbidden)
+	if err := auth.Authorize(r, models.UseTeam()); err != nil {
+		return models.MonitorImport{}, web.Fail(err)
 	}
+	teamID, _ := models.CurrentUser(r).TeamID()
 	imp, err := model.Query[models.MonitorImport]().
 		WhereEq("team_id", teamID).
 		WhereEq("kind", actions.ImportKindIP).
 		FromRoute(r, "monitor_import")
 	if err != nil {
+		return models.MonitorImport{}, web.Fail(err)
+	}
+	if err := auth.Authorize(r, models.ViewMonitorImport(&imp)); err != nil {
 		return models.MonitorImport{}, web.Fail(err)
 	}
 	return imp, nil

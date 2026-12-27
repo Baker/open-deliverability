@@ -1,8 +1,10 @@
 package models
 
 import (
+	"context"
 	"time"
 
+	"go.laravel.com/auth"
 	"go.laravel.com/crypt"
 	"go.laravel.com/db"
 )
@@ -31,6 +33,15 @@ type SeedAddress struct {
 	UpdatedAt time.Time `json:"updated_at"`
 
 	Team *Team `json:"team,omitzero" model:"belongs_to"`
+}
+
+func RotateSeedAddress(address *SeedAddress) auth.Ability[User] {
+	return func(_ context.Context, user *User) error {
+		if err := belongsToTeam(user, address.TeamID); err != nil {
+			return err
+		}
+		return auth.Allow(user.CanRotateSeedAddresses())
+	}
 }
 
 type SeedTest struct {
@@ -75,4 +86,10 @@ type SeedPlacement struct {
 
 	SeedTest  *SeedTest  `json:"seed_test,omitzero" model:"belongs_to"`
 	SeedInbox *SeedInbox `json:"seed_inbox,omitzero" model:"belongs_to"`
+}
+
+func ViewSeedTest(test *SeedTest) auth.Ability[User] {
+	return func(_ context.Context, user *User) error {
+		return belongsToTeam(user, test.TeamID)
+	}
 }

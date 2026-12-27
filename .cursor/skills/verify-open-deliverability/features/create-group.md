@@ -5,7 +5,7 @@ Create a group lets a signed-in person name a set of monitors and open that set.
 ## Sub-features
 
 - `group-empty` shows the empty list.
-- `group-save` stores a name and description and shows the group on the list and its own page.
+- `group-save` stores a required name and an optional description, then shows the group on the list and its own page.
 - `group-duplicate` refuses a second group with the same name.
 
 ## How to get to it (user POV)
@@ -13,6 +13,7 @@ Create a group lets a signed-in person name a set of monitors and open that set.
 - Choose `Groups` in the sidebar, under `Monitors`.
 - Open `/groups`.
 - On a monitor page with no groups yet, choose `Edit`, then choose `Create one`.
+- On an import review, select a ready row, open the cog, choose `Add a group`, and save a `New group` name.
 
 ## Driving it with control-open-deliverability
 

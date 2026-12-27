@@ -20,7 +20,8 @@ func TestASecondRegistrantIsNotTheOperator(t *testing.T) {
 	client := tests.New(t)
 
 	client.Post("/register", url.Values{
-		"name":                  {"Ada Lovelace"},
+		"first_name":            {"Ada"},
+		"last_name":             {"Lovelace"},
 		"email":                 {"ada@example.com"},
 		"password":              {"password123"},
 		"password_confirmation": {"password123"},
@@ -28,7 +29,8 @@ func TestASecondRegistrantIsNotTheOperator(t *testing.T) {
 	client.Post("/logout", nil).AssertRedirect("/login")
 
 	client.Post("/register", url.Values{
-		"name":                  {"Grace Hopper"},
+		"first_name":            {"Grace"},
+		"last_name":             {"Hopper"},
 		"email":                 {"grace@example.com"},
 		"password":              {"password123"},
 		"password_confirmation": {"password123"},
@@ -42,7 +44,8 @@ func TestASecondRegistrantIsNotTheOperator(t *testing.T) {
 func TestLocalAccountsSeedAfterASelfSignupOperator(t *testing.T) {
 	client := tests.New(t)
 	client.Post("/register", url.Values{
-		"name":                  {"Ada Lovelace"},
+		"first_name":            {"Ada"},
+		"last_name":             {"Lovelace"},
 		"email":                 {"ada@example.com"},
 		"password":              {"password123"},
 		"password_confirmation": {"password123"},
@@ -63,7 +66,7 @@ func TestLocalAccountsSeedAfterASelfSignupOperator(t *testing.T) {
 
 func TestAFailedSignupLeavesNoTeam(t *testing.T) {
 	client := tests.New(t)
-	form := actions.Registration{Name: "Ada", Email: "ada@example.com", Password: "password"}
+	form := actions.Registration{FirstName: "Ada", LastName: "Lovelace", Email: "ada@example.com", Password: "password"}
 	if _, err := actions.Register(client.Context(), form); err != nil {
 		t.Fatal(err)
 	}

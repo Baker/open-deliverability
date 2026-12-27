@@ -3,10 +3,15 @@ import type { ReactNode } from 'react';
 
 import { pageLayout } from '../../components/Layout';
 
-export default function Login() {
+export default function Login({ status }: { status?: unknown }) {
     return (
         <div className="mx-auto max-w-md">
             <h1 className="font-serif text-3xl">Log in</h1>
+            {typeof status === 'string' && status !== '' && (
+                <p className="mt-4 rounded-md border border-stone-200 bg-white px-4 py-3 text-sm text-stone-700 dark:border-stone-800 dark:bg-stone-900 dark:text-stone-300">
+                    {status}
+                </p>
+            )}
             <Form action="/login" method="post" className="mt-8 space-y-4">
                 {({ errors, processing }) => (
                     <>

@@ -1,8 +1,7 @@
 package seedaddressrotations
 
 import (
-	"net/http"
-
+	"go.laravel.com/auth"
 	"go.laravel.com/inertia"
 	"go.laravel.com/web"
 
@@ -11,11 +10,10 @@ import (
 )
 
 func Store(r *web.Request) *web.Response {
-	user := models.CurrentUser(r)
-	teamID, ok := user.TeamID()
-	if !ok || !user.CanRotateSeedAddresses() {
-		return web.Abort(http.StatusForbidden)
+	if err := auth.Authorize(r, models.RotateSeedAddresses()); err != nil {
+		return web.Fail(err)
 	}
+	teamID, _ := models.CurrentUser(r).TeamID()
 
 	if _, err := actions.RotateSeedAddresses(r, teamID); err != nil {
 		return web.Fail(err)

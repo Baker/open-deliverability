@@ -43,9 +43,11 @@ Each feature file starts with an H1 title and one paragraph describing the user-
 
 ## Features
 
-- [Log in](./log-in.md) covers the home page, `/login`, a wrong password, and the dashboard after a real sign-in.
+- [Log in](./log-in.md) covers the home page, `/login`, a wrong password, the dashboard after a real sign-in, and the account button on that dashboard.
+- [User settings](./user-settings.md) covers changing the name and email, confirming the new address, changing the password, and the vertical Settings and Security tabs.
+- [Two-factor authentication](./two-factor.md) covers password confirmation, authenticator setup, a challenged login, turning two-factor off, and the vertical Settings and Security tabs on the security page.
 - [Add an IP address](./add-ip.md) covers the empty list, a saved address, a rejected address, and removing it.
-- [Add a domain](./add-domain.md) covers the empty list, a saved domain, and a rejected name.
+- [Add a domain](./add-domain.md) covers the empty list, a saved domain, a rejected name, and removing it.
 - [Import IP addresses](./import-ips.md) covers a CSV range, the review tables, a row label and group, the addresses that land on the list, and dismissing the import banner until the next IP import.
 - [Import domains](./import-domains.md) covers a CSV URL, the normalized host, a row label and group, a rejected domain, and dismissing the import banner until the next domain import.
 - [Import history](./import-history.md) covers the empty combined history page, a finished import, a later draft, IP and domain rows together, and opening those imports again.

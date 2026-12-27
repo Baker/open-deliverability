@@ -16,6 +16,8 @@ Add an IP address lets a signed-in person put a sending address on their list, s
 - Open a saved IP, then choose the `IP addresses` link above the heading.
 - On a group with no IP addresses to add, choose the `Monitors` link.
 - Open `/monitored-ips`.
+- On the IP import page, choose `IP addresses`.
+- On an IP import review, choose `IP addresses`. After that import finishes, choose `Back to IP addresses`.
 
 ## Driving it with control-open-deliverability
 
@@ -42,6 +44,7 @@ Preconditions:
 - `203.0.113.10` is the documentation address this recipe uses. `unknown` means no blocklist check has run. Check now belongs to the listing-history recipe, which uses the verification DNS stub.
 - The first saved address is `/monitored-ips/1` only on a fresh database. If the remove step cannot open that URL, the database was not at the baseline.
 - The monitor's `Remove` control and the dialog's `Remove` control share a name. Confirm with `--within-role dialog`.
-- This recipe opens the list from the sidebar. The dashboard link, the monitor breadcrumb, the group `Monitors` link, and `/monitored-ips` are other ways in.
+- This recipe opens the list from the sidebar. The dashboard link, the monitor breadcrumb, the group `Monitors` link, the import pages, and `/monitored-ips` are other ways in.
+- After a rejected submit, the Address field's accessible name includes the error. Open `/monitored-ips` again before filling `Address`.
 - `Monitors` starts expanded. If `IP addresses` is not visible, choose the `Monitors` button before the link.
 - A fresh launch has no IP import, so this list has no import banner. The banner and `Dismiss` belong to the import IP addresses recipe.

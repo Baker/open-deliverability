@@ -38,13 +38,15 @@ func Options() laravel.Options {
 			m.Web.Append(auth.Session[models.User]{})
 
 			m.Web.Append(inertia.Middleware{
-				Share:     share,
-				ErrorPage: "Error",
+				Share:          share,
+				ErrorPage:      "Error",
+				EncryptHistory: true,
 			})
+			m.Web.Append(middleware.HistoryEncryption{})
 		},
 		Views: resources.Views,
 		Errors: web.Errors{
-			DontFlash: []string{"query_zone"},
+			DontFlash: []string{"query_zone", "password", "password_confirmation", "current_password", "code"},
 		},
 
 		Drivers:    []db.Driver{sqlite.Driver},
@@ -66,10 +68,13 @@ func share(r *web.Request) (inertia.Props, error) {
 	var account any
 	if user := models.CurrentUser(r); user != nil {
 		account = map[string]any{
-			"id":       user.ID,
-			"name":     user.Name,
-			"email":    user.Email,
-			"is_admin": user.IsAdmin,
+			"id":           user.ID,
+			"name":         user.Name,
+			"first_name":   user.FirstName,
+			"last_name":    user.LastName,
+			"display_name": user.DisplayName(),
+			"email":        user.Email,
+			"is_admin":     user.IsAdmin,
 		}
 	}
 

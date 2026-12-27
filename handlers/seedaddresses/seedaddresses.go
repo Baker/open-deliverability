@@ -3,6 +3,7 @@ package seedaddresses
 import (
 	"net/http"
 
+	"go.laravel.com/auth"
 	"go.laravel.com/db"
 	"go.laravel.com/inertia"
 	"go.laravel.com/model"
@@ -13,11 +14,10 @@ import (
 )
 
 func Store(r *web.Request) *web.Response {
-	user := models.CurrentUser(r)
-	teamID, ok := user.TeamID()
-	if !ok || !user.CanRotateSeedAddresses() {
-		return web.Abort(http.StatusForbidden)
+	if err := auth.Authorize(r, models.RotateSeedAddresses()); err != nil {
+		return web.Fail(err)
 	}
+	teamID, _ := models.CurrentUser(r).TeamID()
 
 	current, err := model.Query[models.SeedAddress]().
 		WhereEq("team_id", teamID).
@@ -27,6 +27,9 @@ func Store(r *web.Request) *web.Response {
 		if db.IsNotFound(err) {
 			return web.Abort(http.StatusNotFound)
 		}
+		return web.Fail(err)
+	}
+	if err := auth.Authorize(r, models.RotateSeedAddress(&current)); err != nil {
 		return web.Fail(err)
 	}
 

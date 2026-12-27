@@ -1,6 +1,6 @@
 # Group membership
 
-Group membership lets a signed-in person put a saved IP into a group, take it out, and see that membership on the group list. The monitor Edit dialog saves the checked groups. An import row can attach the new addresses to a group.
+Group membership lets a signed-in person put a saved IP into a group, take it out, and see that address on the group page. The group list shows the member count. The monitor Edit dialog saves the checked groups. An import row can attach the new addresses to a group.
 
 ## Sub-features
 
@@ -17,6 +17,9 @@ Group membership lets a signed-in person put a saved IP into a group, take it ou
 - On that group page, choose the member `Remove` to take the IP out.
 - Open a saved IP, choose `Edit`, check the group, and save.
 - On an import review, select a ready row, open the cog, and save a group. The import attaches that group.
+- Open a group, choose `Choose a domain`, pick the domain, and add it. The same page removes a domain member.
+- Open a saved domain, choose `Edit`, check the group, and save.
+- On a domain import review, select a ready row, open the cog, and save a group. The import attaches that group.
 
 ## Driving it with control-open-deliverability
 

@@ -1,11 +1,14 @@
 import { Form, Link, usePage } from '@inertiajs/react';
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 
 import { toggleTheme } from '../theme';
 
 type User = {
     id: number;
     name: string;
+    first_name: string | null;
+    last_name: string | null;
+    display_name: string;
     email: string;
     is_admin: boolean;
 };
@@ -114,7 +117,7 @@ export function pageLayout(page: ReactNode) {
 
 function isMarketing(url: string) {
     const path = pathOf(url);
-    return path === '/' || path === '/login' || path === '/register';
+    return path === '/' || path === '/login' || path === '/register' || path === '/two-factor-challenge';
 }
 
 function PublicHeader({ name, user }: { name: string; user: User | null }) {
@@ -205,17 +208,8 @@ function Navigation({ user, url, onNavigate }: { user: User; url: string; onNavi
                     </>
                 )}
             </div>
-            <div className="flex shrink-0 flex-col gap-1 pt-4">
-                <ThemeToggle />
-                <Form action="/logout" method="post">
-                    <button
-                        type="submit"
-                        onClick={onNavigate}
-                        className="w-full rounded-md px-3 py-2 text-left text-stone-500 hover:bg-stone-100 hover:text-stone-800 dark:text-stone-400 dark:hover:bg-stone-800 dark:hover:text-stone-200"
-                    >
-                        Log out
-                    </button>
-                </Form>
+            <div className="shrink-0 pt-4">
+                <AccountMenu user={user} url={url} onNavigate={onNavigate} />
             </div>
         </nav>
     );
@@ -286,6 +280,73 @@ function NavLink({
         >
             {children}
         </Link>
+    );
+}
+
+function AccountMenu({ user, url, onNavigate }: { user: User; url: string; onNavigate: () => void }) {
+    const [open, setOpen] = useState(false);
+    const root = useRef<HTMLDivElement>(null);
+
+    useEffect(() => {
+        if (!open) return;
+        const close = (event: MouseEvent) => {
+            if (!root.current?.contains(event.target as Node)) setOpen(false);
+        };
+        const onKey = (event: KeyboardEvent) => {
+            if (event.key === 'Escape') setOpen(false);
+        };
+        document.addEventListener('mousedown', close);
+        document.addEventListener('keydown', onKey);
+        return () => {
+            document.removeEventListener('mousedown', close);
+            document.removeEventListener('keydown', onKey);
+        };
+    }, [open]);
+
+    return (
+        <div ref={root} className="relative">
+            {open && (
+                <div
+                    role="menu"
+                    className="absolute right-0 bottom-full left-0 z-50 mb-2 flex flex-col gap-1 rounded-lg bg-white p-1 shadow-lg ring-1 ring-stone-950/10 dark:bg-stone-900 dark:shadow-none dark:ring-white/10"
+                >
+                    <Link
+                        href="/user/settings"
+                        role="menuitem"
+                        aria-current={current(url, '/user/settings') ? 'page' : undefined}
+                        onClick={() => {
+                            setOpen(false);
+                            onNavigate();
+                        }}
+                        className={`rounded-md px-3 py-2 ${current(url, '/user/settings') ? 'bg-stone-100 dark:bg-stone-800' : 'hover:bg-stone-100 dark:hover:bg-stone-800'}`}
+                    >
+                        Settings
+                    </Link>
+                    <ThemeToggle />
+                    <div className="border-t border-stone-200 pt-1 dark:border-stone-800">
+                        <Form action="/logout" method="post">
+                            <button
+                                type="submit"
+                                role="menuitem"
+                                onClick={onNavigate}
+                                className="w-full rounded-md px-3 py-2 text-left text-stone-500 hover:bg-stone-100 hover:text-stone-800 dark:text-stone-400 dark:hover:bg-stone-800 dark:hover:text-stone-200"
+                            >
+                                Log out
+                            </button>
+                        </Form>
+                    </div>
+                </div>
+            )}
+            <button
+                type="button"
+                aria-expanded={open}
+                aria-haspopup="menu"
+                onClick={() => setOpen((value) => !value)}
+                className="flex w-full min-w-0 items-center rounded-md px-3 py-2 text-left hover:bg-stone-100 dark:hover:bg-stone-800"
+            >
+                <span className="truncate">{user.display_name}</span>
+            </button>
+        </div>
     );
 }
 
@@ -364,6 +425,7 @@ function inMonitors(url: string) {
 function current(url: string, href: string) {
     const path = pathOf(url);
     if (href === '/dashboard') return path === '/dashboard';
+    if (href === '/user/settings') return path.startsWith('/user/');
     return path === href || path.startsWith(`${href}/`);
 }
 

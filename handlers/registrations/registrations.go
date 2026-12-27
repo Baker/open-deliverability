@@ -14,7 +14,8 @@ import (
 )
 
 type SignUp struct {
-	Name                 string `json:"name"`
+	FirstName            string `json:"first_name"`
+	LastName             string `json:"last_name"`
 	Email                string `json:"email" transform:"lowercase"`
 	Password             string `json:"password"`
 	PasswordConfirmation string `json:"password_confirmation"`
@@ -22,7 +23,8 @@ type SignUp struct {
 
 func (f *SignUp) Rules() validation.Rules {
 	return validation.For(f,
-		rule.Field(&f.Name, rule.Required, rule.Max(255)),
+		rule.Field(&f.FirstName, rule.Required, rule.Max(255)),
+		rule.Field(&f.LastName, rule.Required, rule.Max(255)),
 		rule.Field(&f.Email, rule.Required, rule.Email, model.Unique[models.User]()),
 		rule.Field(&f.Password, rule.Required, rule.Min(8), hash.Password, rule.Confirmed),
 	)
@@ -39,9 +41,10 @@ func Store(r *web.Request) *web.Response {
 	}
 
 	user, err := actions.Register(r, actions.Registration{
-		Name:     form.Name,
-		Email:    form.Email,
-		Password: form.Password,
+		FirstName: form.FirstName,
+		LastName:  form.LastName,
+		Email:     form.Email,
+		Password:  form.Password,
 	})
 	if err != nil {
 		return web.Fail(err)

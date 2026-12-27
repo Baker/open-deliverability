@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 import { spawn, spawnSync } from 'node:child_process';
+import crypto from 'node:crypto';
 import dgram from 'node:dgram';
 import fs from 'node:fs';
 import net from 'node:net';
@@ -162,11 +163,17 @@ async function cleanup() {
     if (state.dnsPid) killTree(state.dnsPid);
     if (state.pid) killTree(state.pid);
     await sleep(300);
-    if (state.pid && alive(state.pid)) {
-        try {
-            process.kill(-state.pid, 'SIGKILL');
-        } catch {
-            // already gone
+    for (const pid of [state.browserPid, state.dnsPid, state.pid]) {
+        if (pid && alive(pid)) {
+            try {
+                process.kill(-pid, 'SIGKILL');
+            } catch {
+                try {
+                    process.kill(pid, 'SIGKILL');
+                } catch {
+                    // already gone
+                }
+            }
         }
     }
     const socket = path.join(home, 'browser.sock');
@@ -217,7 +224,7 @@ async function browser(argv) {
         if (token.startsWith('--')) {
             const key = token.slice(2);
             const value = argv[i + 1];
-            if (key === 'aria' && (value === undefined || value.startsWith('--'))) {
+            if ((key === 'aria' || key === 'totp') && (value === undefined || value.startsWith('--'))) {
                 flags[key] = 'true';
             } else {
                 if (value === undefined || value.startsWith('--')) throw new Error(`${token} needs a value`);
@@ -245,6 +252,7 @@ async function daemon() {
     const browser = await chromium.launch({ headless: true });
     const context = await browser.newContext({ viewport: { width: 1280, height: 800 } });
     const page = await context.newPage();
+    const memory = { setupKey: '', seedTriggers: [] };
     let chain = Promise.resolve();
     const socketPath = path.join(home, 'browser.sock');
     fs.rmSync(socketPath, { force: true });
@@ -257,7 +265,7 @@ async function daemon() {
             const line = buf.slice(0, nl);
             buf = '';
             chain = chain
-                .then(() => act(page, state, line))
+                .then(() => act(page, state, memory, line))
                 .then(
                     (result) => socket.end(`${JSON.stringify({ ok: true, ...result })}\n`),
                     (error) => socket.end(`${JSON.stringify({ ok: false, error: String(error.message || error) })}\n`),
@@ -268,10 +276,17 @@ async function daemon() {
         server.listen(socketPath, () => resolve());
         server.on('error', reject);
     });
+    const stop = async () => {
+        server.close();
+        await browser.close().catch(() => {});
+        process.exit(0);
+    };
+    process.on('SIGTERM', stop);
+    process.on('SIGINT', stop);
     await new Promise(() => {});
 }
 
-async function act(page, state, line) {
+async function act(page, state, memory, line) {
     const msg = JSON.parse(line);
     if (msg.op === 'goto') {
         const target = msg.url?.startsWith('http') ? msg.url : new URL(msg.url || '/', state.url).toString();
@@ -314,7 +329,8 @@ async function act(page, state, line) {
             return { url: page.url() };
         }
         if (msg.op === 'fill') {
-            await locator.fill(msg.value ?? '');
+            const value = msg.totp ? currentTotp(memory.setupKey) : (msg.value ?? '');
+            await locator.fill(value);
             return { url: page.url(), filled: msg.name };
         }
         if (msg.op === 'select') {
@@ -333,6 +349,62 @@ async function act(page, state, line) {
     if (msg.op === 'text') {
         const text = await page.locator('main').innerText();
         return { url: page.url(), text };
+    }
+    if (msg.op === 'open-verification-link') {
+        const log = fs.readFileSync(state.log, 'utf8');
+        const matches = [...log.matchAll(/https?:\/\/[^"\\\s]+\/email\/verify\/[^"\\\s]+/g)];
+        if (matches.length === 0) throw new Error('no verification link in the server log');
+        const target = matches.at(-1)[0];
+        const response = await page.goto(target, { waitUntil: 'networkidle' });
+        const status = response?.status() ?? 0;
+        if (status < 200 || status >= 400) throw new Error(`verification link returned ${status}`);
+        return { url: page.url(), status, text: target };
+    }
+    if (msg.op === 'see-seed-triggers' || msg.op === 'see-seed-triggers-replaced') {
+        const text = await page.locator('main').innerText();
+        const found = [
+            ...new Set([...text.matchAll(/\b[a-f0-9]+@seed\.example\.com\b/gi)].map((match) => match[0].toLowerCase())),
+        ];
+        if (found.length !== 4) throw new Error(`expected 4 trigger addresses on the page, found ${found.length}`);
+        if (msg.op === 'see-seed-triggers-replaced') {
+            if (memory.seedTriggers.length !== 4)
+                throw new Error('remember the trigger addresses before checking the rotation');
+            const leftover = found.filter((address) => memory.seedTriggers.includes(address));
+            if (leftover.length > 0) throw new Error(`rotation left ${leftover.join(', ')} on the page`);
+        }
+        memory.seedTriggers = found;
+        return { url: page.url(), text: found.join('\n') };
+    }
+    if (msg.op === 'check-seed-csv') {
+        const file = outputPath(msg.path);
+        const rows = fs.readFileSync(file, 'utf8').trim().split(/\r?\n/);
+        if (rows[0] !== 'address,kind,provider') throw new Error('seed CSV header is wrong');
+        const triggers = rows
+            .slice(1)
+            .filter((row) => row.endsWith(',trigger,'))
+            .map((row) => row.split(',')[0].toLowerCase());
+        if (triggers.length !== 4 || triggers.some((address) => !/^[a-f0-9]+@seed\.example\.com$/.test(address))) {
+            throw new Error('seed CSV does not list four trigger addresses');
+        }
+        if (memory.seedTriggers.length === 4 && triggers.some((address) => !memory.seedTriggers.includes(address))) {
+            throw new Error('seed CSV trigger addresses do not match the page');
+        }
+        return { url: page.url(), text: triggers.join('\n') };
+    }
+    if (msg.op === 'see-recovery-codes') {
+        const text = await page.locator('main').innerText();
+        const found = [
+            ...new Set([...text.matchAll(/\b[a-z0-9]{5}-[a-z0-9]{5}\b/gi)].map((match) => match[0].toLowerCase())),
+        ];
+        if (found.length !== 8) throw new Error(`expected 8 recovery codes on the page, found ${found.length}`);
+        return { url: page.url(), text: found.join('\n') };
+    }
+    if (msg.op === 'remember-setup-key') {
+        const text = await page.locator('main').innerText();
+        const match = text.match(/setup key:\s*([A-Z2-7]+)/i);
+        if (!match) throw new Error('the setup key is not on this page');
+        memory.setupKey = match[1].toUpperCase();
+        return { url: page.url(), text: 'remembered setup key' };
     }
     if (msg.op === 'url') return { url: page.url(), text: page.url() };
     if (msg.op === 'download') {
@@ -375,6 +447,35 @@ async function act(page, state, line) {
         return { url: page.url(), text: dest };
     }
     throw new Error(`unknown browser command ${msg.op}`);
+}
+
+function currentTotp(secret) {
+    if (!secret) throw new Error('remember the setup key before filling a two-factor code');
+    const key = decodeBase32(secret);
+    const counter = Math.floor(Date.now() / 1000 / 30);
+    const buf = Buffer.alloc(8);
+    buf.writeUInt32BE(Math.floor(counter / 0x100000000), 0);
+    buf.writeUInt32BE(counter >>> 0, 4);
+    const hmac = crypto.createHmac('sha1', key).update(buf).digest();
+    const offset = hmac[hmac.length - 1] & 0xf;
+    const code = ((hmac[offset] & 0x7f) << 24) | (hmac[offset + 1] << 16) | (hmac[offset + 2] << 8) | hmac[offset + 3];
+    return String(code % 1_000_000).padStart(6, '0');
+}
+
+function decodeBase32(input) {
+    const alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
+    const cleaned = input.replace(/=+$/g, '').toUpperCase();
+    let bits = '';
+    for (const ch of cleaned) {
+        const index = alphabet.indexOf(ch);
+        if (index === -1) throw new Error('the setup key is not valid base32');
+        bits += index.toString(2).padStart(5, '0');
+    }
+    const bytes = [];
+    for (let i = 0; i + 8 <= bits.length; i += 8) {
+        bytes.push(parseInt(bits.slice(i, i + 8), 2));
+    }
+    return Buffer.from(bytes);
 }
 
 function locate(page, msg) {

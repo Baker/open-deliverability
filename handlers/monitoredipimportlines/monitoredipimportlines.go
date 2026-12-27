@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"strings"
 
+	"go.laravel.com/auth"
 	"go.laravel.com/model"
 	"go.laravel.com/validation"
 	"go.laravel.com/validation/rule"
@@ -69,15 +70,18 @@ func Destroy(r *web.Request) *web.Response {
 }
 
 func findDraftImport(r *web.Request) (models.MonitorImport, *web.Response) {
-	teamID, ok := models.CurrentUser(r).TeamID()
-	if !ok {
-		return models.MonitorImport{}, web.Abort(http.StatusForbidden)
+	if err := auth.Authorize(r, models.UseTeam()); err != nil {
+		return models.MonitorImport{}, web.Fail(err)
 	}
+	teamID, _ := models.CurrentUser(r).TeamID()
 	imp, err := model.Query[models.MonitorImport]().
 		WhereEq("team_id", teamID).
 		WhereEq("kind", actions.ImportKindIP).
 		FromRoute(r, "monitor_import")
 	if err != nil {
+		return models.MonitorImport{}, web.Fail(err)
+	}
+	if err := auth.Authorize(r, models.UpdateMonitorImport(&imp)); err != nil {
 		return models.MonitorImport{}, web.Fail(err)
 	}
 	if imp.Status != actions.ImportDraft {

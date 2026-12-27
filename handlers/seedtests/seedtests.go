@@ -1,8 +1,7 @@
 package seedtests
 
 import (
-	"net/http"
-
+	"go.laravel.com/auth"
 	"go.laravel.com/inertia"
 	"go.laravel.com/model"
 	"go.laravel.com/web"
@@ -11,10 +10,10 @@ import (
 )
 
 func Index(r *web.Request) *web.Response {
-	teamID, ok := models.CurrentUser(r).TeamID()
-	if !ok {
-		return web.Abort(http.StatusForbidden)
+	if err := auth.Authorize(r, models.UseTeam()); err != nil {
+		return web.Fail(err)
 	}
+	teamID, _ := models.CurrentUser(r).TeamID()
 	tests, err := model.Query[models.SeedTest]().
 		WhereEq("team_id", teamID).
 		WithCount("placements").
@@ -27,12 +26,15 @@ func Index(r *web.Request) *web.Response {
 }
 
 func Show(r *web.Request) *web.Response {
-	teamID, ok := models.CurrentUser(r).TeamID()
-	if !ok {
-		return web.Abort(http.StatusForbidden)
+	if err := auth.Authorize(r, models.UseTeam()); err != nil {
+		return web.Fail(err)
 	}
+	teamID, _ := models.CurrentUser(r).TeamID()
 	test, err := model.Query[models.SeedTest]().WhereEq("team_id", teamID).FromRoute(r, "seed_test")
 	if err != nil {
+		return web.Fail(err)
+	}
+	if err := auth.Authorize(r, models.ViewSeedTest(&test)); err != nil {
 		return web.Fail(err)
 	}
 	placements, err := model.Query[models.SeedPlacement]().

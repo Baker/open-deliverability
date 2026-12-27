@@ -30,18 +30,28 @@ func TestLoginLogoutAndTheRateLimit(t *testing.T) {
 	client.Get("/login").AssertOK().AssertInertia("Auth/Login")
 	client.Get("/register").AssertOK().AssertInertia("Auth/Register")
 	client.Post("/register", url.Values{
-		"name":                  {"Ada Lovelace"},
+		"first_name":            {"Ada"},
+		"last_name":             {"Lovelace"},
 		"email":                 {"not-an-email"},
 		"password":              {"short"},
 		"password_confirmation": {"different"},
 	}).AssertInvalid("email", "password")
 
 	client.Post("/register", url.Values{
-		"name":                  {"Ada Lovelace"},
+		"first_name":            {"Ada"},
+		"last_name":             {"Lovelace"},
 		"email":                 {"ada@example.com"},
 		"password":              {"password"},
 		"password_confirmation": {"password"},
 	}).AssertRedirect("/dashboard")
+
+	registered, err := model.Query[models.User]().WhereEq("email", "ada@example.com").First(client.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if registered.FirstName == nil || *registered.FirstName != "Ada" || registered.LastName == nil || *registered.LastName != "Lovelace" {
+		t.Fatal("expected the signup name")
+	}
 
 	client.Post("/logout", nil).AssertRedirect("/login")
 	client.Get("/dashboard").AssertRedirect("/login")
@@ -377,7 +387,7 @@ func (deletingDNS) Lookup(ctx context.Context, host string) ([]netip.Addr, error
 
 func TestADuplicateSignupAndAMissingMailboxFailThePoll(t *testing.T) {
 	client := tests.New(t)
-	form := actions.Registration{Name: "Ada", Email: "ada@example.com", Password: "password"}
+	form := actions.Registration{FirstName: "Ada", LastName: "Lovelace", Email: "ada@example.com", Password: "password"}
 	user, err := actions.Register(client.Context(), form)
 	if err != nil {
 		t.Fatal(err)

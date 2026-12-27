@@ -4,6 +4,7 @@ import (
 	"net/http"
 	"strings"
 
+	"go.laravel.com/auth"
 	"go.laravel.com/inertia"
 	"go.laravel.com/model"
 	"go.laravel.com/validation"
@@ -28,10 +29,10 @@ func (f *StoreDomain) Rules() validation.Rules {
 }
 
 func Index(r *web.Request) *web.Response {
-	teamID, ok := models.CurrentUser(r).TeamID()
-	if !ok {
-		return web.Abort(http.StatusForbidden)
+	if err := auth.Authorize(r, models.UseTeam()); err != nil {
+		return web.Fail(err)
 	}
+	teamID, _ := models.CurrentUser(r).TeamID()
 	domains, err := model.Query[models.MonitoredDomain]().WhereEq("team_id", teamID).OrderBy("domain").OrderBy("id").Paginate(r, r.Page(50))
 	if err != nil {
 		return web.Fail(err)
@@ -44,10 +45,10 @@ func Index(r *web.Request) *web.Response {
 }
 
 func Store(r *web.Request) *web.Response {
-	teamID, ok := models.CurrentUser(r).TeamID()
-	if !ok {
-		return web.Abort(http.StatusForbidden)
+	if err := auth.Authorize(r, models.UseTeam()); err != nil {
+		return web.Fail(err)
 	}
+	teamID, _ := models.CurrentUser(r).TeamID()
 	form, err := r.Validate[StoreDomain]()
 	if err != nil {
 		return web.Fail(err)
@@ -116,6 +117,9 @@ func Update(r *web.Request) *web.Response {
 	if failed != nil {
 		return failed
 	}
+	if err := auth.Authorize(r, models.UpdateMonitoredDomain(&domain)); err != nil {
+		return web.Fail(err)
+	}
 	form, err := r.Validate[UpdateDomain]()
 	if err != nil {
 		return web.Fail(err)
@@ -162,6 +166,9 @@ func Destroy(r *web.Request) *web.Response {
 	if failed != nil {
 		return failed
 	}
+	if err := auth.Authorize(r, models.DeleteMonitoredDomain(&domain)); err != nil {
+		return web.Fail(err)
+	}
 	if err := model.Delete(r, &domain); err != nil {
 		return web.Fail(err)
 	}
@@ -170,12 +177,15 @@ func Destroy(r *web.Request) *web.Response {
 }
 
 func findDomain(r *web.Request) (models.MonitoredDomain, *web.Response) {
-	teamID, ok := models.CurrentUser(r).TeamID()
-	if !ok {
-		return models.MonitoredDomain{}, web.Abort(http.StatusForbidden)
+	if err := auth.Authorize(r, models.UseTeam()); err != nil {
+		return models.MonitoredDomain{}, web.Fail(err)
 	}
+	teamID, _ := models.CurrentUser(r).TeamID()
 	domain, err := model.Query[models.MonitoredDomain]().WhereEq("team_id", teamID).FromRoute(r, "monitored_domain")
 	if err != nil {
+		return models.MonitoredDomain{}, web.Fail(err)
+	}
+	if err := auth.Authorize(r, models.ViewMonitoredDomain(&domain)); err != nil {
 		return models.MonitoredDomain{}, web.Fail(err)
 	}
 	return domain, nil

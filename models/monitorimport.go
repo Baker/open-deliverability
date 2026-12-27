@@ -1,8 +1,10 @@
 package models
 
 import (
+	"context"
 	"time"
 
+	"go.laravel.com/auth"
 	"go.laravel.com/db"
 )
 
@@ -42,4 +44,14 @@ type MonitorImportRow struct {
 	UpdatedAt       time.Time `json:"updated_at"`
 
 	Import *MonitorImport `json:"import,omitzero" model:"belongs_to,foreign_key=monitor_import_id"`
+}
+
+func ViewMonitorImport(imp *MonitorImport) auth.Ability[User] {
+	return func(_ context.Context, user *User) error {
+		return belongsToTeam(user, imp.TeamID)
+	}
+}
+
+func UpdateMonitorImport(imp *MonitorImport) auth.Ability[User] {
+	return ViewMonitorImport(imp)
 }

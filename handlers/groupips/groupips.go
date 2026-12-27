@@ -3,6 +3,7 @@ package groupips
 import (
 	"net/http"
 
+	"go.laravel.com/auth"
 	"go.laravel.com/inertia"
 	"go.laravel.com/model"
 	"go.laravel.com/validation"
@@ -25,6 +26,9 @@ func Store(r *web.Request) *web.Response {
 	group, failed := groups.Find(r)
 	if failed != nil {
 		return failed
+	}
+	if err := auth.Authorize(r, models.UpdateGroup(&group)); err != nil {
+		return web.Fail(err)
 	}
 	form, err := r.Validate[StoreIP]()
 	if err != nil {
@@ -81,6 +85,9 @@ func Destroy(r *web.Request) *web.Response {
 	group, failed := groups.Find(r)
 	if failed != nil {
 		return failed
+	}
+	if err := auth.Authorize(r, models.UpdateGroup(&group)); err != nil {
+		return web.Fail(err)
 	}
 	ip, err := model.Related[models.MonitoredIP](&group, "ips").FromRoute(r, "monitored_ip")
 	if err != nil {

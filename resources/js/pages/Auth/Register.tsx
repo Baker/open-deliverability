@@ -13,7 +13,8 @@ export default function Register() {
             <Form action="/register" method="post" className="mt-8 space-y-4">
                 {({ errors, processing }) => (
                     <>
-                        <Field label="Name" name="name" type="text" error={errors.name} />
+                        <Field label="First name" name="first_name" type="text" error={errors.first_name} />
+                        <Field label="Last name" name="last_name" type="text" error={errors.last_name} />
                         <Field label="Email" name="email" type="email" error={errors.email} />
                         <Field label="Password" name="password" type="password" error={errors.password} />
                         <Field

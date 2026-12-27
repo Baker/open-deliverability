@@ -20,9 +20,14 @@ import (
 const SeedAddressCount = 4
 
 type Registration struct {
-	Name     string
-	Email    string
-	Password string
+	FirstName string
+	LastName  string
+	Email     string
+	Password  string
+}
+
+func (form Registration) FullName() string {
+	return strings.TrimSpace(form.FirstName + " " + form.LastName)
 }
 
 func Register(ctx context.Context, form Registration) (models.User, error) {
@@ -49,13 +54,18 @@ func register(ctx context.Context, form Registration, hashed string) (models.Use
 		return models.User{}, err
 	}
 
-	team := models.Team{Name: form.Name}
+	name := form.FullName()
+	team := models.Team{Name: name}
 	if err := model.Create(ctx, &team); err != nil {
 		return models.User{}, err
 	}
 
+	first := strings.TrimSpace(form.FirstName)
+	last := strings.TrimSpace(form.LastName)
 	user := models.User{
-		Name:          form.Name,
+		Name:          name,
+		FirstName:     &first,
+		LastName:      &last,
 		Email:         form.Email,
 		Password:      hashed,
 		CurrentTeamID: &team.ID,
@@ -79,17 +89,19 @@ const LocalPassword = "password"
 // LocalAccounts are the operator and the regular account used in local development.
 func LocalAccounts() []LocalAccount {
 	return []LocalAccount{
-		{Name: "Admin", Email: "admin@example.com", Team: "Admin", Admin: true},
-		{Name: "Regular User", Email: "user@example.com", Team: "Regular", Admin: false},
+		{Name: "Admin User", FirstName: "Admin", LastName: "User", Email: "admin@example.com", Team: "Admin", Admin: true},
+		{Name: "Regular User", FirstName: "Regular", LastName: "User", Email: "user@example.com", Team: "Regular", Admin: false},
 	}
 }
 
 // LocalAccount is one local development login.
 type LocalAccount struct {
-	Name  string
-	Email string
-	Team  string
-	Admin bool
+	Name      string
+	FirstName string
+	LastName  string
+	Email     string
+	Team      string
+	Admin     bool
 }
 
 // EnsureLocalUsers creates any missing local accounts and their trigger addresses.
@@ -131,8 +143,12 @@ func EnsureLocalUser(ctx context.Context, account LocalAccount) (bool, error) {
 		if err != nil {
 			return err
 		}
+		first := account.FirstName
+		last := account.LastName
 		_, err = factories.User.Create(ctx, func(user *models.User) {
 			user.Name = account.Name
+			user.FirstName = &first
+			user.LastName = &last
 			user.Email = account.Email
 			user.Password = hashed
 			user.IsAdmin = admin
