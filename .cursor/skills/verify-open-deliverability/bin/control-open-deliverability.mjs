@@ -224,7 +224,10 @@ async function browser(argv) {
         if (token.startsWith('--')) {
             const key = token.slice(2);
             const value = argv[i + 1];
-            if ((key === 'aria' || key === 'totp') && (value === undefined || value.startsWith('--'))) {
+            if (
+                (key === 'aria' || key === 'totp' || key === 'contains') &&
+                (value === undefined || value.startsWith('--'))
+            ) {
                 flags[key] = 'true';
             } else {
                 if (value === undefined || value.startsWith('--')) throw new Error(`${token} needs a value`);
@@ -250,7 +253,10 @@ async function daemon() {
     const home = resolveHome(true);
     const state = JSON.parse(fs.readFileSync(path.join(home, 'state.json'), 'utf8'));
     const browser = await chromium.launch({ headless: true });
-    const context = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+    const context = await browser.newContext({
+        viewport: { width: 1280, height: 800 },
+        permissions: ['clipboard-read', 'clipboard-write'],
+    });
     const page = await context.newPage();
     const memory = { setupKey: '', seedTriggers: [] };
     let chain = Promise.resolve();
@@ -425,7 +431,7 @@ async function act(page, state, memory, line) {
         await locator.click();
         const download = await downloadPromise;
         await download.saveAs(dest);
-        return { url: page.url(), text: dest };
+        return { url: page.url(), text: `${dest}\n${download.suggestedFilename()}` };
     }
     if (msg.op === 'snapshot') {
         const dest = outputPath(msg.path);
@@ -496,7 +502,7 @@ function locate(page, msg) {
             exact: Boolean(msg['within-name']),
         });
     }
-    if (msg.text) return root.getByText(msg.text, { exact: true }).filter({ visible: true });
+    if (msg.text) return root.getByText(msg.text, { exact: msg.contains !== 'true' }).filter({ visible: true });
     if (msg.label) return root.getByLabel(msg.label, { exact: true }).filter({ visible: true });
     if (!msg.role || !msg.name) throw new Error(`${msg.op} needs --role and --name, --label, or --text`);
     return root.getByRole(msg.role, { name: msg.name, exact: true }).filter({ visible: true });

@@ -33,6 +33,7 @@ Preconditions:
 - Every Edit button is named `Edit`. Filter to `PSBL` before clicking Edit.
 - The query zone field is a password input. Fill it with `--label "Query zone"`.
 - The stored query zone is encrypted. Assert that `query_zone` is not null, and that the page shows the mask rather than `paid.psbl.surriel.com`.
+- Saving the query zone shows the toast `Blocklist saved.` The mask and the database row are the proof.
 - Wait for the `Dashboard` heading after `Log in`. A click that returns before the session exists sends the next visit to `/login`.
 - After the 403 page there is no sidebar. Open `/dashboard`, open the account menu with `Regular - User`, then choose `Log out`. That control is a menu item.
 - Admin seed inboxes stay off this map. Adding an inbox needs a real mailbox this harness does not have.

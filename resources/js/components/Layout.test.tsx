@@ -8,6 +8,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 const page = vi.hoisted(() => ({
     props: {
         name: 'Open Deliverability',
+        status: undefined as unknown,
         auth: {
             user: null as {
                 id: number;
@@ -89,6 +90,7 @@ beforeEach(() => {
     root = createRoot(host);
     page.props.auth.team = null;
     page.props.auth.teams = [];
+    page.props.status = undefined;
 });
 
 afterEach(() => {
@@ -152,6 +154,15 @@ describe('layout', () => {
         expect(html).toContain('Team');
         expect(html).toContain('Members');
         expect(html).toContain('Saved.');
+        expect(html).toContain('role="status"');
+        expect(html).not.toContain('mb-6 rounded-md border border-emerald-200');
+        render(<Layout>Hi</Layout>);
+        expect(host.querySelector('[role="status"]')?.textContent).toContain('Saved.');
+        const dismiss = host.querySelector('button[aria-label="Dismiss"]');
+        act(() => {
+            if (dismiss instanceof HTMLButtonElement) dismiss.click();
+        });
+        expect(host.querySelector('[role="status"]')).toBeNull();
         expect(html).toMatch(/href="\/dashboard"[^>]*>Open Deliverability/);
         expect(html).not.toMatch(/href="\/"[^>]*>Open Deliverability/);
         expect(html).toMatch(/aria-current="page"[^>]*href="\/monitored-ips"/);
@@ -166,6 +177,17 @@ describe('layout', () => {
             const layout = Page.layout;
             if (layout) expect(renderToStaticMarkup(layout('Hi'))).toContain('Hi');
         }
+    });
+
+    it('shows a session status as a toast on the login page', () => {
+        page.props.auth.user = null;
+        page.props.status = 'The page expired. Please try again.';
+        page.flash = {};
+        page.url = '/login';
+        const html = renderToStaticMarkup(<Layout>Hi</Layout>);
+        expect(html).toContain('The page expired. Please try again.');
+        expect(html).toContain('role="status"');
+        page.props.status = undefined;
     });
 
     it('opens the menu over the page and closes it again', () => {

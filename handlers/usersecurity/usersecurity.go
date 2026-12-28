@@ -8,6 +8,7 @@ import (
 	"go.laravel.com/validation/rule"
 	"go.laravel.com/web"
 
+	"app/actions"
 	"app/middleware"
 	"app/models"
 )
@@ -49,14 +50,28 @@ func Show(r *web.Request) *web.Response {
 	}
 
 	var recoveryCodes any
+	var generatedAt any
+	var filename any
+	var remaining any
 	if credentials := user.TwoFactorCredentials(); credentials != nil {
-		recoveryCodes = credentials.RecoveryCodes()
+		codes := credentials.RecoveryCodes()
+		remaining = len(codes)
+		if at := user.RecoveryCodesGeneratedTime(); at != nil {
+			generatedAt = at.UTC().Format("2006-01-02T15:04:05Z07:00")
+			filename = actions.RecoveryCodesFilename(r, user, *at)
+		}
+		if reveal, _ := r.Session().Value[bool]("reveal_recovery_codes"); reveal {
+			recoveryCodes = codes
+		}
 	}
 
 	return inertia.Render("User/Security", inertia.Props{
-		"enabled":       auth.HasTwoFactor(user),
-		"setup":         setup,
-		"recoveryCodes": recoveryCodes,
+		"enabled":                  auth.HasTwoFactor(user),
+		"setup":                    setup,
+		"recoveryCodes":            recoveryCodes,
+		"recoveryCodesGeneratedAt": generatedAt,
+		"recoveryCodesFilename":    filename,
+		"recoveryCodesRemaining":   remaining,
 	})
 }
 

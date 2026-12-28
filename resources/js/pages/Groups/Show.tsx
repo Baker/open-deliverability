@@ -1,3 +1,4 @@
+import { ChevronDownIcon } from '@heroicons/react/16/solid';
 import { Form, Link } from '@inertiajs/react';
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 
@@ -6,6 +7,24 @@ import EditorDialog from '../../components/EditorDialog';
 import { pageLayout } from '../../components/Layout';
 import Status from '../../components/Status';
 import { displayName } from '../../displayName';
+import {
+    backLinkClass,
+    bodyTextClass,
+    chipClass,
+    emptyClass,
+    errorClass,
+    fieldClass,
+    iconClass,
+    labelClass,
+    labelTextClass,
+    leadClass,
+    listClass,
+    listRowClass,
+    pageClass,
+    pageTitleClass,
+    primaryButtonClass,
+    sectionTitleClass,
+} from '../../ui';
 
 type IP = { id: number; label: string; address: string; last_status: string };
 type Domain = { id: number; label: string; domain: string; last_status: string };
@@ -18,21 +37,18 @@ type Props = {
 
 export default function Show({ group, available_ips, available_domains }: Props) {
     return (
-        <div className="space-y-12">
-            <div>
-                <p className="text-sm">
-                    <Link
-                        href="/groups"
-                        className="text-stone-500 hover:text-stone-800 dark:text-stone-400 dark:hover:text-stone-200"
-                    >
+        <div className={pageClass}>
+            <div className="flex flex-col gap-3">
+                <p className={bodyTextClass}>
+                    <Link href="/groups" className={backLinkClass}>
                         Groups
                     </Link>
                 </p>
-                <div className="mt-3 flex items-start justify-between gap-4">
-                    <div className="min-w-0">
-                        <h1 className="font-serif text-3xl">{displayName(group.name)}</h1>
+                <div className="flex items-start justify-between gap-4">
+                    <div className="flex min-w-0 flex-col gap-2">
+                        <h1 className={pageTitleClass}>{displayName(group.name)}</h1>
                         {group.description && (
-                            <p className="mt-2 max-w-xl text-sm leading-6 whitespace-pre-wrap text-pretty text-stone-600 dark:text-stone-400">
+                            <p className={`max-w-xl leading-6 whitespace-pre-wrap ${leadClass}`}>
                                 {group.description}
                             </p>
                         )}
@@ -41,37 +57,29 @@ export default function Show({ group, available_ips, available_domains }: Props)
                         <EditorDialog title="Edit group" action={`/groups/${group.id}`}>
                             {({ errors }) => (
                                 <>
-                                    <label className="block text-sm">
-                                        <span className="font-medium text-stone-700 dark:text-stone-300">Name</span>
+                                    <label className={labelClass}>
+                                        <span className={labelTextClass}>Name</span>
                                         <input
                                             key={group.name}
                                             name="name"
                                             defaultValue={displayName(group.name)}
                                             aria-invalid={errors.name ? true : undefined}
-                                            className="mt-1 w-full rounded-md border border-stone-300 bg-white px-3 py-2 dark:border-stone-700 dark:bg-stone-950"
+                                            className={`mt-1 ${fieldClass}`}
                                         />
-                                        {errors.name && (
-                                            <span className="mt-1 block text-sm text-red-700 dark:text-red-300">
-                                                {errors.name}
-                                            </span>
-                                        )}
+                                        {errors.name && <span className={errorClass}>{errors.name}</span>}
                                     </label>
-                                    <label className="mt-3 block text-sm">
-                                        <span className="font-medium text-stone-700 dark:text-stone-300">
-                                            Description
-                                        </span>
+                                    <label className={`mt-4 ${labelClass}`}>
+                                        <span className={labelTextClass}>Description</span>
                                         <textarea
                                             key={group.description ?? ''}
                                             name="description"
                                             rows={4}
                                             defaultValue={group.description ?? ''}
                                             aria-invalid={errors.description ? true : undefined}
-                                            className="mt-1 w-full rounded-md border border-stone-300 bg-white px-3 py-2 dark:border-stone-700 dark:bg-stone-950"
+                                            className={`mt-1 ${fieldClass}`}
                                         />
                                         {errors.description && (
-                                            <span className="mt-1 block text-sm text-red-700 dark:text-red-300">
-                                                {errors.description}
-                                            </span>
+                                            <span className={errorClass}>{errors.description}</span>
                                         )}
                                     </label>
                                 </>
@@ -84,8 +92,8 @@ export default function Show({ group, available_ips, available_domains }: Props)
                 </div>
             </div>
 
-            <section>
-                <h2 className="font-serif text-2xl">IP addresses</h2>
+            <section className="flex flex-col gap-4">
+                <h2 className={sectionTitleClass}>IP addresses</h2>
                 <AddMember
                     key={memberKey(available_ips)}
                     action={`/groups/${group.id}/ips`}
@@ -116,8 +124,8 @@ export default function Show({ group, available_ips, available_domains }: Props)
                 />
             </section>
 
-            <section>
-                <h2 className="font-serif text-2xl">Domains</h2>
+            <section className="flex flex-col gap-4">
+                <h2 className={sectionTitleClass}>Domains</h2>
                 <AddMember
                     key={memberKey(available_domains)}
                     action={`/groups/${group.id}/domains`}
@@ -182,7 +190,7 @@ function AddMember({
 
     if (options.length === 0) {
         return (
-            <p className="mt-4 text-sm text-stone-600 dark:text-stone-400">
+            <p className={leadClass}>
                 {empty}{' '}
                 <Link href={catalog} className="underline hover:text-stone-800 dark:hover:text-stone-200">
                     Monitors
@@ -196,7 +204,7 @@ function AddMember({
         <Form
             action={action}
             method="post"
-            className="mt-4 rounded-lg border border-stone-200 bg-white p-4 dark:border-stone-800 dark:bg-stone-900 dark:inset-ring dark:inset-ring-white/5"
+            className="flex flex-col gap-3"
         >
             {({ errors, processing }) => (
                 <div className="flex flex-col gap-3 sm:flex-row sm:items-start">
@@ -211,7 +219,7 @@ function AddMember({
                     <button
                         type="submit"
                         disabled={processing || chosen.length === 0}
-                        className="w-full shrink-0 rounded-md border border-stone-900 bg-stone-900 px-4 py-2 text-sm text-white hover:border-stone-700 hover:bg-stone-700 disabled:opacity-60 sm:mt-6 sm:w-auto dark:border-stone-100 dark:hover:border-stone-300 dark:bg-stone-100 dark:text-stone-900 dark:hover:bg-stone-300"
+                        className={`w-full shrink-0 sm:mt-6 sm:w-auto ${primaryButtonClass}`}
                     >
                         {submit}
                     </button>
@@ -270,7 +278,7 @@ function MemberPicker({
     }
 
     return (
-        <div ref={root} className="block min-w-0 flex-1 text-sm">
+        <div ref={root} className={`block min-w-0 flex-1 ${bodyTextClass}`}>
             <span id={labelId} className="font-medium text-stone-700 dark:text-stone-300">
                 {placeholder}
             </span>
@@ -281,22 +289,23 @@ function MemberPicker({
                     aria-expanded={open}
                     aria-controls={listId}
                     onClick={() => setOpen((value) => !value)}
-                    className="flex w-full items-center justify-between gap-3 rounded-md border border-stone-300 bg-white py-2 pr-3 pl-3 text-left dark:border-stone-700 dark:bg-stone-950"
+                    className="flex w-full items-center justify-between gap-3 rounded-md bg-white px-3 py-2 text-left ring-1 ring-stone-950/10 dark:bg-stone-950 dark:ring-white/10"
                 >
                     <span className={selected.length === 0 ? 'text-stone-500 dark:text-stone-400' : ''}>{summary}</span>
                     <Chevron />
                 </button>
                 {open && (
-                    <div className="absolute top-full right-0 left-0 z-20 mt-1 overflow-hidden rounded-md border border-stone-200 bg-white shadow-lg dark:border-stone-800 dark:bg-stone-900 dark:shadow-none dark:inset-ring dark:inset-ring-white/5">
+                    <div className="absolute top-full right-0 left-0 z-20 mt-1 overflow-hidden rounded-md bg-white shadow-lg ring-1 ring-stone-950/10 dark:bg-stone-900 dark:shadow-none dark:ring-white/10">
                         <input
                             type="text"
+                            name="search"
                             value={query}
                             autoFocus
                             autoComplete="off"
                             aria-label="Search"
                             placeholder="Search"
                             onChange={(event) => setQuery(event.target.value)}
-                            className="w-full border-b border-stone-200 bg-white px-3 py-2 outline-none dark:border-stone-800 dark:bg-stone-950"
+                            className="w-full border-b border-stone-950/10 bg-white px-3 py-2 outline-none dark:border-white/10 dark:bg-stone-950"
                         />
                         <ul id={listId} className="max-h-60 overflow-y-auto py-1">
                             {matches.length === 0 && (
@@ -325,7 +334,7 @@ function MemberPicker({
                             <button
                                 type="button"
                                 onClick={() => toggle(option.id)}
-                                className="inline-flex items-center gap-1 rounded-full border border-stone-300 bg-stone-50 px-2 py-0.5 text-stone-700 hover:bg-stone-100 dark:border-stone-700 dark:bg-stone-800 dark:text-stone-200 dark:hover:bg-stone-700"
+                                className="inline-flex items-center gap-1 rounded-full bg-stone-100 px-2 py-0.5 text-stone-700 ring-1 ring-stone-950/10 hover:bg-stone-200 dark:bg-stone-800 dark:text-stone-200 dark:ring-white/10 dark:hover:bg-stone-700"
                             >
                                 {option.label}
                                 <span aria-hidden="true">×</span>
@@ -338,24 +347,13 @@ function MemberPicker({
             {selected.map((id) => (
                 <input key={id} type="hidden" name={`${field}[]`} value={id} />
             ))}
-            {error && <span className="mt-1 block text-sm text-red-700 dark:text-red-300">{error}</span>}
+            {error && <span className={errorClass}>{error}</span>}
         </div>
     );
 }
 
 function Chevron() {
-    return (
-        <svg viewBox="0 0 16 16" aria-hidden="true" className="h-4 w-4 shrink-0 text-stone-400 dark:text-stone-500">
-            <path
-                d="M3.5 6 8 11 12.5 6"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="1.5"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-            />
-        </svg>
-    );
+    return <ChevronDownIcon aria-hidden="true" className={`${iconClass} fill-stone-400 dark:fill-stone-500`} />;
 }
 
 function MemberList({
@@ -366,19 +364,15 @@ function MemberList({
     empty: string;
 }) {
     return (
-        <ul className="mt-4 divide-y divide-stone-200 rounded-lg border border-stone-200 bg-white dark:divide-stone-800 dark:border-stone-800 dark:bg-stone-900 dark:inset-ring dark:inset-ring-white/5">
-            {rows.length === 0 && <li className="px-4 py-6 text-sm text-stone-500 dark:text-stone-400">{empty}</li>}
+        <ul className={listClass}>
+            {rows.length === 0 && <li className={emptyClass}>{empty}</li>}
             {rows.map((row) => (
-                <li key={row.id} className="flex items-center justify-between gap-4 px-4 py-3">
+                <li key={row.id} className={listRowClass}>
                     <div className="flex min-w-0 items-center gap-2">
                         <Link href={row.href} className="min-w-0 truncate font-medium hover:underline">
                             {row.title}
                         </Link>
-                        {row.label && (
-                            <span className="max-w-40 shrink-0 truncate rounded-full bg-stone-100 px-2 py-0.5 text-sm font-medium text-stone-700 dark:bg-stone-800 dark:text-stone-300">
-                                {displayName(row.label)}
-                            </span>
-                        )}
+                        {row.label && <span className={chipClass}>{displayName(row.label)}</span>}
                     </div>
                     <div className="flex items-center gap-3">
                         <Status value={row.status} />

@@ -13,7 +13,7 @@ Create a group lets a signed-in person name a set of monitors on the current tea
 - Choose `Groups` in the sidebar, under `Monitors`.
 - Open `/groups`.
 - On a monitor page with no groups yet, choose `Edit`, then choose `Create one`.
-- On an import review, select a ready row, open the cog, choose `Add a group`, and save a `New group` name.
+- On an import review, select a ready row, open the pencil, choose `Add a group`, and save a `New group` name.
 
 ## Driving it with control-open-deliverability
 
@@ -40,3 +40,4 @@ Preconditions:
 - The Groups form refuses a second `Outbound`. An import row that saves `New group` `Outbound` reuses the existing group.
 - Description is a textbox named `Description`, not a separate role. Its stored value keeps the capitalization the person typed.
 - `groups` is the table name. The query above is the second view of the name, together with the group page.
+- The toast reads `Group created.` The group page and the database row are the proof that it was saved.

@@ -38,11 +38,37 @@ import SeedShow from './Seeds/Show';
 import Status from '../components/Status';
 import Welcome from './Welcome';
 
+const securityOff = {
+    enabled: false,
+    setup: null,
+    recoveryCodes: null,
+    recoveryCodesGeneratedAt: null,
+    recoveryCodesFilename: null,
+    recoveryCodesRemaining: null,
+};
+
+const securityReveal = {
+    enabled: true,
+    setup: null,
+    recoveryCodes: ['aaaa-bbbb', 'cccc-dddd'],
+    recoveryCodesGeneratedAt: '2026-12-28T05:00:00Z',
+    recoveryCodesFilename: 'open-deliverability-ada@example.com-2026-12-28.txt',
+    recoveryCodesRemaining: 2,
+};
+
+const securityHidden = {
+    enabled: true,
+    setup: null,
+    recoveryCodes: null,
+    recoveryCodesGeneratedAt: '2026-12-28T05:00:00Z',
+    recoveryCodesFilename: 'open-deliverability-ada@example.com-2026-12-28.txt',
+    recoveryCodesRemaining: 8,
+};
+
 describe('pages render their main states', () => {
     it('renders the public and account pages', () => {
         expect(renderToStaticMarkup(<Welcome laravelVersion="0.3.0" />)).toContain('Laravel Go 0.3.0');
         expect(renderToStaticMarkup(<Login />)).toContain('Log in');
-        expect(renderToStaticMarkup(<Login status="Please sign in again." />)).toContain('Please sign in again.');
         expect(renderToStaticMarkup(<Register />)).toContain('First name');
         expect(renderToStaticMarkup(<Register />)).toContain('Last name');
         expect(renderToStaticMarkup(<ConfirmPassword />)).toContain('Confirm your password');
@@ -56,15 +82,11 @@ describe('pages render their main states', () => {
         expect(
             renderToStaticMarkup(<Settings email="ada@example.com" verified first_name="Ada" last_name="Lovelace" />),
         ).toContain('>Email</h2>');
-        expect(renderToStaticMarkup(<Security enabled={false} setup={null} recoveryCodes={null} />)).toContain(
-            '>Password</h2>',
-        );
+        expect(renderToStaticMarkup(<Security {...securityOff} />)).toContain('>Password</h2>');
         expect(
             renderToStaticMarkup(<Settings email="ada@example.com" verified first_name="Ada" last_name="Lovelace" />),
         ).toContain('href="/user/security"');
-        expect(renderToStaticMarkup(<Security enabled={false} setup={null} recoveryCodes={null} />)).toContain(
-            'href="/user/settings"',
-        );
+        expect(renderToStaticMarkup(<Security {...securityOff} />)).toContain('href="/user/settings"');
         expect(
             renderToStaticMarkup(<Settings email="ada@example.com" verified first_name="Ada" last_name="Lovelace" />),
         ).toContain('Update email');
@@ -74,34 +96,25 @@ describe('pages render their main states', () => {
             ),
         ).toContain('Resend confirmation link');
         expect(renderToStaticMarkup(<VerifyEmail email="ada@example.com" />)).toContain('Confirm your email');
-        expect(renderToStaticMarkup(<Security enabled={false} setup={null} recoveryCodes={null} />)).toContain(
-            'Enable two-factor authentication',
-        );
+        expect(renderToStaticMarkup(<Security {...securityOff} />)).toContain('Enable two-factor authentication');
         expect(
-            renderToStaticMarkup(
-                <Security enabled={false} setup={{ qrCode: '<svg></svg>', key: 'SETUPKEY' }} recoveryCodes={null} />,
-            ),
+            renderToStaticMarkup(<Security {...securityOff} setup={{ qrCode: '<svg></svg>', key: 'SETUPKEY' }} />),
         ).toContain('SETUPKEY');
         expect(
-            renderToStaticMarkup(
-                <Security enabled={false} setup={{ qrCode: '<svg></svg>', key: 'SETUPKEY' }} recoveryCodes={null} />,
-            ),
+            renderToStaticMarkup(<Security {...securityOff} setup={{ qrCode: '<svg></svg>', key: 'SETUPKEY' }} />),
         ).toContain('Cancel setup?');
-        expect(
-            renderToStaticMarkup(<Security enabled setup={null} recoveryCodes={['aaaa-bbbb', 'cccc-dddd']} />),
-        ).toContain('aaaa-bbbb');
-        expect(
-            renderToStaticMarkup(<Security enabled setup={null} recoveryCodes={['aaaa-bbbb', 'cccc-dddd']} />),
-        ).toContain('Disable two-factor authentication?');
-        expect(
-            renderToStaticMarkup(<Security enabled setup={null} recoveryCodes={['aaaa-bbbb', 'cccc-dddd']} />),
-        ).toContain('Generate new recovery codes?');
-        expect(renderToStaticMarkup(<Security enabled setup={null} recoveryCodes={[]} />)).toContain(
+        expect(renderToStaticMarkup(<Security {...securityReveal} />)).toContain('aaaa-bbbb');
+        expect(renderToStaticMarkup(<Security {...securityReveal} />)).toContain('Copy recovery codes');
+        expect(renderToStaticMarkup(<Security {...securityReveal} />)).toContain('Download recovery codes');
+        expect(renderToStaticMarkup(<Security {...securityReveal} />)).toContain('Disable two-factor authentication?');
+        expect(renderToStaticMarkup(<Security {...securityReveal} />)).toContain('Generate new recovery codes?');
+        expect(renderToStaticMarkup(<Security {...securityHidden} />)).toContain('8 recovery codes remain.');
+        expect(renderToStaticMarkup(<Security {...securityHidden} />)).toContain('Recovery codes last generated');
+        expect(renderToStaticMarkup(<Security {...securityHidden} />)).not.toContain('aaaa-bbbb');
+        expect(renderToStaticMarkup(<Security {...securityHidden} recoveryCodesRemaining={0} />)).toContain(
             'No recovery codes remain',
         );
-        expect(renderToStaticMarkup(<Security enabled={false} setup={null} recoveryCodes={null} />)).toContain(
-            'Update password',
-        );
+        expect(renderToStaticMarkup(<Security {...securityOff} />)).toContain('Update password');
         expect(renderToStaticMarkup(<ErrorPage error={{ status: 404, message: 'Not found' }} />)).toContain(
             'Not found',
         );

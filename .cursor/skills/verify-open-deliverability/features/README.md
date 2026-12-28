@@ -18,6 +18,7 @@ This directory is the maintained source for verifying the user-facing behavior o
 
 - Start every recipe from the baseline state unless its preconditions say otherwise.
 - Prefer ARIA roles and accessible names over CSS selectors or DOM position.
+- Success notices appear as a toast outside `<main>`. Assert that text with `browser see --text` immediately after the action. `browser text` does not print it.
 - Treat every command as literal. Keep quoted names and flags unchanged.
 - Run browser actions through `control-open-deliverability browser`.
 - The binary path is `.cursor/skills/verify-open-deliverability/bin/control-open-deliverability`.
@@ -45,8 +46,8 @@ Each feature file starts with an H1 title and one paragraph describing the user-
 
 - [Log in](./log-in.md) covers the home page, `/login`, a wrong password, the dashboard after a real sign-in, the Team folder, and the account button on that dashboard.
 - [User settings](./user-settings.md) covers changing the name and email, confirming the new address, changing the password, the Name and Email sections, and the vertical Settings and Security tabs.
-- [Team](./team.md) covers the Overview page, the Members page, two-factor marks on Members, pending invitations on Members, the account teams page, inviting the other launch account, the pending invitation on that account page, accepting that invitation, sharing monitors, switching teams, the refusals for a member invite and a last owner, and leaving the last team.
-- [Two-factor authentication](./two-factor.md) covers password confirmation, authenticator setup, a challenged login, turning two-factor off, the Password section, and the vertical Settings and Security tabs on the security page.
+- [Team](./team.md) covers the Overview page, renaming the team, the Members page, two-factor marks on Members, pending invitations on Members, the account teams page, inviting the other launch account, the pending invitation on that account page, accepting that invitation, sharing monitors, switching teams, the refusals for a member invite and a last owner, and leaving the last team.
+- [Two-factor authentication](./two-factor.md) covers password confirmation, authenticator setup, the one-time recovery-code reveal with copy and download, a later hidden state with the last generated time, regenerating codes, a challenged login, turning two-factor off, the Password section, and the vertical Settings and Security tabs on the security page.
 - [Add an IP address](./add-ip.md) covers the empty list, a saved address, a rejected address, and removing it.
 - [Add a domain](./add-domain.md) covers the empty list, a saved domain, a rejected name, and removing it.
 - [Import IP addresses](./import-ips.md) covers a CSV range, the review tables, a row label and group, the addresses that land on the list, and dismissing the import banner until the next IP import.

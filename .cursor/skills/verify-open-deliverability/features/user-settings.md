@@ -52,6 +52,7 @@ Preconditions:
 - After a failed email change, the Current password field's accessible name includes the error. Open `/user/settings` again before filling `Current password`.
 - The confirmation link is not on the page. `open-verification-link` reads the latest `/email/verify/` URL from this run's server log and opens it. A resend writes a newer link, and the recipe opens that latest one.
 - The confirmation link works for the signed-in account that owns the new address. Open it in the same browser that changed the email.
-- Changing the email does not sign the person out. Changing the password keeps this browser signed in and shows `Password updated.`
+- Changing the email does not sign the person out. Changing the password keeps this browser signed in and shows the toast `Password updated.`
+- `Name updated.`, `Check your new email for a confirmation link.`, `We've sent you a new confirmation link.`, `Your email is confirmed.`, and `Password updated.` are toasts. Assert them with `browser see --text` immediately after the action.
 - Launch accounts start as `user@example.com` with password `password`. This recipe changes both. Drive launches a fresh database for the next feature.
 - The password fields are password inputs. Fill them with `--label`.

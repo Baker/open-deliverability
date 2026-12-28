@@ -3,6 +3,15 @@ import type { ReactNode } from 'react';
 
 import { pageLayout } from '../../components/Layout';
 import Status from '../../components/Status';
+import {
+    emptyClass,
+    listClass,
+    listRowClass,
+    mutedClass,
+    pageClass,
+    pageTitleClass,
+    secondaryButtonClass,
+} from '../../ui';
 
 type SeedTest = {
     id: number;
@@ -15,29 +24,26 @@ type SeedTest = {
 
 export default function Index({ tests }: { tests: SeedTest[] }) {
     return (
-        <div>
+        <div className={pageClass}>
             <div className="flex items-center justify-between gap-4">
-                <h1 className="font-serif text-3xl">Seed tests</h1>
-                <Link
-                    href="/seed-list"
-                    className="shrink-0 rounded-md border border-stone-300 px-3 py-1.5 text-sm text-stone-800 hover:bg-stone-50 dark:border-stone-700 dark:text-stone-200 dark:hover:bg-stone-800"
-                >
+                <h1 className={pageTitleClass}>Seed tests</h1>
+                <Link href="/seed-list" className={`shrink-0 ${secondaryButtonClass}`}>
                     View seed list
                 </Link>
             </div>
-            <ul className="mt-8 divide-y divide-stone-200 rounded-lg border border-stone-200 bg-white dark:divide-stone-800 dark:border-stone-800 dark:bg-stone-900 dark:inset-ring dark:inset-ring-white/5">
+            <ul className={listClass}>
                 {tests.length === 0 && (
-                    <li className="px-4 py-6 text-sm text-stone-500 dark:text-stone-400">
+                    <li className={emptyClass}>
                         Tests appear here after Inbound Parse receives mail at one of your trigger addresses.
                     </li>
                 )}
                 {tests.map((test) => (
-                    <li key={test.id} className="flex items-center justify-between gap-4 px-4 py-3">
-                        <div>
+                    <li key={test.id} className={listRowClass}>
+                        <div className="flex flex-col gap-1">
                             <Link href={`/seed-tests/${test.id}`} className="font-medium hover:underline">
                                 {test.subject || '(no subject)'}
                             </Link>
-                            <p className="text-sm text-stone-500 dark:text-stone-400">
+                            <p className={mutedClass}>
                                 {test.from_address} · {test.placements_count} inboxes
                             </p>
                         </div>

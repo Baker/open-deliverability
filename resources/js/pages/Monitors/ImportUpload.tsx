@@ -3,6 +3,7 @@ import type { ReactNode } from 'react';
 
 import ImportDropzone from '../../components/ImportDropzone';
 import { pageLayout } from '../../components/Layout';
+import { backLinkClass, leadClass, pageClass, pageHeaderClass, pageTitleClass } from '../../ui';
 
 type Props = {
     kind: 'ip' | 'domain';
@@ -14,26 +15,24 @@ type Props = {
 export default function ImportUpload({ kind, action, back, history }: Props) {
     const noun = kind === 'ip' ? 'IP addresses' : 'domains';
     return (
-        <div>
-            <p className="flex flex-wrap gap-x-4 gap-y-1 text-sm">
-                <Link
-                    href={back}
-                    className="text-stone-500 hover:text-stone-800 dark:text-stone-400 dark:hover:text-stone-200"
-                >
-                    {kind === 'ip' ? 'IP addresses' : 'Domains'}
-                </Link>
-                <Link
-                    href={history}
-                    className="text-stone-500 hover:text-stone-800 dark:text-stone-400 dark:hover:text-stone-200"
-                >
-                    Import history
-                </Link>
-            </p>
-            <h1 className="mt-3 font-serif text-3xl">Import {noun}</h1>
-            <p className="mt-2 text-sm text-stone-600 dark:text-stone-400">
-                Upload a CSV. The first column is the {kind === 'ip' ? 'address or range' : 'domain'}. An optional
-                second column is a label.
-            </p>
+        <div className={pageClass}>
+            <div className="flex flex-col gap-3">
+                <p className="flex flex-wrap gap-x-4 gap-y-1 text-base sm:text-sm">
+                    <Link href={back} className={backLinkClass}>
+                        {kind === 'ip' ? 'IP addresses' : 'Domains'}
+                    </Link>
+                    <Link href={history} className={backLinkClass}>
+                        Import history
+                    </Link>
+                </p>
+                <div className={pageHeaderClass}>
+                    <h1 className={pageTitleClass}>Import {noun}</h1>
+                    <p className={leadClass}>
+                        Upload a CSV. The first column is the {kind === 'ip' ? 'address or range' : 'domain'}. An
+                        optional second column is a label.
+                    </p>
+                </div>
+            </div>
             <ImportDropzone action={action} />
         </div>
     );

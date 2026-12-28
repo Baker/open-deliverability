@@ -48,3 +48,4 @@ Preconditions:
 - After a rejected submit, the Address field's accessible name includes the error. Open `/monitored-ips` again before filling `Address`.
 - `Monitors` starts expanded. If `IP addresses` is not visible, choose the `Monitors` button before the link.
 - A fresh launch has no IP import, so this list has no import banner. The banner and `Dismiss` belong to the import IP addresses recipe.
+- The toast reads `IP added.` The list link and the database row are the proof that it was saved.

@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
 
+import { leadClass, pageTitleClass, sectionTitleClass } from '../ui';
 import UserNav from './UserNav';
 
 const descriptions = {
@@ -20,17 +21,19 @@ export default function UserSettingsLayout({
     const other = current === 'settings' ? 'security' : 'settings';
 
     return (
-        <div className="mx-auto max-w-3xl">
-            <h1 className="font-serif text-3xl">{title}</h1>
-            <div className="mt-2 grid text-sm leading-relaxed text-stone-600 dark:text-stone-400">
-                <p className="col-start-1 row-start-1">{descriptions[current]}</p>
-                <p className="invisible col-start-1 row-start-1" aria-hidden="true">
-                    {descriptions[other]}
-                </p>
+        <div className="flex flex-col gap-10">
+            <div className="flex flex-col gap-2">
+                <h1 className={pageTitleClass}>{title}</h1>
+                <div className={`grid leading-relaxed ${leadClass}`}>
+                    <p className="col-start-1 row-start-1">{descriptions[current]}</p>
+                    <p className="invisible col-start-1 row-start-1" aria-hidden="true">
+                        {descriptions[other]}
+                    </p>
+                </div>
             </div>
-            <div className="mt-8 flex flex-col gap-8 md:flex-row md:items-start">
+            <div className="flex flex-col gap-8 md:flex-row md:items-start">
                 <UserNav current={current} />
-                <div className="min-w-0 flex-1">{children}</div>
+                <div className="flex min-w-0 flex-1 flex-col gap-10">{children}</div>
             </div>
         </div>
     );
@@ -38,7 +41,6 @@ export default function UserSettingsLayout({
 
 export function UserSettingsSection({
     title,
-    spaced = false,
     children,
 }: {
     title: string;
@@ -46,8 +48,8 @@ export function UserSettingsSection({
     children: ReactNode;
 }) {
     return (
-        <section className={spaced ? 'mt-12' : undefined}>
-            <h2 className="font-serif text-2xl">{title}</h2>
+        <section className="flex flex-col gap-4">
+            <h2 className={sectionTitleClass}>{title}</h2>
             {children}
         </section>
     );

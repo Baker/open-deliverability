@@ -3,6 +3,22 @@ import { useState, type ReactNode } from 'react';
 
 import ConfirmDelete from '../../components/ConfirmDelete';
 import { pageLayout } from '../../components/Layout';
+import SelectChevron, { selectWrapClass } from '../../components/SelectChevron';
+import {
+    emptyClass,
+    errorClass,
+    fieldClass,
+    labelClass,
+    labelTextClass,
+    leadClass,
+    listClass,
+    mutedClass,
+    pageClass,
+    pageHeaderClass,
+    pageTitleClass,
+    primaryButtonClass,
+    selectClass,
+} from '../../ui';
 
 type Inbox = {
     id: number;
@@ -26,123 +42,95 @@ export default function SeedInboxes({ inboxes }: { inboxes: Inbox[] }) {
     const preset = presets[provider];
 
     return (
-        <div>
-            <h1 className="font-serif text-3xl">Seed inboxes</h1>
-            <p className="mt-2 text-sm text-stone-600 dark:text-stone-400">
-                These mailboxes are shared. Customers see the addresses, not the passwords.
-            </p>
+        <div className={pageClass}>
+            <div className={pageHeaderClass}>
+                <h1 className={pageTitleClass}>Seed inboxes</h1>
+                <p className={leadClass}>These mailboxes are shared. Customers see the addresses, not the passwords.</p>
+            </div>
 
-            <Form
-                action="/admin/seed-inboxes"
-                method="post"
-                className="mt-8 grid gap-4 rounded-lg border border-stone-200 bg-white p-5 sm:grid-cols-2 dark:border-stone-800 dark:bg-stone-900 dark:inset-ring dark:inset-ring-white/5"
-            >
+            <Form action="/admin/seed-inboxes" method="post" className="grid gap-4 sm:grid-cols-2">
                 {({ errors, processing }) => (
                     <>
-                        <label className="text-sm">
-                            Provider
-                            <select
-                                name="provider"
-                                value={provider}
-                                onChange={(event) => setProvider(event.target.value)}
-                                className="mt-1 block w-full rounded-md border border-stone-300 bg-white px-3 py-2 dark:border-stone-700 dark:bg-stone-950"
-                            >
-                                <option value="gmail">Gmail</option>
-                                <option value="outlook">Outlook</option>
-                                <option value="imap">IMAP</option>
-                            </select>
+                        <label className={labelClass}>
+                            <span className={labelTextClass}>Provider</span>
+                            <span className={`mt-1 ${selectWrapClass}`}>
+                                <select
+                                    name="provider"
+                                    value={provider}
+                                    onChange={(event) => setProvider(event.target.value)}
+                                    className={`${selectClass} col-span-full row-start-1 mt-0`}
+                                >
+                                    <option value="gmail">Gmail</option>
+                                    <option value="outlook">Outlook</option>
+                                    <option value="imap">IMAP</option>
+                                </select>
+                                <SelectChevron />
+                            </span>
                         </label>
-                        <label className="text-sm">
-                            Address
-                            <input
-                                name="address"
-                                type="email"
-                                className="mt-1 block w-full rounded-md border border-stone-300 px-3 py-2 dark:border-stone-700"
-                            />
-                            {errors.address && (
-                                <span className="mt-1 block text-red-700 dark:text-red-300">{errors.address}</span>
-                            )}
+                        <label className={labelClass}>
+                            <span className={labelTextClass}>Address</span>
+                            <input name="address" type="email" className={`mt-1 ${fieldClass}`} />
+                            {errors.address && <span className={errorClass}>{errors.address}</span>}
                         </label>
-                        <label className="text-sm">
-                            Host
-                            <input
-                                name="host"
-                                defaultValue={preset.host}
-                                key={provider}
-                                className="mt-1 block w-full rounded-md border border-stone-300 px-3 py-2 dark:border-stone-700"
-                            />
-                            {errors.host && (
-                                <span className="mt-1 block text-red-700 dark:text-red-300">{errors.host}</span>
-                            )}
+                        <label className={labelClass}>
+                            <span className={labelTextClass}>Host</span>
+                            <input name="host" defaultValue={preset.host} key={provider} className={`mt-1 ${fieldClass}`} />
+                            {errors.host && <span className={errorClass}>{errors.host}</span>}
                         </label>
-                        <label className="text-sm">
-                            Port
+                        <label className={labelClass}>
+                            <span className={labelTextClass}>Port</span>
                             <input
                                 name="port"
                                 type="number"
                                 defaultValue={preset.port}
                                 key={`${provider}-port`}
-                                className="mt-1 block w-full rounded-md border border-stone-300 px-3 py-2 dark:border-stone-700"
+                                className={`mt-1 ${fieldClass}`}
                             />
                         </label>
-                        <label className="text-sm">
-                            Encryption
-                            <select
-                                name="encryption"
-                                defaultValue="tls"
-                                className="mt-1 block w-full rounded-md border border-stone-300 bg-white px-3 py-2 dark:border-stone-700 dark:bg-stone-950"
-                            >
-                                <option value="tls">TLS</option>
-                                <option value="starttls">STARTTLS</option>
-                                <option value="none">None</option>
-                            </select>
+                        <label className={labelClass}>
+                            <span className={labelTextClass}>Encryption</span>
+                            <span className={`mt-1 ${selectWrapClass}`}>
+                                <select
+                                    name="encryption"
+                                    defaultValue="tls"
+                                    className={`${selectClass} col-span-full row-start-1 mt-0`}
+                                >
+                                    <option value="tls">TLS</option>
+                                    <option value="starttls">STARTTLS</option>
+                                    <option value="none">None</option>
+                                </select>
+                                <SelectChevron />
+                            </span>
                         </label>
-                        <label className="text-sm">
-                            Username
-                            <input
-                                name="username"
-                                className="mt-1 block w-full rounded-md border border-stone-300 px-3 py-2 dark:border-stone-700"
-                            />
-                            {errors.username && (
-                                <span className="mt-1 block text-red-700 dark:text-red-300">{errors.username}</span>
-                            )}
+                        <label className={labelClass}>
+                            <span className={labelTextClass}>Username</span>
+                            <input name="username" className={`mt-1 ${fieldClass}`} />
+                            {errors.username && <span className={errorClass}>{errors.username}</span>}
                         </label>
-                        <label className="text-sm sm:col-span-2">
-                            Password
-                            <input
-                                name="password"
-                                type="password"
-                                className="mt-1 block w-full rounded-md border border-stone-300 px-3 py-2 dark:border-stone-700"
-                            />
-                            {errors.password && (
-                                <span className="mt-1 block text-red-700 dark:text-red-300">{errors.password}</span>
-                            )}
+                        <label className={`${labelClass} sm:col-span-2`}>
+                            <span className={labelTextClass}>Password</span>
+                            <input name="password" type="password" className={`mt-1 ${fieldClass}`} />
+                            {errors.password && <span className={errorClass}>{errors.password}</span>}
                         </label>
-                        <button
-                            type="submit"
-                            disabled={processing}
-                            className="w-fit rounded-md bg-stone-900 px-4 py-2 text-sm text-white hover:bg-stone-700 dark:bg-stone-100 dark:text-stone-900 dark:hover:bg-stone-300"
-                        >
+                        <button type="submit" disabled={processing} className={`w-fit ${primaryButtonClass}`}>
                             Add inbox
                         </button>
                     </>
                 )}
             </Form>
 
-            <ul className="mt-8 divide-y divide-stone-200 rounded-lg border border-stone-200 bg-white dark:divide-stone-800 dark:border-stone-800 dark:bg-stone-900 dark:inset-ring dark:inset-ring-white/5">
-                {inboxes.length === 0 && (
-                    <li className="px-4 py-6 text-sm text-stone-500 dark:text-stone-400">No seed inboxes yet.</li>
-                )}
+            <ul className={listClass}>
+                {inboxes.length === 0 && <li className={emptyClass}>No seed inboxes yet.</li>}
                 {inboxes.map((inbox) => (
-                    <li key={inbox.id} className="flex flex-wrap items-center justify-between gap-3 px-4 py-3">
-                        <div>
+                    <li key={inbox.id} className="flex flex-wrap items-center justify-between gap-3 py-3">
+                        <div className="flex flex-col gap-1">
                             <p className="font-medium">
                                 {inbox.address}{' '}
                                 <span className="font-normal text-stone-500 dark:text-stone-400">
                                     ({inbox.provider})
                                 </span>
                             </p>
-                            <p className="text-sm text-stone-500 dark:text-stone-400">
+                            <p className={mutedClass}>
                                 {inbox.username} @ {inbox.host}:{inbox.port} · {inbox.encryption}
                             </p>
                         </div>
@@ -152,12 +140,12 @@ export default function SeedInboxes({ inboxes }: { inboxes: Inbox[] }) {
                                     <>
                                         <button
                                             type="submit"
-                                            className="text-sm text-stone-700 hover:underline dark:text-stone-300"
+                                            className="text-base text-stone-700 hover:underline sm:text-sm dark:text-stone-300"
                                         >
                                             Test connection
                                         </button>
                                         {errors.connection && (
-                                            <span className="ml-2 text-sm text-red-700 dark:text-red-300">
+                                            <span className="ml-2 text-base text-red-700 sm:text-sm dark:text-red-300">
                                                 {errors.connection}
                                             </span>
                                         )}

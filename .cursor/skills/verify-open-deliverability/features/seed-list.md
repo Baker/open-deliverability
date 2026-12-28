@@ -43,3 +43,4 @@ Preconditions:
 - `No seed inboxes are connected yet.` is the baseline, not a failure. Adding an inbox is an operator action on `/admin/seed-inboxes` and needs a real mailbox this harness does not have. The CSV lists trigger rows and, when any exist, panel inbox rows.
 - `QUEUE_CONNECTION=sync` runs a queued job inside the request. This recipe still cannot prove a placement check, because the harness has no Inbound Parse and no mailbox. Do not invent a webhook call to stand in for either system.
 - The four trigger addresses are list items on the page. They are random, so assert the domain and the count rather than a fixed local part.
+- The toast reads `Trigger addresses rotated.` The replaced addresses and the database counts are the proof that rotation ran.

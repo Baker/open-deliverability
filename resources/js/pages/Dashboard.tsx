@@ -1,10 +1,12 @@
 import { Link } from '@inertiajs/react';
 import type { ReactNode } from 'react';
 
+import DataTable from '../components/DataTable';
 import { pageLayout } from '../components/Layout';
 import Status from '../components/Status';
 import TimeCell, { Time } from '../components/TimeCell';
 import { displayName } from '../displayName';
+import { leadClass, mutedClass, pageTitleClass, sectionTitleClass, tableCellClass, tableHeadClass } from '../ui';
 
 type SeedTest = {
     id: number;
@@ -39,10 +41,8 @@ type Props = {
     tests: SeedTest[];
 };
 
-const headClass =
-    'border-b border-stone-950/10 py-3 pr-4 text-base font-medium whitespace-nowrap text-stone-900 last:pr-0 sm:text-sm dark:border-white/10 dark:text-stone-100';
-const cellClass =
-    'border-b border-stone-950/5 py-3 pr-4 text-base whitespace-nowrap last:pr-0 sm:text-sm dark:border-white/5';
+const headClass = tableHeadClass;
+const cellClass = tableCellClass;
 const linkClass =
     'hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-500';
 const sectionLinkClass =
@@ -54,8 +54,8 @@ export default function Dashboard({ counts, listed, checks, tests }: Props) {
     return (
         <div className="flex flex-col gap-10">
             <div className="flex flex-col gap-2">
-                <h1 className="font-serif text-3xl tracking-tight text-balance">Dashboard</h1>
-                <p className="max-w-[56ch] text-base/7 text-pretty text-stone-600 sm:text-sm/6 dark:text-stone-400">
+                <h1 className={pageTitleClass}>Dashboard</h1>
+                <p className={`max-w-[56ch] ${leadClass}`}>
                     Blocklist hits on the IPs and domains you send from, and where the latest seed mail landed.
                 </p>
             </div>
@@ -80,13 +80,13 @@ export default function Dashboard({ counts, listed, checks, tests }: Props) {
 
             <section className="flex flex-col gap-4">
                 <div className="flex flex-col gap-2">
-                    <h2 className="font-serif text-2xl tracking-tight text-balance">Listed now</h2>
-                    <p className="max-w-[56ch] text-base/7 text-pretty text-stone-600 sm:text-sm/6 dark:text-stone-400">
+                    <h2 className={sectionTitleClass}>Listed now</h2>
+                    <p className={`max-w-[56ch] ${leadClass}`}>
                         On a blocklist right now. Mail from these often gets refused or filed as spam.
                     </p>
                 </div>
                 {listed.length === 0 ? (
-                    <p className="text-base/7 text-pretty text-stone-500 sm:text-sm/6 dark:text-stone-400">
+                    <p className={mutedClass}>
                         Nothing is listed.
                     </p>
                 ) : (
@@ -122,7 +122,7 @@ export default function Dashboard({ counts, listed, checks, tests }: Props) {
             <section className="flex flex-col gap-4">
                 <div className="flex flex-col gap-2">
                     <div className="flex items-baseline justify-between gap-4 text-base sm:text-sm">
-                        <h2 className="min-w-0 font-serif text-2xl tracking-tight text-balance">Recent checks</h2>
+                        <h2 className={`min-w-0 ${sectionTitleClass}`}>Recent checks</h2>
                         <span className="flex shrink-0 items-center gap-4">
                             <Link href="/monitored-ips" className={sectionLinkClass}>
                                 IP addresses
@@ -132,13 +132,13 @@ export default function Dashboard({ counts, listed, checks, tests }: Props) {
                             </Link>
                         </span>
                     </div>
-                    <p className="max-w-[56ch] text-base/7 text-pretty text-stone-600 sm:text-sm/6 dark:text-stone-400">
+                    <p className={`max-w-[56ch] ${leadClass}`}>
                         The newest scan of each monitor. The fraction is lists that returned a hit. A lookup error is
                         not a hit.
                     </p>
                 </div>
                 {checks.length === 0 ? (
-                    <p className="text-base/7 text-pretty text-stone-500 sm:text-sm/6 dark:text-stone-400">
+                    <p className={mutedClass}>
                         No blocklist checks yet.
                     </p>
                 ) : (
@@ -179,17 +179,17 @@ export default function Dashboard({ counts, listed, checks, tests }: Props) {
             <section className="flex flex-col gap-4">
                 <div className="flex flex-col gap-2">
                     <div className="flex items-baseline justify-between gap-4 text-base sm:text-sm">
-                        <h2 className="min-w-0 font-serif text-2xl tracking-tight text-balance">Recent seed tests</h2>
+                        <h2 className={`min-w-0 ${sectionTitleClass}`}>Recent seed tests</h2>
                         <Link href="/seed-tests" className={sectionLinkClass}>
                             All tests
                         </Link>
                     </div>
-                    <p className="max-w-[56ch] text-base/7 text-pretty text-stone-600 sm:text-sm/6 dark:text-stone-400">
+                    <p className={`max-w-[56ch] ${leadClass}`}>
                         Mail that reached a trigger address. Counts show inbox, spam, missing, and the other folders.
                     </p>
                 </div>
                 {tests.length === 0 ? (
-                    <p className="text-base/7 text-pretty text-stone-500 sm:text-sm/6 dark:text-stone-400">
+                    <p className={mutedClass}>
                         No seed tests yet.
                     </p>
                 ) : (
@@ -255,16 +255,6 @@ function Stat({
             >
                 {detail}
             </p>
-        </div>
-    );
-}
-
-function DataTable({ children }: { children: ReactNode }) {
-    return (
-        <div className="-mx-6 -my-2 overflow-x-auto whitespace-nowrap">
-            <div className="inline-block min-w-full px-6 py-2 align-middle">
-                <table className="w-full text-left">{children}</table>
-            </div>
         </div>
     );
 }

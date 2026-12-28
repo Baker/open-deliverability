@@ -18,21 +18,22 @@ const (
 )
 
 type User struct {
-	ID                      int64                                       `json:"id"`
-	Name                    string                                      `json:"name"`
-	FirstName               *string                                     `json:"first_name"`
-	LastName                *string                                     `json:"last_name"`
-	Email                   string                                      `json:"email"`
-	EmailVerifiedAt         *time.Time                                  `json:"email_verified_at"`
-	Password                string                                      `json:"-"`
-	RememberToken           *string                                     `json:"-"`
-	TwoFactor               *crypt.Encrypted[auth.TwoFactorCredentials] `json:"-"`
-	CurrentTeamID           *int64                                      `json:"current_team_id"`
-	IsAdmin                 bool                                        `json:"is_admin" db:",default"`
-	DismissedIPImportID     *int64                                      `json:"-"`
-	DismissedDomainImportID *int64                                      `json:"-"`
-	CreatedAt               time.Time                                   `json:"created_at"`
-	UpdatedAt               time.Time                                   `json:"updated_at"`
+	ID                       int64                                       `json:"id"`
+	Name                     string                                      `json:"name"`
+	FirstName                *string                                     `json:"first_name"`
+	LastName                 *string                                     `json:"last_name"`
+	Email                    string                                      `json:"email"`
+	EmailVerifiedAt          *time.Time                                  `json:"email_verified_at"`
+	Password                 string                                      `json:"-"`
+	RememberToken            *string                                     `json:"-"`
+	TwoFactor                *crypt.Encrypted[auth.TwoFactorCredentials] `json:"-"`
+	RecoveryCodesGeneratedAt *time.Time                                  `json:"-"`
+	CurrentTeamID            *int64                                      `json:"current_team_id"`
+	IsAdmin                  bool                                        `json:"is_admin" db:",default"`
+	DismissedIPImportID      *int64                                      `json:"-"`
+	DismissedDomainImportID  *int64                                      `json:"-"`
+	CreatedAt                time.Time                                   `json:"created_at"`
+	UpdatedAt                time.Time                                   `json:"updated_at"`
 
 	Team *Team `json:"team,omitzero" model:"belongs_to,foreign_key=current_team_id"`
 }
@@ -65,6 +66,18 @@ func (user User) TwoFactorCredentials() *auth.TwoFactorCredentials {
 		return nil
 	}
 	return &user.TwoFactor.Value
+}
+
+func (user User) RecoveryCodesGeneratedTime() *time.Time {
+	if user.RecoveryCodesGeneratedAt != nil {
+		return user.RecoveryCodesGeneratedAt
+	}
+	credentials := user.TwoFactorCredentials()
+	if credentials == nil {
+		return nil
+	}
+	at := credentials.EnabledAt()
+	return &at
 }
 
 func (user User) HasVerifiedEmail() bool {

@@ -3,6 +3,7 @@ package migrations
 import (
 	"context"
 
+	"go.laravel.com/db"
 	"go.laravel.com/model"
 	"go.laravel.com/schema"
 
@@ -39,8 +40,11 @@ func createTeamMembershipsTable(ctx context.Context) error {
 }
 
 func BackfillTeamMemberships(ctx context.Context) error {
-	users, err := model.Query[models.User]().Get(ctx)
-	if err != nil {
+	var users []struct {
+		ID            int64
+		CurrentTeamID *int64
+	}
+	if err := db.Table("users").Select("id", "current_team_id").GetInto(ctx, &users); err != nil {
 		return err
 	}
 	for _, user := range users {

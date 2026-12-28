@@ -1,8 +1,10 @@
 import { Form } from '@inertiajs/react';
 import type { ReactNode } from 'react';
 
+import Field from '../../components/Field';
 import { pageLayout } from '../../components/Layout';
 import UserSettingsLayout, { UserSettingsSection } from '../../components/UserSettingsLayout';
+import { leadClass, panelClass, primaryButtonClass, secondaryButtonClass } from '../../ui';
 
 type Props = {
     email: string;
@@ -15,42 +17,22 @@ export default function Settings({ email, verified, first_name, last_name }: Pro
     return (
         <UserSettingsLayout current="settings" title="Settings">
             <UserSettingsSection title="Name">
-                <Form action="/user/profile" method="post" className="mt-6 space-y-4">
+                <Form action="/user/profile" method="post" className="flex max-w-sm flex-col gap-4">
                     {({ errors, processing }) => (
                         <>
-                            <label className="block text-sm">
-                                <span className="font-medium">First name</span>
-                                <input
-                                    name="first_name"
-                                    type="text"
-                                    defaultValue={first_name ?? ''}
-                                    className="mt-1 w-full rounded-md border border-stone-300 bg-white px-3 py-2 dark:border-stone-700 dark:bg-stone-950"
-                                />
-                                {errors.first_name && (
-                                    <span className="mt-1 block text-red-700 dark:text-red-300">
-                                        {errors.first_name}
-                                    </span>
-                                )}
-                            </label>
-                            <label className="block text-sm">
-                                <span className="font-medium">Last name</span>
-                                <input
-                                    name="last_name"
-                                    type="text"
-                                    defaultValue={last_name ?? ''}
-                                    className="mt-1 w-full rounded-md border border-stone-300 bg-white px-3 py-2 dark:border-stone-700 dark:bg-stone-950"
-                                />
-                                {errors.last_name && (
-                                    <span className="mt-1 block text-red-700 dark:text-red-300">
-                                        {errors.last_name}
-                                    </span>
-                                )}
-                            </label>
-                            <button
-                                type="submit"
-                                disabled={processing}
-                                className="rounded-md bg-stone-900 px-4 py-2 text-sm text-white hover:bg-stone-700 disabled:opacity-60 dark:bg-stone-100 dark:text-stone-900 dark:hover:bg-stone-300"
-                            >
+                            <Field
+                                label="First name"
+                                name="first_name"
+                                defaultValue={first_name ?? ''}
+                                error={errors.first_name}
+                            />
+                            <Field
+                                label="Last name"
+                                name="last_name"
+                                defaultValue={last_name ?? ''}
+                                error={errors.last_name}
+                            />
+                            <button type="submit" disabled={processing} className={`w-fit ${primaryButtonClass}`}>
                                 Update name
                             </button>
                         </>
@@ -60,17 +42,13 @@ export default function Settings({ email, verified, first_name, last_name }: Pro
 
             <UserSettingsSection title="Email" spaced>
                 {!verified && (
-                    <div className="mt-6 rounded-lg border border-stone-200 bg-white p-5 dark:border-stone-800 dark:bg-stone-900">
-                        <p className="text-sm text-stone-600 dark:text-stone-400">
+                    <div className={`${panelClass} flex flex-col gap-4`}>
+                        <p className={leadClass}>
                             Confirm {email} from the link we sent. Until then this address stays unverified.
                         </p>
-                        <Form action="/email/verification-notification" method="post" className="mt-4">
+                        <Form action="/email/verification-notification" method="post">
                             {({ processing }) => (
-                                <button
-                                    type="submit"
-                                    disabled={processing}
-                                    className="rounded-md border border-stone-300 px-4 py-2 text-sm text-stone-800 hover:bg-stone-50 disabled:opacity-60 dark:border-stone-700 dark:text-stone-200 dark:hover:bg-stone-800"
-                                >
+                                <button type="submit" disabled={processing} className={`w-fit ${secondaryButtonClass}`}>
                                     Resend confirmation link
                                 </button>
                             )}
@@ -78,39 +56,17 @@ export default function Settings({ email, verified, first_name, last_name }: Pro
                     </div>
                 )}
 
-                <Form action="/user/email" method="post" className="mt-6 space-y-4">
+                <Form action="/user/email" method="post" className="flex max-w-sm flex-col gap-4">
                     {({ errors, processing }) => (
                         <>
-                            <label className="block text-sm">
-                                <span className="font-medium">Email</span>
-                                <input
-                                    name="email"
-                                    type="email"
-                                    defaultValue={email}
-                                    className="mt-1 w-full rounded-md border border-stone-300 bg-white px-3 py-2 dark:border-stone-700 dark:bg-stone-950"
-                                />
-                                {errors.email && (
-                                    <span className="mt-1 block text-red-700 dark:text-red-300">{errors.email}</span>
-                                )}
-                            </label>
-                            <label className="block text-sm">
-                                <span className="font-medium">Current password</span>
-                                <input
-                                    name="current_password"
-                                    type="password"
-                                    className="mt-1 w-full rounded-md border border-stone-300 bg-white px-3 py-2 dark:border-stone-700 dark:bg-stone-950"
-                                />
-                                {errors.current_password && (
-                                    <span className="mt-1 block text-red-700 dark:text-red-300">
-                                        {errors.current_password}
-                                    </span>
-                                )}
-                            </label>
-                            <button
-                                type="submit"
-                                disabled={processing}
-                                className="rounded-md bg-stone-900 px-4 py-2 text-sm text-white hover:bg-stone-700 disabled:opacity-60 dark:bg-stone-100 dark:text-stone-900 dark:hover:bg-stone-300"
-                            >
+                            <Field label="Email" name="email" type="email" defaultValue={email} error={errors.email} />
+                            <Field
+                                label="Current password"
+                                name="current_password"
+                                type="password"
+                                error={errors.current_password}
+                            />
+                            <button type="submit" disabled={processing} className={`w-fit ${primaryButtonClass}`}>
                                 Update email
                             </button>
                         </>

@@ -3,9 +3,11 @@ package feature_test
 import (
 	"net/url"
 	"testing"
+	"time"
 
 	"go.laravel.com/auth"
 	"go.laravel.com/crypt"
+	"go.laravel.com/date"
 
 	"app/database/factories"
 	"app/models"
@@ -24,12 +26,15 @@ func TestSecuritySettingsAskForThePassword(t *testing.T) {
 	signedIn.Get("/confirm-password").AssertOK().AssertInertia("Auth/ConfirmPassword")
 	signedIn.Post("/confirm-password", url.Values{"password": {"wrong-password"}}).AssertInvalid("password")
 	signedIn.Post("/confirm-password", url.Values{"password": {"password"}}).AssertRedirect("/user/security")
-	signedIn.Get("/user/security").AssertOK().AssertInertia("User/Security").AssertProp("enabled", false)
+	signedIn.Get("/user/security").AssertOK().AssertInertia("User/Security").
+		AssertProp("enabled", false).
+		AssertProp("recoveryCodes", nil)
 	signedIn.Get("/settings/two-factor").AssertRedirect("/user/security")
 }
 
 func TestUsersCanEnableAndDisableTwoFactor(t *testing.T) {
 	client := tests.New(t)
+	client.Freeze()
 	user := client.Create(factories.User)
 	signedIn := client.ActingAs(&user).PasswordConfirmed()
 
@@ -37,7 +42,7 @@ func TestUsersCanEnableAndDisableTwoFactor(t *testing.T) {
 	setup.AssertRedirect("/user/security")
 	signedIn.Get("/user/security").AssertOK().AssertInertia("User/Security")
 
-	signedIn.From("/user/security").
+	signedIn.WithoutRedirects().From("/user/security").
 		Post("/user/security/two-factor/confirm", url.Values{"code": {setup.TwoFactorCode()}}).
 		AssertRedirect("/user/security").
 		AssertValid()
@@ -49,17 +54,36 @@ func TestUsersCanEnableAndDisableTwoFactor(t *testing.T) {
 	if user.TwoFactorCredentials() == nil || len(user.TwoFactorCredentials().RecoveryCodes()) != 8 {
 		t.Fatal("expected eight recovery codes")
 	}
+	if user.RecoveryCodesGeneratedAt == nil {
+		t.Fatal("expected recovery codes generated at to be stored")
+	}
+	filename := "open-deliverability-" + user.Email + "-" + date.Now(client.Context()).UTC().Format(time.DateOnly) + ".txt"
+	signedIn.Get("/user/security").AssertOK().AssertInertia("User/Security").
+		AssertPropCount("recoveryCodes", 8).
+		AssertProp("recoveryCodesRemaining", 8).
+		AssertProp("recoveryCodesFilename", filename)
+	signedIn.Get("/user/security").AssertOK().AssertInertia("User/Security").
+		AssertProp("recoveryCodes", nil).
+		AssertProp("recoveryCodesRemaining", 8).
+		AssertProp("recoveryCodesFilename", filename)
 
-	signedIn.Post("/user/security/two-factor/recovery-codes", nil).AssertRedirect("/user/security")
+	signedIn.WithoutRedirects().
+		Post("/user/security/two-factor/recovery-codes", nil).
+		AssertRedirect("/user/security")
 	client.Refresh(&user)
 	if len(user.TwoFactorCredentials().RecoveryCodes()) != 8 {
 		t.Fatal("expected a fresh set of recovery codes")
 	}
+	signedIn.Get("/user/security").AssertOK().AssertInertia("User/Security").AssertPropCount("recoveryCodes", 8)
+	signedIn.Get("/user/security").AssertOK().AssertInertia("User/Security").AssertProp("recoveryCodes", nil)
 
 	signedIn.Delete("/user/security/two-factor").AssertRedirect("/user/security")
 	client.Refresh(&user)
 	if auth.HasTwoFactor(&user) {
 		t.Fatal("expected two-factor authentication to be off")
+	}
+	if user.RecoveryCodesGeneratedAt != nil {
+		t.Fatal("expected recovery codes generated at to be cleared")
 	}
 }
 

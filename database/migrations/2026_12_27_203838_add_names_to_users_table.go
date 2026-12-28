@@ -4,10 +4,8 @@ import (
 	"context"
 	"strings"
 
-	"go.laravel.com/model"
+	"go.laravel.com/db"
 	"go.laravel.com/schema"
-
-	"app/models"
 )
 
 func AddNamesToUsersTable(ctx context.Context) error {
@@ -21,18 +19,22 @@ func AddNamesToUsersTable(ctx context.Context) error {
 }
 
 func BackfillUserNames(ctx context.Context) error {
-	users, err := model.Query[models.User]().Get(ctx)
-	if err != nil {
+	var users []struct {
+		ID   int64
+		Name string
+	}
+	if err := db.Table("users").Select("id", "name").GetInto(ctx, &users); err != nil {
 		return err
 	}
-	for i := range users {
-		first, last, ok := splitName(users[i].Name)
+	for _, user := range users {
+		first, last, ok := splitName(user.Name)
 		if !ok {
 			continue
 		}
-		users[i].FirstName = &first
-		users[i].LastName = &last
-		if err := model.Save(ctx, &users[i]); err != nil {
+		if _, err := db.Table("users").WhereEq("id", user.ID).Update(ctx, db.Values{
+			"first_name": first,
+			"last_name":  last,
+		}); err != nil {
 			return err
 		}
 	}

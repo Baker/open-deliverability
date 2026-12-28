@@ -41,4 +41,5 @@ Preconditions:
 - Settings, Team, and Log out live in the account menu at the bottom of the sidebar. Open that menu with the account button. Account-menu `Team` opens `/user/teams`. The sidebar `Overview` link opens `/team`. `user@example.com` shows `Regular - User`. `admin@example.com` shows `Admin - User`. With the menu closed, `Settings` is not on the page. The current team name sits above that button. A launch account belongs to one team, so the menu has no `Switch to` item.
 - Below 768px the sidebar is hidden behind `Menu`. This harness uses a 1280×800 viewport, so the sidebar links are the entry points.
 - The password field is a password input. Fill and see it with `--label "Password"`.
+- A wrong password stays on the form as a field error. Session status, such as an expired page, appears as a toast on the next page. This recipe does not produce that toast.
 - After a failed sign-in, the Email field's accessible name includes the credential error. Leave that value in place and fill only Password.

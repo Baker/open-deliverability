@@ -4,6 +4,21 @@ import type { ReactNode } from 'react';
 import { displayName } from '../../displayName';
 
 import { pageLayout } from '../../components/Layout';
+import {
+    emptyClass,
+    errorClass,
+    fieldClass,
+    labelClass,
+    labelTextClass,
+    leadClass,
+    listClass,
+    listRowClass,
+    mutedClass,
+    pageClass,
+    pageHeaderClass,
+    pageTitleClass,
+    primaryButtonClass,
+} from '../../ui';
 
 type Group = {
     id: number;
@@ -17,76 +32,57 @@ type Props = { groups: Group[] };
 
 export default function Index({ groups }: Props) {
     return (
-        <div className="space-y-8">
-            <div>
-                <h1 className="font-serif text-3xl">Groups</h1>
-                <p className="mt-2 text-sm text-stone-600 dark:text-stone-400">
-                    Named sets of the IP addresses and domains this team monitors.
-                </p>
+        <div className={pageClass}>
+            <div className={pageHeaderClass}>
+                <h1 className={pageTitleClass}>Groups</h1>
+                <p className={leadClass}>Named sets of the IP addresses and domains this team monitors.</p>
             </div>
 
-            <Form
-                action="/groups"
-                method="post"
-                resetOnSuccess
-                className="rounded-lg border border-stone-200 bg-white p-4 dark:border-stone-800 dark:bg-stone-900 dark:inset-ring dark:inset-ring-white/5"
-            >
+            <Form action="/groups" method="post" resetOnSuccess className="flex max-w-xl flex-col gap-4">
                 {({ errors, processing }) => (
-                    <div className="flex flex-col gap-3">
-                        <label className="block text-sm">
-                            <span className="font-medium text-stone-700 dark:text-stone-300">Name</span>
+                    <>
+                        <label className={labelClass}>
+                            <span className={labelTextClass}>Name</span>
                             <input
                                 name="name"
                                 aria-invalid={errors.name ? true : undefined}
-                                className="mt-1 w-full rounded-md border border-stone-300 bg-white px-3 py-2 dark:border-stone-700 dark:bg-stone-950"
+                                className={`mt-1 ${fieldClass}`}
                             />
-                            {errors.name && (
-                                <span className="mt-1 block text-sm text-red-700 dark:text-red-300">{errors.name}</span>
-                            )}
+                            {errors.name && <span className={errorClass}>{errors.name}</span>}
                         </label>
-                        <label className="block text-sm">
-                            <span className="font-medium text-stone-700 dark:text-stone-300">Description</span>
+                        <label className={labelClass}>
+                            <span className={labelTextClass}>Description</span>
                             <textarea
                                 name="description"
                                 rows={3}
                                 aria-invalid={errors.description ? true : undefined}
-                                className="mt-1 w-full rounded-md border border-stone-300 bg-white px-3 py-2 dark:border-stone-700 dark:bg-stone-950"
+                                className={`mt-1 ${fieldClass}`}
                             />
-                            {errors.description && (
-                                <span className="mt-1 block text-sm text-red-700 dark:text-red-300">
-                                    {errors.description}
-                                </span>
-                            )}
+                            {errors.description && <span className={errorClass}>{errors.description}</span>}
                         </label>
                         <div>
-                            <button
-                                type="submit"
-                                disabled={processing}
-                                className="rounded-md bg-stone-900 px-4 py-2 text-sm text-white hover:bg-stone-700 disabled:opacity-60 dark:bg-stone-100 dark:text-stone-900 dark:hover:bg-stone-300"
-                            >
+                            <button type="submit" disabled={processing} className={primaryButtonClass}>
                                 Create group
                             </button>
                         </div>
-                    </div>
+                    </>
                 )}
             </Form>
 
-            <ul className="divide-y divide-stone-200 rounded-lg border border-stone-200 bg-white dark:divide-stone-800 dark:border-stone-800 dark:bg-stone-900 dark:inset-ring dark:inset-ring-white/5">
-                {groups.length === 0 && (
-                    <li className="px-4 py-6 text-sm text-stone-500 dark:text-stone-400">No groups yet.</li>
-                )}
+            <ul className={listClass}>
+                {groups.length === 0 && <li className={emptyClass}>No groups yet.</li>}
                 {groups.map((group) => (
-                    <li key={group.id} className="flex items-center justify-between gap-4 px-4 py-3">
-                        <div>
+                    <li key={group.id} className={listRowClass}>
+                        <div className="flex flex-col gap-1">
                             <Link href={`/groups/${group.id}`} className="font-medium hover:underline">
                                 {displayName(group.name)}
                             </Link>
                             {group.description && (
-                                <p className="line-clamp-2 text-sm whitespace-pre-wrap text-stone-600 dark:text-stone-400">
+                                <p className="line-clamp-2 text-base whitespace-pre-wrap text-stone-600 sm:text-sm dark:text-stone-400">
                                     {group.description}
                                 </p>
                             )}
-                            <p className="text-sm text-stone-500 dark:text-stone-400">{membership(group)}</p>
+                            <p className={mutedClass}>{membership(group)}</p>
                         </div>
                     </li>
                 ))}

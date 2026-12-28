@@ -45,7 +45,7 @@ Preconditions:
 - `Monitors` starts expanded. If `Domains` is not visible, choose the `Monitors` button before the link.
 - After a rejected submit, the Domain field's accessible name includes the error. Open `/monitored-domains` again before filling `Domain`.
 - `unknown` means no blocklist check has run. Check now belongs to the listing-history recipe, which uses the verification DNS stub.
-- The toast reads `Domain added.` The list link and the database row are the proof that it was saved.
+- The toast reads `Domain added.` Assert it immediately after save. The list link and the database row are the proof that it was saved.
 - The first saved domain is `/monitored-domains/1` only on a fresh database. If the remove step cannot open that URL, the database was not at the baseline.
 - The monitor's `Remove` control and the dialog's `Remove` control share a name. Confirm with `--within-role dialog`.
 - A fresh launch has no domain import, so this list has no import banner. The banner and `Dismiss` belong to the import domains recipe.

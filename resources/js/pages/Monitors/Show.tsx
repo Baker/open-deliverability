@@ -2,11 +2,28 @@ import { Form, Link } from '@inertiajs/react';
 import { useEffect, useId, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 
 import ConfirmDelete from '../../components/ConfirmDelete';
+import DataTable from '../../components/DataTable';
 import EditorDialog from '../../components/EditorDialog';
 import TimeCell, { Time } from '../../components/TimeCell';
 import { pageLayout } from '../../components/Layout';
 import Status from '../../components/Status';
 import { displayName } from '../../displayName';
+import {
+    compactSecondaryButtonClass,
+    errorClass,
+    bodyTextClass,
+    fieldClass,
+    labelClass,
+    labelTextClass,
+    leadClass,
+    mutedClass,
+    pageTitleClass,
+    popoverClass,
+    primaryButtonClass,
+    sectionTitleClass,
+    tableCellClass,
+    tableHeadClass,
+} from '../../ui';
 
 type GroupOption = { id: number; name: string };
 
@@ -46,10 +63,8 @@ type Props = {
     listings?: Listing[];
 };
 
-const headClass =
-    'border-b border-stone-950/10 py-3 pr-4 text-base font-medium whitespace-nowrap text-stone-900 last:pr-0 sm:text-sm dark:border-white/10 dark:text-stone-100';
-const cellClass =
-    'border-b border-stone-950/5 py-3 pr-4 text-base whitespace-nowrap last:pr-0 sm:text-sm dark:border-white/5';
+const headClass = tableHeadClass;
+const cellClass = tableCellClass;
 const linkClass =
     'text-stone-500 hover:text-stone-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-500 dark:text-stone-400 dark:hover:text-stone-200';
 
@@ -85,14 +100,14 @@ export default function Show({ kind, monitor, groups = [], checks, listings = []
                 <div className="flex flex-wrap items-start justify-between gap-4">
                     <div className="flex min-w-0 flex-col gap-2">
                         <div className="flex min-w-0 flex-wrap items-center gap-3">
-                            <h1 className="font-serif text-3xl tracking-tight text-balance">{target}</h1>
+                            <h1 className={pageTitleClass}>{target}</h1>
                             {monitor.label && (
                                 <p className="rounded-full bg-stone-100 px-2.5 py-0.5 text-base font-medium text-stone-700 sm:text-sm dark:bg-stone-800 dark:text-stone-300">
                                     {displayName(monitor.label)}
                                 </p>
                             )}
                         </div>
-                        <p className="max-w-[56ch] text-base/7 text-pretty text-stone-600 sm:text-sm/6 dark:text-stone-400">
+                        <p className={`max-w-[56ch] ${leadClass}`}>
                             {kind === 'ip'
                                 ? 'Blocklist results for this sending IP.'
                                 : 'Blocklist results for this sending domain.'}
@@ -117,27 +132,23 @@ export default function Show({ kind, monitor, groups = [], checks, listings = []
                         <EditorDialog title={`Edit ${watched}`} action={base}>
                             {({ errors }) => (
                                 <>
-                                    <label className="block text-sm">
-                                        <span className="font-medium text-stone-700 dark:text-stone-300">Label</span>
+                                    <label className={labelClass}>
+                                        <span className={labelTextClass}>Label</span>
                                         <input
                                             key={monitor.label}
                                             name="label"
                                             defaultValue={displayName(monitor.label)}
                                             aria-invalid={errors.label ? true : undefined}
-                                            className="mt-1 w-full rounded-md border border-stone-300 bg-white px-3 py-2 dark:border-stone-700 dark:bg-stone-950"
+                                            className={`mt-1 ${fieldClass}`}
                                         />
-                                        {errors.label && (
-                                            <span className="mt-1 block text-sm text-red-700 dark:text-red-300">
-                                                {errors.label}
-                                            </span>
-                                        )}
+                                        {errors.label && <span className={errorClass}>{errors.label}</span>}
                                     </label>
                                     <fieldset className="mt-4">
-                                        <legend className="text-sm font-medium text-stone-700 dark:text-stone-300">
+                                        <legend className={`${bodyTextClass} font-medium text-stone-700 dark:text-stone-300`}>
                                             Groups
                                         </legend>
                                         {groups.length === 0 ? (
-                                            <p className="mt-1 text-sm text-stone-600 dark:text-stone-400">
+                                            <p className={`mt-1 ${leadClass}`}>
                                                 No groups yet.{' '}
                                                 <Link
                                                     href="/groups"
@@ -154,7 +165,7 @@ export default function Show({ kind, monitor, groups = [], checks, listings = []
                                             >
                                                 {groups.map((group) => (
                                                     <li key={group.id}>
-                                                        <label className="flex items-center gap-2 text-sm">
+                                                        <label className={`flex items-center gap-2 ${bodyTextClass}`}>
                                                             <input
                                                                 type="checkbox"
                                                                 name="group_id[]"
@@ -177,7 +188,7 @@ export default function Show({ kind, monitor, groups = [], checks, listings = []
                         <Form action={`${base}/checks`} method="post">
                             <button
                                 type="submit"
-                                className="rounded-md bg-stone-900 px-3 py-2 text-sm text-white hover:bg-stone-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-500 dark:bg-stone-100 dark:text-stone-900 dark:hover:bg-stone-300"
+                                className={primaryButtonClass}
                             >
                                 Check now
                             </button>
@@ -208,17 +219,17 @@ export default function Show({ kind, monitor, groups = [], checks, listings = []
             <section className="flex flex-col gap-4">
                 <div className="flex flex-col gap-2">
                     <div className="flex items-center justify-between gap-4">
-                        <h2 className="font-serif text-2xl tracking-tight text-balance">Latest lookups</h2>
+                        <h2 className={sectionTitleClass}>Latest lookups</h2>
                         {results.length > 0 && (
                             <ColumnMenu columns={lookupColumns} hidden={columns.hidden} onToggle={columns.toggle} />
                         )}
                     </div>
-                    <p className="max-w-[56ch] text-base/7 text-pretty text-stone-600 sm:text-sm/6 dark:text-stone-400">
+                    <p className={`max-w-[56ch] ${leadClass}`}>
                         The newest lookup on each list. Hits and failures come first.
                     </p>
                 </div>
                 {results.length === 0 ? (
-                    <p className="text-base/7 text-pretty text-stone-500 sm:text-sm/6 dark:text-stone-400">
+                    <p className={mutedClass}>
                         No checks yet.
                     </p>
                 ) : (
@@ -277,7 +288,7 @@ export default function Show({ kind, monitor, groups = [], checks, listings = []
                 <section className="flex flex-col gap-4">
                     <div className="flex flex-col gap-2">
                         <div className="flex items-center justify-between gap-4">
-                            <h2 className="font-serif text-2xl tracking-tight text-balance">History</h2>
+                            <h2 className={sectionTitleClass}>History</h2>
                             {listings.length > 0 && (
                                 <ColumnMenu
                                     columns={historyColumns}
@@ -286,12 +297,12 @@ export default function Show({ kind, monitor, groups = [], checks, listings = []
                                 />
                             )}
                         </div>
-                        <p className="max-w-[56ch] text-base/7 text-pretty text-stone-600 sm:text-sm/6 dark:text-stone-400">
+                        <p className={`max-w-[56ch] ${leadClass}`}>
                             One row for each stretch on a blocklist.
                         </p>
                     </div>
                     {listings.length === 0 ? (
-                        <p className="text-base/7 text-pretty text-stone-500 sm:text-sm/6 dark:text-stone-400">
+                        <p className={mutedClass}>
                             This {watched} has not been listed.
                         </p>
                     ) : (
@@ -363,7 +374,7 @@ export default function Show({ kind, monitor, groups = [], checks, listings = []
                         </DataTable>
                     )}
                     {lastCheckedAt && (
-                        <p className="text-base/7 text-pretty text-stone-500 sm:text-sm/6 dark:text-stone-400">
+                        <p className={mutedClass}>
                             Last checked <Time value={lastCheckedAt} />
                         </p>
                     )}
@@ -399,16 +410,6 @@ function Stat({
     );
 }
 
-function DataTable({ children }: { children: ReactNode }) {
-    return (
-        <div className="-mx-6 -my-2 overflow-x-auto whitespace-nowrap">
-            <div className="inline-block min-w-full px-6 py-2 align-middle">
-                <table className="w-full text-left">{children}</table>
-            </div>
-        </div>
-    );
-}
-
 function byAttention(a: Check, b: Check) {
     const rank = (status: string) => (status === 'listed' ? 0 : status === 'error' ? 1 : 2);
     const byStatus = rank(a.status) - rank(b.status);
@@ -431,7 +432,7 @@ function Delist({ url, target }: { url?: string | null; target?: string }) {
             href={href}
             target="_blank"
             rel="noreferrer"
-            className="relative inline-flex rounded-md border border-stone-950/10 px-2.5 py-1 text-stone-800 hover:bg-stone-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-500 dark:border-white/10 dark:text-stone-200 dark:hover:bg-stone-800"
+            className="relative inline-flex rounded-md px-2.5 py-1 text-stone-800 ring-1 ring-stone-950/10 hover:bg-stone-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-500 dark:text-stone-200 dark:ring-white/10 dark:hover:bg-stone-800"
         >
             <span
                 className="pointer-fine:hidden absolute top-1/2 left-1/2 size-[max(100%,3rem)] -translate-1/2"
@@ -551,18 +552,18 @@ function ColumnMenu({
                 aria-expanded={open}
                 aria-controls={menuId}
                 onClick={() => setOpen((value) => !value)}
-                className="rounded-md border border-stone-300 px-3 py-1.5 text-sm text-stone-800 hover:bg-stone-50 dark:border-stone-700 dark:text-stone-200 dark:hover:bg-stone-800"
+                className={compactSecondaryButtonClass}
             >
                 Columns
             </button>
             {open && (
                 <ul
                     id={menuId}
-                    className="absolute top-full right-0 z-20 mt-1 w-44 rounded-md border border-stone-200 bg-white p-1 shadow-lg dark:border-stone-800 dark:bg-stone-900 dark:shadow-none dark:inset-ring dark:inset-ring-white/5"
+                    className={`absolute top-full right-0 z-20 mt-1 w-44 ${popoverClass}`}
                 >
                     {columns.map((column) => (
                         <li key={column.id}>
-                            <label className="flex items-center gap-2 rounded px-2 py-1.5 text-sm text-stone-800 hover:bg-stone-50 dark:text-stone-200 dark:hover:bg-stone-800">
+                            <label className={`flex items-center gap-2 rounded px-2 py-1.5 ${bodyTextClass} text-stone-800 hover:bg-stone-50 dark:text-stone-200 dark:hover:bg-stone-800`}>
                                 <input
                                     type="checkbox"
                                     checked={!hiddenNames.has(column.id)}

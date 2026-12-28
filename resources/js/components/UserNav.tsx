@@ -2,7 +2,7 @@ import { Link } from '@inertiajs/react';
 
 export default function UserNav({ current }: { current: 'settings' | 'security' }) {
     return (
-        <nav className="flex shrink-0 flex-col gap-1 text-sm md:w-40">
+        <nav className="flex shrink-0 flex-col gap-1 text-base sm:text-sm md:w-40">
             <Tab href="/user/settings" active={current === 'settings'}>
                 Settings
             </Tab>

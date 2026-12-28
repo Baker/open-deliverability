@@ -6,6 +6,8 @@ import (
 	"go.laravel.com/validation"
 	"go.laravel.com/validation/rule"
 	"go.laravel.com/web"
+
+	"app/actions"
 )
 
 type ConfirmTwoFactor struct {
@@ -27,6 +29,9 @@ func Store(r *web.Request) *web.Response {
 	}
 
 	if err := auth.ConfirmTwoFactor(r, form.Code); err != nil {
+		return web.Fail(err)
+	}
+	if err := actions.RevealRecoveryCodes(r); err != nil {
 		return web.Fail(err)
 	}
 

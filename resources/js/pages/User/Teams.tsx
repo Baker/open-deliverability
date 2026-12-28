@@ -4,6 +4,16 @@ import type { ReactNode } from 'react';
 import ConfirmDelete from '../../components/ConfirmDelete';
 import { pageLayout } from '../../components/Layout';
 import { displayName } from '../../displayName';
+import {
+    leadClass,
+    listClass,
+    listRowStackClass,
+    mutedClass,
+    pageClass,
+    pageHeaderClass,
+    pageTitleClass,
+    sectionTitleClass,
+} from '../../ui';
 
 type Team = {
     id: number;
@@ -25,28 +35,25 @@ type Props = {
 
 export default function Teams({ teams, invitations }: Props) {
     return (
-        <div className="space-y-10">
-            <div>
-                <h1 className="font-serif text-3xl">Teams</h1>
-                <p className="mt-2 text-sm text-stone-600 dark:text-stone-400">
+        <div className={pageClass}>
+            <div className={pageHeaderClass}>
+                <h1 className={pageTitleClass}>Teams</h1>
+                <p className={leadClass}>
                     These are the teams on this account. You can leave a team, or open a pending invitation.
                 </p>
             </div>
 
-            <section>
-                <h2 className="font-serif text-2xl">Your teams</h2>
+            <section className="flex flex-col gap-4">
+                <h2 className={sectionTitleClass}>Your teams</h2>
                 {teams.length === 0 ? (
-                    <p className="mt-6 text-sm text-stone-600 dark:text-stone-400">You are not on a team.</p>
+                    <p className={leadClass}>You are not on a team.</p>
                 ) : (
-                    <ul className="mt-6 divide-y divide-stone-200 rounded-lg border border-stone-200 bg-white dark:divide-stone-800 dark:border-stone-800 dark:bg-stone-900 dark:inset-ring dark:inset-ring-white/5">
+                    <ul className={listClass}>
                         {teams.map((team) => (
-                            <li
-                                key={team.id}
-                                className="flex flex-col gap-3 px-4 py-3 sm:flex-row sm:items-center sm:justify-between"
-                            >
-                                <div>
+                            <li key={team.id} className={listRowStackClass}>
+                                <div className="flex flex-col gap-1">
                                     <p className="font-medium">{team.name}</p>
-                                    <p className="text-sm text-stone-500 dark:text-stone-400">
+                                    <p className={mutedClass}>
                                         {displayName(team.role)}
                                         {team.current ? ' · Current' : ''}
                                     </p>
@@ -65,23 +72,20 @@ export default function Teams({ teams, invitations }: Props) {
                 )}
             </section>
 
-            <section>
-                <h2 className="font-serif text-2xl">Pending invitations</h2>
+            <section className="flex flex-col gap-4">
+                <h2 className={sectionTitleClass}>Pending invitations</h2>
                 {invitations.length === 0 ? (
-                    <p className="mt-6 text-sm text-stone-600 dark:text-stone-400">No pending invitations.</p>
+                    <p className={leadClass}>No pending invitations.</p>
                 ) : (
-                    <ul className="mt-6 divide-y divide-stone-200 rounded-lg border border-stone-200 bg-white dark:divide-stone-800 dark:border-stone-800 dark:bg-stone-900">
+                    <ul className={listClass}>
                         {invitations.map((invitation) => (
-                            <li
-                                key={invitation.token}
-                                className="flex flex-col gap-3 px-4 py-3 sm:flex-row sm:items-center sm:justify-between"
-                            >
-                                <p className="text-sm">
+                            <li key={invitation.token} className={listRowStackClass}>
+                                <p className="text-base sm:text-sm">
                                     {invitation.team_name} · {displayName(invitation.role)}
                                 </p>
                                 <Link
                                     href={`/team-invitations/${invitation.token}`}
-                                    className="text-sm text-stone-800 underline-offset-2 hover:underline dark:text-stone-200"
+                                    className="text-base text-stone-800 underline-offset-2 hover:underline sm:text-sm dark:text-stone-200"
                                 >
                                     View invitation
                                 </Link>
