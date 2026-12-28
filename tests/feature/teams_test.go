@@ -6,6 +6,8 @@ import (
 	"testing"
 	"time"
 
+	"go.laravel.com/auth"
+	"go.laravel.com/crypt"
 	"go.laravel.com/db"
 	"go.laravel.com/mail"
 	"go.laravel.com/mailtest"
@@ -121,6 +123,31 @@ func TestUsersCanCreateAndSwitchTeams(t *testing.T) {
 	if user.CurrentTeamID == nil || *user.CurrentTeamID != first.ID {
 		t.Fatal("expected to switch back")
 	}
+}
+
+func TestMembersShowWhetherTwoFactorIsOn(t *testing.T) {
+	client := tests.New(t)
+	owner, team := member(client, false)
+	credentials, err := auth.GenerateTwoFactorCredentials(client.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	person := client.Create(factories.User, func(u *models.User) {
+		u.CurrentTeamID = &team.ID
+		u.TwoFactor = new(crypt.NewEncrypted(credentials))
+	})
+	if err := model.Create(client.Context(), &models.TeamMembership{
+		TeamID: team.ID, UserID: person.ID, Role: models.RoleMember,
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	client.ActingAs(&owner).Get("/team/members").AssertOK().AssertInertia("Team/Members").
+		AssertPropCount("members", 2).
+		AssertProp("members.0.email", owner.Email).
+		AssertProp("members.0.two_factor", false).
+		AssertProp("members.1.email", person.Email).
+		AssertProp("members.1.two_factor", true)
 }
 
 func TestOwnersCanChangeRolesRemoveMembersAndCancelInvites(t *testing.T) {

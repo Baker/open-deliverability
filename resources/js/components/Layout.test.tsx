@@ -248,7 +248,7 @@ describe('layout', () => {
 
         const folder = [...host.querySelectorAll('button')].find((item) => item.textContent?.trim() === 'Team');
         expect(folder?.getAttribute('aria-expanded')).toBe('true');
-        expect(host.querySelector('a[href="/team"]')?.textContent).toBe('Team');
+        expect(host.querySelector('a[href="/team"]')?.textContent).toBe('Overview');
         expect(host.querySelector('a[href="/team/members"]')?.textContent).toBe('Members');
 
         act(() => folder?.click());

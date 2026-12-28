@@ -3,6 +3,7 @@ import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 
 import ConfirmDelete from '../../components/ConfirmDelete';
 import { pageLayout } from '../../components/Layout';
+import Tip from '../../components/Tip';
 import { displayName } from '../../displayName';
 
 type Member = {
@@ -10,6 +11,7 @@ type Member = {
     display_name: string;
     email: string;
     role: string;
+    two_factor: boolean;
 };
 
 type Invitation = {
@@ -35,7 +37,7 @@ export default function Members({ team, members, invitations, can_manage }: Prop
                         href="/team"
                         className="text-stone-800 underline-offset-2 hover:underline dark:text-stone-200"
                     >
-                        Team
+                        Overview
                     </Link>
                 </p>
                 <div className="mt-2 flex flex-wrap items-end justify-between gap-3">
@@ -56,7 +58,10 @@ export default function Members({ team, members, invitations, can_manage }: Prop
                             className="flex flex-col gap-3 px-4 py-3 sm:flex-row sm:items-center sm:justify-between"
                         >
                             <div>
-                                <p className="font-medium">{member.display_name}</p>
+                                <p className="flex items-center gap-1.5 font-medium">
+                                    {member.display_name}
+                                    <TwoFactorMark enabled={member.two_factor} />
+                                </p>
                                 <p className="text-sm text-stone-500 dark:text-stone-400">
                                     {member.email} · {displayName(member.role)}
                                 </p>
@@ -242,6 +247,37 @@ function InviteMemberDialog() {
                 </div>
             </dialog>
         </>
+    );
+}
+
+function TwoFactorMark({ enabled }: { enabled: boolean }) {
+    const label = enabled ? 'Two-factor authentication on' : 'Two-factor authentication off';
+    return (
+        <Tip label={label}>
+            <span role="img" aria-label={label} className="inline-flex">
+                {enabled ? <LockClosedIcon /> : <LockOpenIcon />}
+            </span>
+        </Tip>
+    );
+}
+
+function LockClosedIcon() {
+    return (
+        <svg viewBox="0 0 16 16" aria-hidden="true" className="size-4 shrink-0 fill-stone-500 dark:fill-stone-400">
+            <path
+                fillRule="evenodd"
+                clipRule="evenodd"
+                d="M8 1C6.067 1 4.5 2.567 4.5 4.5L4.5 7C3.67157 7 3 7.67157 3 8.5V13.5C3 14.3284 3.67157 15 4.5 15H11.5C12.3284 15 13 14.3284 13 13.5V8.5C13 7.67157 12.3284 7 11.5 7V4.5C11.5 2.567 9.933 1 8 1ZM10 7V4.5C10 3.39543 9.10457 2.5 8 2.5C6.89543 2.5 6 3.39543 6 4.5V7H10Z"
+            />
+        </svg>
+    );
+}
+
+function LockOpenIcon() {
+    return (
+        <svg viewBox="0 0 16 16" aria-hidden="true" className="size-4 shrink-0 fill-stone-400 dark:fill-stone-500">
+            <path d="M11.5 1C9.567 1 8 2.567 8 4.5V7H2.5C1.67157 7 1 7.67157 1 8.5V13.5C1 14.3284 1.67157 15 2.5 15H9.5C10.3284 15 11 14.3284 11 13.5V8.5C11 7.67157 10.3284 7 9.5 7V4.5C9.5 3.39543 10.3954 2.5 11.5 2.5C12.6046 2.5 13.5 3.39543 13.5 4.5V6.25C13.5 6.66421 13.8358 7 14.25 7C14.6642 7 15 6.66421 15 6.25V4.5C15 2.567 13.433 1 11.5 1Z" />
+        </svg>
     );
 }
 

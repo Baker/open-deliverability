@@ -222,7 +222,7 @@ function Navigation({
                 )}
                 <Folder key={inTeam(url) ? url : 'team-outside'} label="Team">
                     <NavLink href="/team" url={url} onNavigate={onNavigate}>
-                        Team
+                        Overview
                     </NavLink>
                     {team && (
                         <NavLink href="/team/members" url={url} onNavigate={onNavigate}>

@@ -12,7 +12,7 @@ export default function Show({ team, can_manage }: Props) {
     return (
         <div className="space-y-10">
             <div>
-                <h1 className="font-serif text-3xl">Team</h1>
+                <h1 className="font-serif text-3xl">Overview</h1>
                 <p className="mt-2 text-sm text-stone-600 dark:text-stone-400">
                     {team
                         ? `People on ${team.name} share this team's monitors, groups, and seed addresses.`

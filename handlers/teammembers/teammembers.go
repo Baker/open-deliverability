@@ -63,6 +63,7 @@ func Index(r *web.Request) *web.Response {
 			"display_name": person.DisplayName(),
 			"email":        person.Email,
 			"role":         row.Role,
+			"two_factor":   auth.HasTwoFactor(&person),
 		})
 	}
 

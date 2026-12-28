@@ -46,7 +46,7 @@ Preconditions:
 
 - Settings opens the Name section, then the Email section. It does not ask for the password first. Security does.
 - Settings is in the account menu, not the main sidebar list. Open the menu with `Regular - User` before choosing `Settings`. After the name change, that button reads `Ada - Lovelace`.
-- Settings, Team, and Log out in that menu are menu items. Click them with `--role menuitem`. The sidebar `Team` folder and its `Team` link are different controls. Account-menu `Team` opens `/user/teams`.
+- Settings, Team, and Log out in that menu are menu items. Click them with `--role menuitem`. The sidebar `Team` folder and its `Overview` link are different controls. Account-menu `Team` opens `/user/teams`.
 - The settings page has two navigations, the sidebar and the account tabs. Settings and Security stack vertically. At the 1280×800 verification viewport they sit beside the form. On the settings page, click `Security` by name. That name is unique.
 - Log out is inside the account menu. Open the menu before clicking `Log out`.
 - After a failed email change, the Current password field's accessible name includes the error. Open `/user/settings` again before filling `Current password`.

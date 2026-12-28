@@ -641,6 +641,9 @@ describe('pages render their main states', () => {
         expect(renderToStaticMarkup(<Groups groups={[]} />)).toContain('No groups yet.');
         expect(
             renderToStaticMarkup(<TeamShow team={{ id: 1, name: 'Northwind', role: 'owner' }} can_manage />),
+        ).toContain('Overview');
+        expect(
+            renderToStaticMarkup(<TeamShow team={{ id: 1, name: 'Northwind', role: 'owner' }} can_manage />),
         ).toContain('href="/team/members"');
         expect(
             renderToStaticMarkup(<TeamShow team={{ id: 1, name: 'Northwind', role: 'owner' }} can_manage />),
@@ -652,7 +655,15 @@ describe('pages render their main states', () => {
             renderToStaticMarkup(
                 <TeamMembers
                     team={{ id: 1, name: 'Northwind', role: 'owner' }}
-                    members={[{ id: 1, display_name: 'Ada - Lovelace', email: 'ada@example.com', role: 'owner' }]}
+                    members={[
+                        {
+                            id: 1,
+                            display_name: 'Ada - Lovelace',
+                            email: 'ada@example.com',
+                            role: 'owner',
+                            two_factor: false,
+                        },
+                    ]}
                     invitations={[]}
                     can_manage
                 />,
@@ -662,7 +673,15 @@ describe('pages render their main states', () => {
             renderToStaticMarkup(
                 <TeamMembers
                     team={{ id: 1, name: 'Northwind', role: 'owner' }}
-                    members={[{ id: 1, display_name: 'Ada - Lovelace', email: 'ada@example.com', role: 'owner' }]}
+                    members={[
+                        {
+                            id: 1,
+                            display_name: 'Ada - Lovelace',
+                            email: 'ada@example.com',
+                            role: 'owner',
+                            two_factor: false,
+                        },
+                    ]}
                     invitations={[]}
                     can_manage
                 />,
@@ -672,7 +691,15 @@ describe('pages render their main states', () => {
             renderToStaticMarkup(
                 <TeamMembers
                     team={{ id: 1, name: 'Northwind', role: 'owner' }}
-                    members={[{ id: 1, display_name: 'Ada - Lovelace', email: 'ada@example.com', role: 'owner' }]}
+                    members={[
+                        {
+                            id: 1,
+                            display_name: 'Ada - Lovelace',
+                            email: 'ada@example.com',
+                            role: 'owner',
+                            two_factor: false,
+                        },
+                    ]}
                     invitations={[]}
                     can_manage
                 />,
@@ -682,7 +709,15 @@ describe('pages render their main states', () => {
             renderToStaticMarkup(
                 <TeamMembers
                     team={{ id: 1, name: 'Northwind', role: 'owner' }}
-                    members={[{ id: 1, display_name: 'Ada - Lovelace', email: 'ada@example.com', role: 'owner' }]}
+                    members={[
+                        {
+                            id: 1,
+                            display_name: 'Ada - Lovelace',
+                            email: 'ada@example.com',
+                            role: 'owner',
+                            two_factor: false,
+                        },
+                    ]}
                     invitations={[]}
                     can_manage
                 />,
@@ -692,7 +727,15 @@ describe('pages render their main states', () => {
             renderToStaticMarkup(
                 <TeamMembers
                     team={{ id: 1, name: 'Northwind', role: 'owner' }}
-                    members={[{ id: 1, display_name: 'Ada - Lovelace', email: 'ada@example.com', role: 'owner' }]}
+                    members={[
+                        {
+                            id: 1,
+                            display_name: 'Ada - Lovelace',
+                            email: 'ada@example.com',
+                            role: 'owner',
+                            two_factor: false,
+                        },
+                    ]}
                     invitations={[]}
                     can_manage
                 />,
@@ -702,7 +745,15 @@ describe('pages render their main states', () => {
             renderToStaticMarkup(
                 <TeamMembers
                     team={{ id: 1, name: 'Northwind', role: 'owner' }}
-                    members={[{ id: 1, display_name: 'Ada - Lovelace', email: 'ada@example.com', role: 'owner' }]}
+                    members={[
+                        {
+                            id: 1,
+                            display_name: 'Ada - Lovelace',
+                            email: 'ada@example.com',
+                            role: 'owner',
+                            two_factor: false,
+                        },
+                    ]}
                     invitations={[
                         {
                             id: 9,
@@ -719,7 +770,15 @@ describe('pages render their main states', () => {
             renderToStaticMarkup(
                 <TeamMembers
                     team={{ id: 1, name: 'Northwind', role: 'owner' }}
-                    members={[{ id: 1, display_name: 'Ada - Lovelace', email: 'ada@example.com', role: 'owner' }]}
+                    members={[
+                        {
+                            id: 1,
+                            display_name: 'Ada - Lovelace',
+                            email: 'ada@example.com',
+                            role: 'owner',
+                            two_factor: false,
+                        },
+                    ]}
                     invitations={[
                         {
                             id: 9,
@@ -736,7 +795,15 @@ describe('pages render their main states', () => {
             renderToStaticMarkup(
                 <TeamMembers
                     team={{ id: 1, name: 'Northwind', role: 'owner' }}
-                    members={[{ id: 1, display_name: 'Ada - Lovelace', email: 'ada@example.com', role: 'owner' }]}
+                    members={[
+                        {
+                            id: 1,
+                            display_name: 'Ada - Lovelace',
+                            email: 'ada@example.com',
+                            role: 'owner',
+                            two_factor: false,
+                        },
+                    ]}
                     invitations={[
                         {
                             id: 9,
@@ -753,7 +820,15 @@ describe('pages render their main states', () => {
             renderToStaticMarkup(
                 <TeamMembers
                     team={{ id: 1, name: 'Northwind', role: 'member' }}
-                    members={[{ id: 1, display_name: 'Ada - Lovelace', email: 'ada@example.com', role: 'owner' }]}
+                    members={[
+                        {
+                            id: 1,
+                            display_name: 'Ada - Lovelace',
+                            email: 'ada@example.com',
+                            role: 'owner',
+                            two_factor: false,
+                        },
+                    ]}
                     invitations={[
                         {
                             id: 9,

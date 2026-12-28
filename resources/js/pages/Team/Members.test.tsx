@@ -40,7 +40,7 @@ function render(node: ReactNode) {
     });
 }
 
-const members = [{ id: 1, display_name: 'Ada - Lovelace', email: 'ada@example.com', role: 'owner' }];
+const members = [{ id: 1, display_name: 'Ada - Lovelace', email: 'ada@example.com', role: 'owner', two_factor: false }];
 const invitations = [
     {
         id: 9,
@@ -122,5 +122,34 @@ describe('members', () => {
         );
         act(() => dismiss?.click());
         expect(inviteDialog?.hasAttribute('open')).toBe(false);
+    });
+
+    it('shows whether each member has two-factor authentication', () => {
+        render(
+            <Members
+                team={{ id: 1, name: 'Northwind', role: 'owner' }}
+                members={[
+                    {
+                        id: 1,
+                        display_name: 'Ada - Lovelace',
+                        email: 'ada@example.com',
+                        role: 'owner',
+                        two_factor: true,
+                    },
+                    {
+                        id: 2,
+                        display_name: 'Grace - Hopper',
+                        email: 'grace@example.com',
+                        role: 'member',
+                        two_factor: false,
+                    },
+                ]}
+                invitations={[]}
+                can_manage
+            />,
+        );
+
+        expect(host.querySelector('[aria-label="Two-factor authentication on"]')).not.toBeNull();
+        expect(host.querySelector('[aria-label="Two-factor authentication off"]')).not.toBeNull();
     });
 });

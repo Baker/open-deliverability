@@ -45,7 +45,7 @@ Each feature file starts with an H1 title and one paragraph describing the user-
 
 - [Log in](./log-in.md) covers the home page, `/login`, a wrong password, the dashboard after a real sign-in, the Team folder, and the account button on that dashboard.
 - [User settings](./user-settings.md) covers changing the name and email, confirming the new address, changing the password, the Name and Email sections, and the vertical Settings and Security tabs.
-- [Team](./team.md) covers the Team page, the Members page, pending invitations on Members, the account teams page, inviting the other launch account, the pending invitation on that account page, accepting that invitation, sharing monitors, switching teams, the refusals for a member invite and a last owner, and leaving the last team.
+- [Team](./team.md) covers the Overview page, the Members page, two-factor marks on Members, pending invitations on Members, the account teams page, inviting the other launch account, the pending invitation on that account page, accepting that invitation, sharing monitors, switching teams, the refusals for a member invite and a last owner, and leaving the last team.
 - [Two-factor authentication](./two-factor.md) covers password confirmation, authenticator setup, a challenged login, turning two-factor off, the Password section, and the vertical Settings and Security tabs on the security page.
 - [Add an IP address](./add-ip.md) covers the empty list, a saved address, a rejected address, and removing it.
 - [Add a domain](./add-domain.md) covers the empty list, a saved domain, a rejected name, and removing it.
