@@ -35,6 +35,12 @@ import (
 	"app/handlers/seedlists"
 	"app/handlers/seedtests"
 	"app/handlers/sessions"
+	"app/handlers/teaminvitationaccepts"
+	"app/handlers/teaminvitations"
+	"app/handlers/teammembers"
+	"app/handlers/teammemberships"
+	"app/handlers/teams"
+	"app/handlers/teamswitches"
 	"app/handlers/twofactor"
 	"app/handlers/twofactorchallenges"
 	"app/handlers/twofactorconfirmations"
@@ -42,6 +48,7 @@ import (
 	"app/handlers/userprofiles"
 	"app/handlers/usersecurity"
 	"app/handlers/usersettings"
+	"app/handlers/userteams"
 	"app/handlers/verification"
 	"app/handlers/welcome"
 	"app/middleware"
@@ -58,12 +65,26 @@ func Web(route *routing.Router, cfg *config.Config) {
 	guests.Get("/two-factor-challenge", twofactorchallenges.Create).Name("two-factor.challenge")
 	guests.Post("/two-factor-challenge", twofactorchallenges.Store)
 
-	signedIn := route.Middleware(auth.Authenticate{})
+	signedIn := route.Middleware(auth.Authenticate{}, middleware.CurrentTeam{})
 	signedIn.Post("/logout", sessions.Destroy).Name("logout")
 	signedIn.Get("/dashboard", dashboard.Show).Name("dashboard")
+	signedIn.Get("/team", teams.Show).Name("team.show")
+	signedIn.Post("/team", teams.Update).Name("team.update")
+	signedIn.Post("/teams", teams.Store).Name("teams.store")
+	signedIn.Post("/teams/{team}/switch", teamswitches.Store).Name("teams.switch")
+	signedIn.Get("/team/members", teammembers.Index).Name("team-members.index")
+	signedIn.Post("/team/invitations", teaminvitations.Store).Name("team-invitations.store")
+	signedIn.Delete("/team/invitations/{team_invitation}", teaminvitations.Destroy).Where("team_invitation", routing.Number).Name("team-invitations.destroy")
+	signedIn.Post("/team/members/{user}", teammembers.Update).Where("user", routing.Number).Name("team-members.update")
+	signedIn.Delete("/team/members/{user}", teammembers.Destroy).Where("user", routing.Number).Name("team-members.destroy")
+	signedIn.Delete("/team/membership", teammemberships.Destroy).Name("team-membership.destroy")
+	signedIn.Get("/team-invitations/{token}", teaminvitationaccepts.Show).Name("team-invitations.show")
+	signedIn.Post("/team-invitations/{token}", teaminvitationaccepts.Store).Name("team-invitations.accept")
 	signedIn.Get("/confirm-password", passwordconfirmations.Create).Name("password.confirm")
 	signedIn.Post("/confirm-password", passwordconfirmations.Store).Middleware(laravelmiddleware.ThrottlePerMinute(5))
 
+	signedIn.Get("/user/teams", userteams.Index).Name("user.teams")
+	signedIn.Delete("/user/teams/{team}", userteams.Destroy).Where("team", routing.Number).Name("user.teams.leave")
 	signedIn.Get("/user/settings", usersettings.Show).Name("user.settings")
 	signedIn.Post("/user/profile", userprofiles.Update).Name("user.profile")
 	signedIn.Post("/user/email", usersettings.Update).Name("user.email")

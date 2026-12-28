@@ -32,7 +32,7 @@ func Index(r *web.Request) *web.Response {
 	if err := auth.Authorize(r, models.UseTeam()); err != nil {
 		return web.Fail(err)
 	}
-	teamID, _ := models.CurrentUser(r).TeamID()
+	teamID, _ := models.CurrentUser(r).ActiveTeamID(r)
 	domains, err := model.Query[models.MonitoredDomain]().WhereEq("team_id", teamID).OrderBy("domain").OrderBy("id").Paginate(r, r.Page(50))
 	if err != nil {
 		return web.Fail(err)
@@ -48,7 +48,7 @@ func Store(r *web.Request) *web.Response {
 	if err := auth.Authorize(r, models.UseTeam()); err != nil {
 		return web.Fail(err)
 	}
-	teamID, _ := models.CurrentUser(r).TeamID()
+	teamID, _ := models.CurrentUser(r).ActiveTeamID(r)
 	form, err := r.Validate[StoreDomain]()
 	if err != nil {
 		return web.Fail(err)
@@ -180,7 +180,7 @@ func findDomain(r *web.Request) (models.MonitoredDomain, *web.Response) {
 	if err := auth.Authorize(r, models.UseTeam()); err != nil {
 		return models.MonitoredDomain{}, web.Fail(err)
 	}
-	teamID, _ := models.CurrentUser(r).TeamID()
+	teamID, _ := models.CurrentUser(r).ActiveTeamID(r)
 	domain, err := model.Query[models.MonitoredDomain]().WhereEq("team_id", teamID).FromRoute(r, "monitored_domain")
 	if err != nil {
 		return models.MonitoredDomain{}, web.Fail(err)

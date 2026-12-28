@@ -13,9 +13,15 @@ type User = {
     is_admin: boolean;
 };
 
+type Team = {
+    id: number;
+    name: string;
+    role: string;
+};
+
 type Shared = {
     name: string;
-    auth: { user: User | null };
+    auth: { user: User | null; team?: Team | null; teams?: Team[] };
 };
 
 export default function Layout({ children }: { children: ReactNode }) {
@@ -24,6 +30,8 @@ export default function Layout({ children }: { children: ReactNode }) {
     const flash = page.flash as { toast?: string } | undefined;
     const url = page.url;
     const user = auth.user;
+    const team = auth.team ?? null;
+    const teams = auth.teams ?? [];
     const [menuOpen, setMenuOpen] = useState(false);
     const closeMenu = () => setMenuOpen(false);
     useEffect(() => {
@@ -59,7 +67,7 @@ export default function Layout({ children }: { children: ReactNode }) {
                 <Link href="/dashboard" className="px-5 pt-6 pb-2 font-serif text-xl tracking-tight">
                     {name}
                 </Link>
-                <Navigation user={user} url={url} onNavigate={closeMenu} />
+                <Navigation user={user} team={team} teams={teams} url={url} onNavigate={closeMenu} />
             </aside>
             <div className="flex min-h-0 min-w-0 flex-1 flex-col">
                 <header className="z-50 flex items-center justify-between border-b border-stone-200 bg-white px-4 py-3 md:hidden dark:border-stone-800 dark:bg-stone-900 dark:inset-ring dark:inset-ring-white/5">
@@ -88,7 +96,7 @@ export default function Layout({ children }: { children: ReactNode }) {
                                 onClick={closeMenu}
                             />
                             <div className="relative flex h-full w-56 flex-col border-r border-stone-200 bg-white dark:border-stone-800 dark:bg-stone-900 dark:inset-ring dark:inset-ring-white/5">
-                                <Navigation user={user} url={url} onNavigate={closeMenu} />
+                                <Navigation user={user} team={team} teams={teams} url={url} onNavigate={closeMenu} />
                             </div>
                         </div>
                     )}
@@ -172,30 +180,56 @@ function Footer() {
     );
 }
 
-function Navigation({ user, url, onNavigate }: { user: User; url: string; onNavigate: () => void }) {
+function Navigation({
+    user,
+    team,
+    teams,
+    url,
+    onNavigate,
+}: {
+    user: User;
+    team: Team | null;
+    teams: Team[];
+    url: string;
+    onNavigate: () => void;
+}) {
     return (
         <nav className="flex min-h-0 flex-1 flex-col px-3 pb-4 text-sm">
             <div className="flex min-h-0 flex-1 flex-col gap-1 overflow-y-auto">
                 <NavLink href="/dashboard" url={url} onNavigate={onNavigate}>
                     Dashboard
                 </NavLink>
-                <Folder key={inMonitors(url) ? url : 'outside'} label="Monitors">
-                    <NavLink href="/monitored-ips" url={url} onNavigate={onNavigate}>
-                        IP addresses
+                {team && (
+                    <>
+                        <Folder key={inMonitors(url) ? url : 'outside'} label="Monitors">
+                            <NavLink href="/monitored-ips" url={url} onNavigate={onNavigate}>
+                                IP addresses
+                            </NavLink>
+                            <NavLink href="/monitored-domains" url={url} onNavigate={onNavigate}>
+                                Domains
+                            </NavLink>
+                            <NavLink href="/groups" url={url} onNavigate={onNavigate}>
+                                Groups
+                            </NavLink>
+                            <NavLink href="/imports" url={url} onNavigate={onNavigate}>
+                                Import history
+                            </NavLink>
+                        </Folder>
+                        <NavLink href="/seed-tests" url={url} onNavigate={onNavigate}>
+                            Seed tests
+                        </NavLink>
+                    </>
+                )}
+                <Folder key={inTeam(url) ? url : 'team-outside'} label="Team">
+                    <NavLink href="/team" url={url} onNavigate={onNavigate}>
+                        Team
                     </NavLink>
-                    <NavLink href="/monitored-domains" url={url} onNavigate={onNavigate}>
-                        Domains
-                    </NavLink>
-                    <NavLink href="/groups" url={url} onNavigate={onNavigate}>
-                        Groups
-                    </NavLink>
-                    <NavLink href="/imports" url={url} onNavigate={onNavigate}>
-                        Import history
-                    </NavLink>
+                    {team && (
+                        <NavLink href="/team/members" url={url} onNavigate={onNavigate}>
+                            Members
+                        </NavLink>
+                    )}
                 </Folder>
-                <NavLink href="/seed-tests" url={url} onNavigate={onNavigate}>
-                    Seed tests
-                </NavLink>
                 {user.is_admin && (
                     <>
                         <p className="px-3 pt-4 pb-1 text-xs text-stone-500 dark:text-stone-400">Admin</p>
@@ -209,7 +243,8 @@ function Navigation({ user, url, onNavigate }: { user: User; url: string; onNavi
                 )}
             </div>
             <div className="shrink-0 pt-4">
-                <AccountMenu user={user} url={url} onNavigate={onNavigate} />
+                {team && <p className="truncate px-3 pb-1 text-xs text-stone-500 dark:text-stone-400">{team.name}</p>}
+                <AccountMenu user={user} team={team} teams={teams} url={url} onNavigate={onNavigate} />
             </div>
         </nav>
     );
@@ -283,7 +318,19 @@ function NavLink({
     );
 }
 
-function AccountMenu({ user, url, onNavigate }: { user: User; url: string; onNavigate: () => void }) {
+function AccountMenu({
+    user,
+    team,
+    teams,
+    url,
+    onNavigate,
+}: {
+    user: User;
+    team: Team | null;
+    teams: Team[];
+    url: string;
+    onNavigate: () => void;
+}) {
     const [open, setOpen] = useState(false);
     const root = useRef<HTMLDivElement>(null);
 
@@ -322,6 +369,33 @@ function AccountMenu({ user, url, onNavigate }: { user: User; url: string; onNav
                     >
                         Settings
                     </Link>
+                    <Link
+                        href="/user/teams"
+                        role="menuitem"
+                        aria-current={current(url, '/user/teams') ? 'page' : undefined}
+                        onClick={() => {
+                            setOpen(false);
+                            onNavigate();
+                        }}
+                        className={`rounded-md px-3 py-2 ${current(url, '/user/teams') ? 'bg-stone-100 dark:bg-stone-800' : 'hover:bg-stone-100 dark:hover:bg-stone-800'}`}
+                    >
+                        Team
+                    </Link>
+                    {teams.length > 1 &&
+                        teams
+                            .filter((item) => item.id !== team?.id)
+                            .map((item) => (
+                                <Form key={item.id} action={`/teams/${item.id}/switch`} method="post">
+                                    <button
+                                        type="submit"
+                                        role="menuitem"
+                                        onClick={onNavigate}
+                                        className="w-full rounded-md px-3 py-2 text-left hover:bg-stone-100 dark:hover:bg-stone-800"
+                                    >
+                                        Switch to {item.name}
+                                    </button>
+                                </Form>
+                            ))}
                     <ThemeToggle />
                     <div className="border-t border-stone-200 pt-1 dark:border-stone-800">
                         <Form action="/logout" method="post">
@@ -422,10 +496,17 @@ function inMonitors(url: string) {
     );
 }
 
+function inTeam(url: string) {
+    const path = pathOf(url);
+    return path === '/team' || path.startsWith('/team/');
+}
+
 function current(url: string, href: string) {
     const path = pathOf(url);
     if (href === '/dashboard') return path === '/dashboard';
-    if (href === '/user/settings') return path.startsWith('/user/');
+    if (href === '/user/settings') return path === '/user/settings' || path === '/user/security';
+    if (href === '/user/teams') return path === '/user/teams';
+    if (href === '/team') return path === '/team';
     return path === href || path.startsWith(`${href}/`);
 }
 

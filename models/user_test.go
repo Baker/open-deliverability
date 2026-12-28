@@ -16,17 +16,17 @@ func TestRememberTokenAndSeedRotation(t *testing.T) {
 	if (User{}).AuthRememberToken() != "" {
 		t.Fatal("missing token")
 	}
-	if (*User)(nil).CanRotateSeedAddresses() {
-		t.Fatal("nil user")
-	}
-	member := User{Role: RoleMember}
-	if member.CanRotateSeedAddresses() {
+	if CanRotateRole(RoleMember) {
 		t.Fatal("member")
 	}
-	admin := User{Role: RoleAdmin}
-	owner := User{Role: RoleOwner}
-	if !admin.CanRotateSeedAddresses() || !owner.CanRotateSeedAddresses() {
+	if !CanRotateRole(RoleAdmin) || !CanRotateRole(RoleOwner) {
 		t.Fatal("admin or owner")
+	}
+	if CanManageMembersRole(RoleMember) {
+		t.Fatal("member cannot manage")
+	}
+	if !CanManageMembersRole(RoleAdmin) || !CanManageMembersRole(RoleOwner) {
+		t.Fatal("admin or owner can manage")
 	}
 	if (User{Email: "ada@example.com"}).TwoFactorAccount() != "ada@example.com" {
 		t.Fatal("account")

@@ -15,7 +15,7 @@ func Index(r *web.Request) *web.Response {
 	if err := auth.Authorize(r, models.UseTeam()); err != nil {
 		return web.Fail(err)
 	}
-	teamID, _ := models.CurrentUser(r).TeamID()
+	teamID, _ := models.CurrentUser(r).ActiveTeamID(r)
 	imports, err := model.Query[models.MonitorImport]().
 		WhereEq("team_id", teamID).
 		Latest("created_at").

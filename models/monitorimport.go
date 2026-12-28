@@ -47,8 +47,8 @@ type MonitorImportRow struct {
 }
 
 func ViewMonitorImport(imp *MonitorImport) auth.Ability[User] {
-	return func(_ context.Context, user *User) error {
-		return belongsToTeam(user, imp.TeamID)
+	return func(ctx context.Context, user *User) error {
+		return belongsToTeam(ctx, user, imp.TeamID)
 	}
 }
 

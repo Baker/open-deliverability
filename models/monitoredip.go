@@ -27,8 +27,8 @@ func (*MonitoredIP) blocklistTarget() {}
 func (MonitoredIP) MorphName() string { return "monitored_ip" }
 
 func ViewMonitoredIP(ip *MonitoredIP) auth.Ability[User] {
-	return func(_ context.Context, user *User) error {
-		return belongsToTeam(user, ip.TeamID)
+	return func(ctx context.Context, user *User) error {
+		return belongsToTeam(ctx, user, ip.TeamID)
 	}
 }
 

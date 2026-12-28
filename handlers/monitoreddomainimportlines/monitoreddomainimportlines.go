@@ -73,7 +73,7 @@ func findDraftImport(r *web.Request) (models.MonitorImport, *web.Response) {
 	if err := auth.Authorize(r, models.UseTeam()); err != nil {
 		return models.MonitorImport{}, web.Fail(err)
 	}
-	teamID, _ := models.CurrentUser(r).TeamID()
+	teamID, _ := models.CurrentUser(r).ActiveTeamID(r)
 	imp, err := model.Query[models.MonitorImport]().
 		WhereEq("team_id", teamID).
 		WhereEq("kind", actions.ImportKindDomain).

@@ -28,7 +28,6 @@ type User struct {
 	RememberToken           *string                                     `json:"-"`
 	TwoFactor               *crypt.Encrypted[auth.TwoFactorCredentials] `json:"-"`
 	CurrentTeamID           *int64                                      `json:"current_team_id"`
-	Role                    string                                      `json:"role" db:",default"`
 	IsAdmin                 bool                                        `json:"is_admin" db:",default"`
 	DismissedIPImportID     *int64                                      `json:"-"`
 	DismissedDomainImportID *int64                                      `json:"-"`
@@ -99,28 +98,27 @@ func (user *User) TeamID() (int64, bool) {
 	return *user.CurrentTeamID, true
 }
 
-// CanRotateSeedAddresses reports whether this user is an admin of their brand
-// or a role above that. Members can read the seed list. They cannot replace an address.
-func (user *User) CanRotateSeedAddresses() bool {
-	if user == nil {
-		return false
+func (user *User) ActiveTeamID(ctx context.Context) (int64, bool) {
+	membership, ok, err := user.CurrentMembership(ctx)
+	if err != nil || !ok {
+		return 0, false
 	}
-	return user.Role == RoleOwner || user.Role == RoleAdmin
+	return membership.TeamID, true
 }
 
 func UseTeam() auth.Ability[User] {
-	return func(_ context.Context, user *User) error {
-		_, ok := user.TeamID()
+	return func(ctx context.Context, user *User) error {
+		_, ok, err := user.CurrentMembership(ctx)
+		if err != nil {
+			return err
+		}
 		return auth.Allow(ok)
 	}
 }
 
 func RotateSeedAddresses() auth.Ability[User] {
-	return func(_ context.Context, user *User) error {
-		if _, ok := user.TeamID(); !ok {
-			return auth.Allow(false)
-		}
-		return auth.Allow(user.CanRotateSeedAddresses())
+	return func(ctx context.Context, user *User) error {
+		return auth.Allow(user.CanRotateSeedAddresses(ctx))
 	}
 }
 
@@ -136,8 +134,8 @@ func ManageBlocklists() auth.Ability[User] {
 	}
 }
 
-func belongsToTeam(user *User, teamID int64) error {
-	id, ok := user.TeamID()
+func belongsToTeam(ctx context.Context, user *User, teamID int64) error {
+	id, ok := user.ActiveTeamID(ctx)
 	if !ok || id != teamID {
 		return auth.DenyAsNotFound()
 	}

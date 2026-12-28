@@ -19,7 +19,7 @@ func Show(r *web.Request) *web.Response {
 		return web.Fail(err)
 	}
 	user := models.CurrentUser(r)
-	teamID, _ := user.TeamID()
+	teamID, _ := user.ActiveTeamID(r)
 
 	addresses, err := actions.EnsureSeedAddresses(r, teamID)
 	if err != nil {

@@ -52,5 +52,5 @@ func Store(r *web.Request) *web.Response {
 	if err := auth.Login(r, &user, false); err != nil {
 		return web.Fail(err)
 	}
-	return web.RedirectRoute("dashboard")
+	return auth.RedirectIntendedRoute("dashboard")
 }

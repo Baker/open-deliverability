@@ -23,8 +23,8 @@ type Group struct {
 }
 
 func ViewGroup(group *Group) auth.Ability[User] {
-	return func(_ context.Context, user *User) error {
-		return belongsToTeam(user, group.TeamID)
+	return func(ctx context.Context, user *User) error {
+		return belongsToTeam(ctx, user, group.TeamID)
 	}
 }
 

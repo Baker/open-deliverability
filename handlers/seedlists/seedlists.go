@@ -15,7 +15,7 @@ func Show(r *web.Request) *web.Response {
 		return web.Fail(err)
 	}
 	user := models.CurrentUser(r)
-	teamID, _ := user.TeamID()
+	teamID, _ := user.ActiveTeamID(r)
 
 	addresses, err := actions.EnsureSeedAddresses(r, teamID)
 	if err != nil {
@@ -44,6 +44,6 @@ func Show(r *web.Request) *web.Response {
 	return inertia.Render("Seeds/List", inertia.Props{
 		"triggers":   triggers,
 		"panel":      panel,
-		"can_rotate": user.CanRotateSeedAddresses(),
+		"can_rotate": user.CanRotateSeedAddresses(r),
 	})
 }

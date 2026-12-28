@@ -17,7 +17,7 @@ func Store(r *web.Request) *web.Response {
 	if err := auth.Authorize(r, models.RotateSeedAddresses()); err != nil {
 		return web.Fail(err)
 	}
-	teamID, _ := models.CurrentUser(r).TeamID()
+	teamID, _ := models.CurrentUser(r).ActiveTeamID(r)
 
 	current, err := model.Query[models.SeedAddress]().
 		WhereEq("team_id", teamID).

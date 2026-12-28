@@ -35,3 +35,20 @@ export default function UserSettingsLayout({
         </div>
     );
 }
+
+export function UserSettingsSection({
+    title,
+    spaced = false,
+    children,
+}: {
+    title: string;
+    spaced?: boolean;
+    children: ReactNode;
+}) {
+    return (
+        <section className={spaced ? 'mt-12' : undefined}>
+            <h2 className="font-serif text-2xl">{title}</h2>
+            {children}
+        </section>
+    );
+}

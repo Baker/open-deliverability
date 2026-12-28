@@ -6,7 +6,7 @@ This directory is the maintained source for verifying the user-facing behavior o
 
 - Launch with `.cursor/skills/verify-open-deliverability/bin/control-open-deliverability launch` and use the URL it prints. Do not open port 8000.
 - Replay every recipe with `.cursor/skills/verify-open-deliverability/bin/control-open-deliverability drive`. Drive cleans up, launches, runs `doctor`, executes each recipe command, and cleans up between features.
-- The isolated database has `admin@example.com` and `user@example.com`, password `password`. `admin@example.com` is the operator. `user@example.com` is not.
+- The isolated database has `admin@example.com` and `user@example.com`, password `password`. `admin@example.com` is the operator. `user@example.com` is not. Each account owns one team: `Admin` and `Regular`.
 - `SEED_TRIGGER_DOMAIN` is `seed.example.com`. Each account has four trigger addresses on that domain. No IP, domain, group, or seed inbox exists yet.
 - The queue worker and the scheduler are not running. `QUEUE_CONNECTION=sync`.
 - Launch starts a DNS stub and sets `DNSBL_NAMESERVER`. The stub answers NXDOMAIN except `10.113.0.203.zen.spamhaus.org`, which returns `127.0.0.2`.
@@ -43,9 +43,10 @@ Each feature file starts with an H1 title and one paragraph describing the user-
 
 ## Features
 
-- [Log in](./log-in.md) covers the home page, `/login`, a wrong password, the dashboard after a real sign-in, and the account button on that dashboard.
-- [User settings](./user-settings.md) covers changing the name and email, confirming the new address, changing the password, and the vertical Settings and Security tabs.
-- [Two-factor authentication](./two-factor.md) covers password confirmation, authenticator setup, a challenged login, turning two-factor off, and the vertical Settings and Security tabs on the security page.
+- [Log in](./log-in.md) covers the home page, `/login`, a wrong password, the dashboard after a real sign-in, the Team folder, and the account button on that dashboard.
+- [User settings](./user-settings.md) covers changing the name and email, confirming the new address, changing the password, the Name and Email sections, and the vertical Settings and Security tabs.
+- [Team](./team.md) covers the Team page, the Members page, pending invitations on Members, the account teams page, inviting the other launch account, the pending invitation on that account page, accepting that invitation, sharing monitors, switching teams, the refusals for a member invite and a last owner, and leaving the last team.
+- [Two-factor authentication](./two-factor.md) covers password confirmation, authenticator setup, a challenged login, turning two-factor off, the Password section, and the vertical Settings and Security tabs on the security page.
 - [Add an IP address](./add-ip.md) covers the empty list, a saved address, a rejected address, and removing it.
 - [Add a domain](./add-domain.md) covers the empty list, a saved domain, a rejected name, and removing it.
 - [Import IP addresses](./import-ips.md) covers a CSV range, the review tables, a row label and group, the addresses that land on the list, and dismissing the import banner until the next IP import.

@@ -18,6 +18,8 @@ const page = vi.hoisted(() => ({
                 email: string;
                 is_admin: boolean;
             } | null,
+            team: null as { id: number; name: string; role: string } | null,
+            teams: [] as { id: number; name: string; role: string }[],
         },
     },
     flash: {} as { toast?: string },
@@ -85,6 +87,8 @@ beforeEach(() => {
     host = document.createElement('div');
     document.body.appendChild(host);
     root = createRoot(host);
+    page.props.auth.team = null;
+    page.props.auth.teams = [];
 });
 
 afterEach(() => {
@@ -140,10 +144,13 @@ describe('layout', () => {
         expect(home).not.toContain('>Settings<');
 
         page.props.auth.user = account({ is_admin: true, display_name: 'Ada - Lovelace' });
+        page.props.auth.team = { id: 1, name: 'Regular', role: 'owner' };
         page.flash = { toast: 'Saved.' };
         page.url = '/monitored-ips/4';
         const html = renderToStaticMarkup(<Layout>Hi</Layout>);
         expect(html).toContain('Blocklists');
+        expect(html).toContain('Team');
+        expect(html).toContain('Members');
         expect(html).toContain('Saved.');
         expect(html).toMatch(/href="\/dashboard"[^>]*>Open Deliverability/);
         expect(html).not.toMatch(/href="\/"[^>]*>Open Deliverability/);
@@ -163,6 +170,7 @@ describe('layout', () => {
 
     it('opens the menu over the page and closes it again', () => {
         page.props.auth.user = account();
+        page.props.auth.team = { id: 1, name: 'Regular', role: 'owner' };
         page.url = '/groups/2';
         page.flash = {};
         render(<Layout>Hi</Layout>);
@@ -190,6 +198,7 @@ describe('layout', () => {
 
     it('expands and collapses the monitors folder', () => {
         page.props.auth.user = account();
+        page.props.auth.team = { id: 1, name: 'Regular', role: 'owner' };
         page.url = '/dashboard';
         page.flash = {};
         render(<Layout>Hi</Layout>);
@@ -210,6 +219,48 @@ describe('layout', () => {
         expect(host.textContent).toContain('IP addresses');
     });
 
+    it('hides monitor links until the account has a current team', () => {
+        page.props.auth.user = account();
+        page.props.auth.team = null;
+        page.url = '/team';
+        page.flash = {};
+        const html = renderToStaticMarkup(<Layout>Hi</Layout>);
+        expect(html).toContain('Team');
+        expect(html).not.toContain('Members');
+        expect(html).not.toContain('IP addresses');
+        expect(html).not.toContain('Seed tests');
+    });
+
+    it('puts the team folder below seed tests and expands it on team pages', () => {
+        page.props.auth.user = account();
+        page.props.auth.team = { id: 1, name: 'Regular', role: 'owner' };
+        page.url = '/dashboard';
+        page.flash = {};
+        render(<Layout>Hi</Layout>);
+
+        const nav = host.querySelector('nav');
+        const labels = [...(nav?.querySelectorAll('a, button') ?? [])]
+            .map((item) => item.textContent?.replace(/\s+/g, ' ').trim())
+            .filter((item) => item && item !== 'Regular - User');
+        expect(labels.indexOf('Seed tests')).toBeGreaterThan(-1);
+        expect(labels.indexOf('Team')).toBeGreaterThan(labels.indexOf('Seed tests'));
+        expect(labels.indexOf('Members')).toBeGreaterThan(labels.indexOf('Team'));
+
+        const folder = [...host.querySelectorAll('button')].find((item) => item.textContent?.trim() === 'Team');
+        expect(folder?.getAttribute('aria-expanded')).toBe('true');
+        expect(host.querySelector('a[href="/team"]')?.textContent).toBe('Team');
+        expect(host.querySelector('a[href="/team/members"]')?.textContent).toBe('Members');
+
+        act(() => folder?.click());
+        expect(folder?.getAttribute('aria-expanded')).toBe('false');
+        expect(host.querySelector('a[href="/team/members"]')).toBeNull();
+
+        page.url = '/team/members';
+        render(<Layout>Hi</Layout>);
+        expect(host.querySelector('a[href="/team/members"]')?.getAttribute('aria-current')).toBe('page');
+        expect(host.querySelector('a[href="/team"]')?.getAttribute('aria-current')).toBeNull();
+    });
+
     it('opens the account menu with settings, theme, and log out', () => {
         page.props.auth.user = account({ display_name: 'Ada - Lovelace' });
         page.url = '/dashboard';
@@ -226,6 +277,8 @@ describe('layout', () => {
         expect(trigger?.getAttribute('aria-expanded')).toBe('true');
         const menu = host.querySelector('[role="menu"]');
         expect(menu?.textContent).toContain('Settings');
+        expect(menu?.textContent).toContain('Team');
+        expect(menu?.querySelector('a[href="/user/teams"]')?.textContent).toBe('Team');
         expect(menu?.textContent).toMatch(/Light mode|Dark mode/);
         expect(menu?.textContent).toContain('Log out');
         const items = [...(menu?.querySelectorAll('[role="menuitem"], button') ?? [])].map((item) =>
@@ -238,6 +291,29 @@ describe('layout', () => {
             document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
         });
         expect(host.querySelector('[role="menu"]')).toBeNull();
+    });
+
+    it('keeps the team switcher in the account menu until the switch submits', () => {
+        page.props.auth.user = account({ display_name: 'Ada - Lovelace' });
+        page.props.auth.team = { id: 1, name: 'Regular', role: 'owner' };
+        page.props.auth.teams = [
+            { id: 1, name: 'Regular', role: 'owner' },
+            { id: 2, name: 'Admin', role: 'member' },
+        ];
+        page.url = '/dashboard';
+        page.flash = {};
+        render(<Layout>Hi</Layout>);
+
+        const trigger = [...host.querySelectorAll('button')].find(
+            (item) => item.textContent?.trim() === 'Ada - Lovelace',
+        );
+        act(() => trigger?.click());
+        const switcher = [...host.querySelectorAll('[role="menuitem"]')].find(
+            (item) => item.textContent?.trim() === 'Switch to Admin',
+        );
+        expect(switcher).toBeTruthy();
+        expect(switcher?.closest('form')?.getAttribute('action')).toBe('/teams/2/switch');
+        expect(host.querySelector('[role="menu"]')?.textContent).toContain('Switch to Admin');
     });
 
     it('saves a light or dark choice over the system setting', () => {

@@ -260,7 +260,7 @@ func LatestMonitorImport(ctx context.Context, teamID int64, kind string) (*model
 }
 
 func MonitorImportBanner(ctx context.Context, user *models.User, kind string) (*models.MonitorImport, error) {
-	teamID, ok := user.TeamID()
+	teamID, ok := user.ActiveTeamID(ctx)
 	if !ok {
 		return nil, nil
 	}

@@ -1,13 +1,13 @@
 # Seed list
 
-The seed list shows the four trigger addresses that start a placement check, and the panel inboxes read over IMAP. On a fresh verification server the panel is empty. An owner or brand admin can retire the trigger addresses and replace them.
+The seed list shows the four trigger addresses that start a placement check, and the panel inboxes read over IMAP. On a fresh verification server the panel is empty. A team owner or team admin can retire the trigger addresses and replace them. A member can open the list and cannot rotate.
 
 ## Sub-features
 
 - `seed-open` opens the list from seed tests.
 - `seed-triggers` shows four addresses on `seed.example.com`.
 - `seed-panel-empty` shows that no inbox is connected.
-- `seed-csv` downloads the same addresses.
+- `seed-csv` downloads the list, with `kind` and `provider` columns.
 - `seed-rotate` replaces every trigger address after confirmation.
 
 ## How to get to it (user POV)
@@ -20,7 +20,7 @@ The seed list shows the four trigger addresses that start a placement check, and
 Preconditions:
 
 - The verification server is healthy.
-- Signed in as `user@example.com`. `admin@example.com` sees the same four addresses for the admin team, not this user's.
+- Signed in as `user@example.com`, who owns the `Regular` team. `admin@example.com` sees the same four addresses for the admin team, not this user's.
 - Launch set `SEED_TRIGGER_DOMAIN=seed.example.com`.
 - No seed inbox has been added. This harness has no mailbox to add.
 - `doctor` reports the expected URL and isolated database.
@@ -40,6 +40,6 @@ Preconditions:
 - Two controls are named `Rotate addresses` once the dialog is open. The first click has no `--within-role`. The confirming click uses `--within-role dialog` and no `--within-name`. The dialog shows `Rotate these addresses?` as a heading, and that heading is not the dialog's accessible name.
 - An unscoped query of active seed addresses also returns the other team's four rows. Scope the query to `user@example.com`.
 - Rotation retires the old addresses. Mail to an old address does not start a test. Do not rotate during a proof that still needs the original four.
-- `No seed inboxes are connected yet.` is the baseline, not a failure. Adding an inbox is an operator action on `/admin/seed-inboxes` and needs a real mailbox this harness does not have.
+- `No seed inboxes are connected yet.` is the baseline, not a failure. Adding an inbox is an operator action on `/admin/seed-inboxes` and needs a real mailbox this harness does not have. The CSV lists trigger rows and, when any exist, panel inbox rows.
 - `QUEUE_CONNECTION=sync` runs a queued job inside the request. This recipe still cannot prove a placement check, because the harness has no Inbound Parse and no mailbox. Do not invent a webhook call to stand in for either system.
 - The four trigger addresses are list items on the page. They are random, so assert the domain and the count rather than a fixed local part.

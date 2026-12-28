@@ -13,7 +13,7 @@ func Index(r *web.Request) *web.Response {
 	if err := auth.Authorize(r, models.UseTeam()); err != nil {
 		return web.Fail(err)
 	}
-	teamID, _ := models.CurrentUser(r).TeamID()
+	teamID, _ := models.CurrentUser(r).ActiveTeamID(r)
 	tests, err := model.Query[models.SeedTest]().
 		WhereEq("team_id", teamID).
 		WithCount("placements").
@@ -29,7 +29,7 @@ func Show(r *web.Request) *web.Response {
 	if err := auth.Authorize(r, models.UseTeam()); err != nil {
 		return web.Fail(err)
 	}
-	teamID, _ := models.CurrentUser(r).TeamID()
+	teamID, _ := models.CurrentUser(r).ActiveTeamID(r)
 	test, err := model.Query[models.SeedTest]().WhereEq("team_id", teamID).FromRoute(r, "seed_test")
 	if err != nil {
 		return web.Fail(err)

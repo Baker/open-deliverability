@@ -36,11 +36,11 @@ type SeedAddress struct {
 }
 
 func RotateSeedAddress(address *SeedAddress) auth.Ability[User] {
-	return func(_ context.Context, user *User) error {
-		if err := belongsToTeam(user, address.TeamID); err != nil {
+	return func(ctx context.Context, user *User) error {
+		if err := belongsToTeam(ctx, user, address.TeamID); err != nil {
 			return err
 		}
-		return auth.Allow(user.CanRotateSeedAddresses())
+		return auth.Allow(user.CanRotateSeedAddresses(ctx))
 	}
 }
 
@@ -89,7 +89,7 @@ type SeedPlacement struct {
 }
 
 func ViewSeedTest(test *SeedTest) auth.Ability[User] {
-	return func(_ context.Context, user *User) error {
-		return belongsToTeam(user, test.TeamID)
+	return func(ctx context.Context, user *User) error {
+		return belongsToTeam(ctx, user, test.TeamID)
 	}
 }

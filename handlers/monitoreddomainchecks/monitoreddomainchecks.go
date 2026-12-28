@@ -15,7 +15,7 @@ func Store(r *web.Request) *web.Response {
 	if err := auth.Authorize(r, models.UseTeam()); err != nil {
 		return web.Fail(err)
 	}
-	teamID, _ := models.CurrentUser(r).TeamID()
+	teamID, _ := models.CurrentUser(r).ActiveTeamID(r)
 	domain, err := model.Query[models.MonitoredDomain]().WhereEq("team_id", teamID).FromRoute(r, "monitored_domain")
 	if err != nil {
 		return web.Fail(err)

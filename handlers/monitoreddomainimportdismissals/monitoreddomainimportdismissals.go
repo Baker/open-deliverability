@@ -16,7 +16,7 @@ func Store(r *web.Request) *web.Response {
 		return web.Fail(err)
 	}
 	user := models.CurrentUser(r)
-	teamID, _ := user.TeamID()
+	teamID, _ := user.ActiveTeamID(r)
 	imp, err := model.Query[models.MonitorImport]().
 		WhereEq("team_id", teamID).
 		WhereEq("kind", actions.ImportKindDomain).

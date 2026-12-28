@@ -1,6 +1,6 @@
 # Group membership
 
-Group membership lets a signed-in person put a saved IP into a group, take it out, and see that address on the group page. The group list shows the member count. The monitor Edit dialog saves the checked groups. An import row can attach the new addresses to a group.
+Group membership lets a signed-in person put a saved IP from the current team into a group, take it out, and see that address on the group page. The group list shows the member count. The monitor Edit dialog saves the checked groups. An import row can attach the new addresses to a group.
 
 ## Sub-features
 

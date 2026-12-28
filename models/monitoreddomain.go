@@ -26,8 +26,8 @@ func (*MonitoredDomain) blocklistTarget() {}
 func (MonitoredDomain) MorphName() string { return "monitored_domain" }
 
 func ViewMonitoredDomain(domain *MonitoredDomain) auth.Ability[User] {
-	return func(_ context.Context, user *User) error {
-		return belongsToTeam(user, domain.TeamID)
+	return func(ctx context.Context, user *User) error {
+		return belongsToTeam(ctx, user, domain.TeamID)
 	}
 }
 

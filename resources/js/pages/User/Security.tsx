@@ -1,8 +1,9 @@
 import { Form } from '@inertiajs/react';
 import type { ReactNode } from 'react';
 
+import ConfirmDelete from '../../components/ConfirmDelete';
 import { pageLayout } from '../../components/Layout';
-import UserSettingsLayout from '../../components/UserSettingsLayout';
+import UserSettingsLayout, { UserSettingsSection } from '../../components/UserSettingsLayout';
 
 type Setup = {
     qrCode: string;
@@ -18,8 +19,7 @@ type Props = {
 export default function Security({ enabled, setup, recoveryCodes }: Props) {
     return (
         <UserSettingsLayout current="security" title="Security">
-            <section>
-                <h2 className="font-serif text-2xl">Password</h2>
+            <UserSettingsSection title="Password">
                 <Form action="/user/password" method="post" className="mt-6 space-y-4">
                     {({ errors, processing }) => (
                         <>
@@ -40,10 +40,9 @@ export default function Security({ enabled, setup, recoveryCodes }: Props) {
                         </>
                     )}
                 </Form>
-            </section>
+            </UserSettingsSection>
 
-            <section className="mt-12">
-                <h2 className="font-serif text-2xl">Two-factor authentication</h2>
+            <UserSettingsSection title="Two-factor authentication" spaced>
                 <p className="mt-2 text-sm leading-relaxed text-stone-600 dark:text-stone-400">
                     After your password, sign-in asks for a code from an authenticator app. Recovery codes let you in if
                     that phone is gone.
@@ -100,17 +99,17 @@ export default function Security({ enabled, setup, recoveryCodes }: Props) {
                                 </>
                             )}
                         </Form>
-                        <Form action="/user/security/two-factor" method="delete" className="mt-4">
-                            {({ processing }) => (
-                                <button
-                                    type="submit"
-                                    disabled={processing}
-                                    className="rounded-md border border-stone-300 px-4 py-2 text-sm text-stone-800 hover:bg-stone-50 disabled:opacity-60 dark:border-stone-700 dark:text-stone-200 dark:hover:bg-stone-800"
-                                >
-                                    Cancel setup
-                                </button>
-                            )}
-                        </Form>
+                        <div className="mt-4">
+                            <ConfirmDelete
+                                action="/user/security/two-factor"
+                                title="Cancel setup?"
+                                label="Cancel setup"
+                                confirm="Cancel setup"
+                                appearance="button"
+                            >
+                                <p>Two-factor authentication stays off, and this setup key stops working.</p>
+                            </ConfirmDelete>
+                        </div>
                     </div>
                 )}
 
@@ -137,32 +136,31 @@ export default function Security({ enabled, setup, recoveryCodes }: Props) {
                             </p>
                         )}
                         <div className="flex flex-wrap gap-3">
-                            <Form action="/user/security/two-factor/recovery-codes" method="post">
-                                {({ processing }) => (
-                                    <button
-                                        type="submit"
-                                        disabled={processing}
-                                        className="rounded-md border border-stone-300 px-4 py-2 text-sm text-stone-800 hover:bg-stone-50 disabled:opacity-60 dark:border-stone-700 dark:text-stone-200 dark:hover:bg-stone-800"
-                                    >
-                                        Generate new recovery codes
-                                    </button>
-                                )}
-                            </Form>
-                            <Form action="/user/security/two-factor" method="delete">
-                                {({ processing }) => (
-                                    <button
-                                        type="submit"
-                                        disabled={processing}
-                                        className="rounded-md border border-stone-300 px-4 py-2 text-sm text-stone-800 hover:bg-stone-50 disabled:opacity-60 dark:border-stone-700 dark:text-stone-200 dark:hover:bg-stone-800"
-                                    >
-                                        Disable two-factor authentication
-                                    </button>
-                                )}
-                            </Form>
+                            <ConfirmDelete
+                                action="/user/security/two-factor/recovery-codes"
+                                title="Generate new recovery codes?"
+                                label="Generate new recovery codes"
+                                confirm="Generate new recovery codes"
+                                appearance="button"
+                                method="post"
+                            >
+                                <p>
+                                    The current recovery codes stop working. Store the new set somewhere you can reach.
+                                </p>
+                            </ConfirmDelete>
+                            <ConfirmDelete
+                                action="/user/security/two-factor"
+                                title="Disable two-factor authentication?"
+                                label="Disable two-factor authentication"
+                                confirm="Disable two-factor authentication"
+                                appearance="button"
+                            >
+                                <p>This account will sign in with a password only.</p>
+                            </ConfirmDelete>
                         </div>
                     </div>
                 )}
-            </section>
+            </UserSettingsSection>
         </UserSettingsLayout>
     );
 }

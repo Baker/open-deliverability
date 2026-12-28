@@ -28,7 +28,7 @@ func (f *GroupForm) Rules(r *web.Request) (validation.Rules, error) {
 			f.Description = &trimmed
 		}
 	}
-	teamID, _ := models.CurrentUser(r).TeamID()
+	teamID, _ := models.CurrentUser(r).ActiveTeamID(r)
 	unique := model.Unique[models.Group]("name").Where("team_id", teamID).IgnoreCase()
 	if id, err := r.PathInt("group"); err == nil {
 		unique = unique.Ignore(id)
@@ -44,7 +44,7 @@ func Index(r *web.Request) *web.Response {
 	if err := auth.Authorize(r, models.UseTeam()); err != nil {
 		return web.Fail(err)
 	}
-	teamID, _ := models.CurrentUser(r).TeamID()
+	teamID, _ := models.CurrentUser(r).ActiveTeamID(r)
 
 	rows, err := model.Query[models.Group]().
 		WhereEq("team_id", teamID).
@@ -63,7 +63,7 @@ func Store(r *web.Request) *web.Response {
 	if err := auth.Authorize(r, models.UseTeam()); err != nil {
 		return web.Fail(err)
 	}
-	teamID, _ := models.CurrentUser(r).TeamID()
+	teamID, _ := models.CurrentUser(r).ActiveTeamID(r)
 	form, err := r.Validate[GroupForm]()
 	if err != nil {
 		return web.Fail(err)
@@ -160,7 +160,7 @@ func Find(r *web.Request) (models.Group, *web.Response) {
 	if err := auth.Authorize(r, models.UseTeam()); err != nil {
 		return models.Group{}, web.Fail(err)
 	}
-	teamID, _ := models.CurrentUser(r).TeamID()
+	teamID, _ := models.CurrentUser(r).ActiveTeamID(r)
 	group, err := model.Query[models.Group]().WhereEq("team_id", teamID).FromRoute(r, "group")
 	if err != nil {
 		return models.Group{}, web.Fail(err)

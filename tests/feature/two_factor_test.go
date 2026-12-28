@@ -74,6 +74,7 @@ func TestALoginRequiresBothFactors(t *testing.T) {
 		u.CurrentTeamID = &team.ID
 		u.TwoFactor = new(crypt.NewEncrypted(credentials))
 	})
+	attach(client, user, team)
 
 	client.Get("/two-factor-challenge").AssertRedirect("/login")
 	client.Post("/login", url.Values{
@@ -104,6 +105,7 @@ func TestARecoveryCodeFinishesTheLogin(t *testing.T) {
 		u.CurrentTeamID = &team.ID
 		u.TwoFactor = new(crypt.NewEncrypted(credentials))
 	})
+	attach(client, user, team)
 
 	client.Post("/login", url.Values{
 		"email":    {user.Email},

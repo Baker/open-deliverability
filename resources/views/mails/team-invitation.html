@@ -1,0 +1,12 @@
+{{template "mail::layout" .}}
+
+{{define "content"}}
+<h1>Join {{.TeamName}}</h1>
+<p>
+    You were invited to {{.TeamName}} as {{.Role}}. Open the link below to accept.
+</p>
+{{template "mail::button" (dict
+    "Label" "Accept invitation"
+    "URL" .URL
+)}}
+{{end}}

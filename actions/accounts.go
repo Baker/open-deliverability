@@ -69,10 +69,12 @@ func register(ctx context.Context, form Registration, hashed string) (models.Use
 		Email:         form.Email,
 		Password:      hashed,
 		CurrentTeamID: &team.ID,
-		Role:          models.RoleOwner,
 		IsAdmin:       count == 0,
 	}
 	if err := model.Create(ctx, &user); err != nil {
+		return models.User{}, err
+	}
+	if err := AddMembership(ctx, team.ID, user.ID, models.RoleOwner); err != nil {
 		return models.User{}, err
 	}
 
@@ -145,17 +147,19 @@ func EnsureLocalUser(ctx context.Context, account LocalAccount) (bool, error) {
 		}
 		first := account.FirstName
 		last := account.LastName
-		_, err = factories.User.Create(ctx, func(user *models.User) {
+		user, err := factories.User.Create(ctx, func(user *models.User) {
 			user.Name = account.Name
 			user.FirstName = &first
 			user.LastName = &last
 			user.Email = account.Email
 			user.Password = hashed
 			user.IsAdmin = admin
-			user.Role = models.RoleOwner
 			user.CurrentTeamID = &team.ID
 		})
 		if err != nil {
+			return err
+		}
+		if err := AddMembership(ctx, team.ID, user.ID, models.RoleOwner); err != nil {
 			return err
 		}
 		_, err = EnsureSeedAddresses(ctx, team.ID)

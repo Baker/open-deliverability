@@ -7,8 +7,10 @@ import (
 	"go.laravel.com/db"
 	"go.laravel.com/db/sqlite"
 	"go.laravel.com/inertia"
+	"go.laravel.com/model"
 	"go.laravel.com/web"
 
+	"app/actions"
 	"app/commands"
 	"app/database/migrations"
 	"app/database/schema"
@@ -66,7 +68,12 @@ func Options() laravel.Options {
 
 func share(r *web.Request) (inertia.Props, error) {
 	var account any
+	var team any
+	teams := []map[string]any{}
 	if user := models.CurrentUser(r); user != nil {
+		if err := actions.EnsureCurrentTeam(r, user); err != nil {
+			return nil, err
+		}
 		account = map[string]any{
 			"id":           user.ID,
 			"name":         user.Name,
@@ -76,11 +83,34 @@ func share(r *web.Request) (inertia.Props, error) {
 			"email":        user.Email,
 			"is_admin":     user.IsAdmin,
 		}
+		memberships, err := model.Query[models.TeamMembership]().WhereEq("user_id", user.ID).OrderBy("id").Get(r)
+		if err != nil {
+			return nil, err
+		}
+		ids := make([]int64, 0, len(memberships))
+		roles := map[int64]string{}
+		for _, membership := range memberships {
+			ids = append(ids, membership.TeamID)
+			roles[membership.TeamID] = membership.Role
+		}
+		if len(ids) > 0 {
+			rows, err := model.Query[models.Team]().WhereIn("id", ids).OrderBy("name").OrderBy("id").Get(r)
+			if err != nil {
+				return nil, err
+			}
+			for _, row := range rows {
+				item := map[string]any{"id": row.ID, "name": row.Name, "role": roles[row.ID]}
+				teams = append(teams, item)
+				if active, ok := user.ActiveTeamID(r); ok && row.ID == active {
+					team = item
+				}
+			}
+		}
 	}
 
 	return inertia.Props{
 		"name":   config.From(r).App.Name,
 		"status": r.Session().Get("status"),
-		"auth":   map[string]any{"user": account},
+		"auth":   map[string]any{"user": account, "team": team, "teams": teams},
 	}, nil
 }

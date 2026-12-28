@@ -31,7 +31,7 @@ func Index(r *web.Request) *web.Response {
 	if err := auth.Authorize(r, models.UseTeam()); err != nil {
 		return web.Fail(err)
 	}
-	teamID, _ := models.CurrentUser(r).TeamID()
+	teamID, _ := models.CurrentUser(r).ActiveTeamID(r)
 	ips, err := model.Query[models.MonitoredIP]().WhereEq("team_id", teamID).OrderBy("address").OrderBy("id").Paginate(r, r.Page(50))
 	if err != nil {
 		return web.Fail(err)
@@ -47,7 +47,7 @@ func Store(r *web.Request) *web.Response {
 	if err := auth.Authorize(r, models.UseTeam()); err != nil {
 		return web.Fail(err)
 	}
-	teamID, _ := models.CurrentUser(r).TeamID()
+	teamID, _ := models.CurrentUser(r).ActiveTeamID(r)
 	form, err := r.Validate[StoreIP]()
 	if err != nil {
 		return web.Fail(err)
@@ -178,7 +178,7 @@ func findIP(r *web.Request) (models.MonitoredIP, *web.Response) {
 	if err := auth.Authorize(r, models.UseTeam()); err != nil {
 		return models.MonitoredIP{}, web.Fail(err)
 	}
-	teamID, _ := models.CurrentUser(r).TeamID()
+	teamID, _ := models.CurrentUser(r).ActiveTeamID(r)
 	ip, err := model.Query[models.MonitoredIP]().WhereEq("team_id", teamID).FromRoute(r, "monitored_ip")
 	if err != nil {
 		return models.MonitoredIP{}, web.Fail(err)

@@ -1,6 +1,7 @@
 import { Form, Link, usePoll } from '@inertiajs/react';
 import { useEffect, useId, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 
+import ConfirmDelete from '../../components/ConfirmDelete';
 import { pageLayout } from '../../components/Layout';
 import Tip, { iconButtonClass } from '../../components/Tip';
 import { displayName } from '../../displayName';
@@ -238,17 +239,13 @@ export default function ImportPage({
                                                             </button>
                                                         </Tip>
                                                     )}
-                                                    <Form
+                                                    <ConfirmDelete
                                                         action={`${review}/lines/${choice.source_line}`}
-                                                        method="delete"
+                                                        title={`Remove ${value}?`}
+                                                        label={`Remove ${value}`}
                                                     >
-                                                        <button
-                                                            type="submit"
-                                                            className="text-sm text-stone-600 underline hover:text-stone-900 dark:text-stone-400 dark:hover:text-stone-100"
-                                                        >
-                                                            Remove
-                                                        </button>
-                                                    </Form>
+                                                        <p>This row leaves the import. It will not become a monitor.</p>
+                                                    </ConfirmDelete>
                                                 </div>
                                             </td>
                                         )}
