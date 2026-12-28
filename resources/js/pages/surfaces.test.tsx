@@ -771,7 +771,28 @@ describe('pages render their main states', () => {
                 <TeamAccept token="abc" team_name="Northwind" role="member" email="ada@example.com" matches />,
             ),
         ).toContain('as Member');
+        expect(
+            renderToStaticMarkup(
+                <TeamAccept token="abc" team_name="Northwind" role="member" email="ada@example.com" matches={false} />,
+            ),
+        ).toContain('Sign in as ada@example.com to accept this invitation.');
         expect(renderToStaticMarkup(<TeamShow team={null} can_manage={false} />)).toContain('You are not on a team.');
+        expect(
+            renderToStaticMarkup(<TeamShow team={{ id: 1, name: 'Northwind', role: 'member' }} can_manage={false} />),
+        ).toContain('href="/team/members"');
+        expect(
+            renderToStaticMarkup(<TeamShow team={{ id: 1, name: 'Northwind', role: 'member' }} can_manage={false} />),
+        ).not.toContain('Save name');
+        expect(
+            renderToStaticMarkup(
+                <UserTeams teams={[{ id: 2, name: 'Contoso', role: 'member', current: false }]} invitations={[]} />,
+            ),
+        ).toContain('Member');
+        expect(
+            renderToStaticMarkup(
+                <UserTeams teams={[{ id: 2, name: 'Contoso', role: 'member', current: false }]} invitations={[]} />,
+            ),
+        ).not.toContain('· Current');
         expect(
             renderToStaticMarkup(
                 <UserTeams
