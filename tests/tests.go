@@ -11,6 +11,7 @@ import (
 func New(t testing.TB, with ...laraveltest.Option) *laraveltest.Client {
 	with = append([]laraveltest.Option{
 		laraveltest.Env(map[string]string{
+			"APP_NAME":                   "Open Deliverability",
 			"APP_ENV":                    "testing",
 			"APP_DEBUG":                  "true",
 			"DATABASE_URL":               "sqlite::memory:",

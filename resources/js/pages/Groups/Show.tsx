@@ -48,9 +48,7 @@ export default function Show({ group, available_ips, available_domains }: Props)
                     <div className="flex min-w-0 flex-col gap-2">
                         <h1 className={pageTitleClass}>{displayName(group.name)}</h1>
                         {group.description && (
-                            <p className={`max-w-xl leading-6 whitespace-pre-wrap ${leadClass}`}>
-                                {group.description}
-                            </p>
+                            <p className={`max-w-xl leading-6 whitespace-pre-wrap ${leadClass}`}>{group.description}</p>
                         )}
                     </div>
                     <div className="flex shrink-0 items-center gap-2">
@@ -78,9 +76,7 @@ export default function Show({ group, available_ips, available_domains }: Props)
                                             aria-invalid={errors.description ? true : undefined}
                                             className={`mt-1 ${fieldClass}`}
                                         />
-                                        {errors.description && (
-                                            <span className={errorClass}>{errors.description}</span>
-                                        )}
+                                        {errors.description && <span className={errorClass}>{errors.description}</span>}
                                     </label>
                                 </>
                             )}
@@ -201,11 +197,7 @@ function AddMember({
     }
 
     return (
-        <Form
-            action={action}
-            method="post"
-            className="flex flex-col gap-3"
-        >
+        <Form action={action} method="post" className="flex flex-col gap-3">
             {({ errors, processing }) => (
                 <div className="flex flex-col gap-3 sm:flex-row sm:items-start">
                     <MemberPicker

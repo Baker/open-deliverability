@@ -39,14 +39,7 @@ export default function UserSettingsLayout({
     );
 }
 
-export function UserSettingsSection({
-    title,
-    children,
-}: {
-    title: string;
-    spaced?: boolean;
-    children: ReactNode;
-}) {
+export function UserSettingsSection({ title, children }: { title: string; children: ReactNode }) {
     return (
         <section className="flex flex-col gap-4">
             <h2 className={sectionTitleClass}>{title}</h2>

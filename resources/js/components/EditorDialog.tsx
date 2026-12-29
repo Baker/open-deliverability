@@ -2,7 +2,13 @@ import { PencilIcon } from '@heroicons/react/16/solid';
 import { Form } from '@inertiajs/react';
 import { useEffect, useId, useRef, useState, type ReactNode, type RefObject } from 'react';
 
-import { compactPrimaryButtonClass, compactSecondaryButtonClass, dialogSmClass, iconClass, sectionTitleClass } from '../ui';
+import {
+    compactPrimaryButtonClass,
+    compactSecondaryButtonClass,
+    dialogSmClass,
+    iconClass,
+    sectionTitleClass,
+} from '../ui';
 import Tip, { iconButtonClass } from './Tip';
 
 export default function EditorDialog({
@@ -64,11 +70,7 @@ export default function EditorDialog({
                                 >
                                     Cancel
                                 </button>
-                                <button
-                                    type="submit"
-                                    disabled={processing}
-                                    className={compactPrimaryButtonClass}
-                                >
+                                <button type="submit" disabled={processing} className={compactPrimaryButtonClass}>
                                     Save
                                 </button>
                             </div>

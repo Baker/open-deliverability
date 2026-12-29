@@ -61,7 +61,11 @@ export function AddMonitor({
                         </label>
                     ))}
                     <div className="flex w-full shrink-0 flex-col gap-2 sm:mt-6 sm:w-auto sm:flex-row">
-                        <button type="submit" disabled={processing} className={`w-full sm:w-auto ${primaryButtonClass}`}>
+                        <button
+                            type="submit"
+                            disabled={processing}
+                            className={`w-full sm:w-auto ${primaryButtonClass}`}
+                        >
                             {submit}
                         </button>
                     </div>

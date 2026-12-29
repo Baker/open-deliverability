@@ -111,7 +111,9 @@ export default function Layout({ children }: { children: ReactNode }) {
                     )}
                     <div className="flex-1 overflow-y-auto">
                         <div className="flex min-h-full flex-col">
-                            <main className="mx-auto w-full max-w-5xl flex-1 px-4 py-8 sm:px-6 sm:py-10">{children}</main>
+                            <main className="mx-auto w-full max-w-5xl flex-1 px-4 py-8 sm:px-6 sm:py-10">
+                                {children}
+                            </main>
                             <Footer />
                         </div>
                     </div>
@@ -142,18 +144,12 @@ function PublicHeader({ name, user }: { name: string; user: User | null }) {
             </Link>
             <div className="flex shrink-0 items-center gap-1 sm:gap-2">
                 {user ? (
-                    <Link
-                        href="/dashboard"
-                        className={ghostButtonClass}
-                    >
+                    <Link href="/dashboard" className={ghostButtonClass}>
                         Dashboard
                     </Link>
                 ) : (
                     <>
-                        <Link
-                            href="/login"
-                            className={`${ghostButtonClass} text-stone-600 dark:text-stone-300`}
-                        >
+                        <Link href="/login" className={`${ghostButtonClass} text-stone-600 dark:text-stone-300`}>
                             Log in
                         </Link>
                         <Link href="/register" className={primaryButtonClass}>
@@ -265,11 +261,7 @@ function Folder({ label, children }: { label: string; children: ReactNode }) {
                 <Chevron open={open} />
                 {label}
             </button>
-            {open && (
-                <div className={`ml-4 flex flex-col gap-1 border-l pl-2 ${dividerClass}`}>
-                    {children}
-                </div>
-            )}
+            {open && <div className={`ml-4 flex flex-col gap-1 border-l pl-2 ${dividerClass}`}>{children}</div>}
         </div>
     );
 }

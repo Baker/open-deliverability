@@ -52,9 +52,7 @@ export default function ImportDropzone({ action, compact = false }: { action: st
                             onChange={(event) => setName(event.currentTarget.files?.[0]?.name ?? '')}
                         />
                     </label>
-                    {errors.file && (
-                        <span className={errorClass}>{errors.file}</span>
-                    )}
+                    {errors.file && <span className={errorClass}>{errors.file}</span>}
                     <button
                         type="submit"
                         disabled={processing}

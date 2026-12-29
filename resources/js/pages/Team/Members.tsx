@@ -114,7 +114,9 @@ export default function Members({ team, members, invitations, can_manage }: Prop
                                                     </button>
                                                 </div>
                                                 {errors.member_role && (
-                                                    <span className={`max-w-52 text-right ${bodyTextClass} text-red-700 dark:text-red-300`}>
+                                                    <span
+                                                        className={`max-w-52 text-right ${bodyTextClass} text-red-700 dark:text-red-300`}
+                                                    >
                                                         {errors.member_role}
                                                     </span>
                                                 )}
@@ -264,15 +266,9 @@ function TwoFactorMark({ enabled }: { enabled: boolean }) {
         <Tip label={label}>
             <span role="img" aria-label={label} className="inline-flex">
                 {enabled ? (
-                    <LockClosedIcon
-                        aria-hidden="true"
-                        className={`${iconClass} fill-stone-500 dark:fill-stone-400`}
-                    />
+                    <LockClosedIcon aria-hidden="true" className={`${iconClass} fill-stone-500 dark:fill-stone-400`} />
                 ) : (
-                    <LockOpenIcon
-                        aria-hidden="true"
-                        className={`${iconClass} fill-stone-400 dark:fill-stone-500`}
-                    />
+                    <LockOpenIcon aria-hidden="true" className={`${iconClass} fill-stone-400 dark:fill-stone-500`} />
                 )}
             </span>
         </Tip>

@@ -84,9 +84,7 @@ export default function ConfirmDelete({
                 <h3 id={titleId} className={sectionTitleClass}>
                     {title}
                 </h3>
-                <div className={dialogBodyClass}>
-                    {children}
-                </div>
+                <div className={dialogBodyClass}>{children}</div>
                 <Form id={formId} action={action} method={method} options={{ preserveScroll: true }} className="mt-6">
                     {({ errors, processing }) => {
                         const message = firstError(errors);

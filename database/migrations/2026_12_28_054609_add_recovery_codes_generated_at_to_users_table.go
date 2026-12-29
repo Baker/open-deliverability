@@ -3,11 +3,10 @@ package migrations
 import (
 	"context"
 
+	"go.laravel.com/auth"
+	"go.laravel.com/crypt"
 	"go.laravel.com/db"
-	"go.laravel.com/model"
 	"go.laravel.com/schema"
-
-	"app/models"
 )
 
 func addRecoveryCodesGeneratedAtToUsersTable(ctx context.Context) error {
@@ -16,17 +15,25 @@ func addRecoveryCodesGeneratedAtToUsersTable(ctx context.Context) error {
 	}); err != nil {
 		return err
 	}
-	users, err := model.Query[models.User]().Get(ctx)
-	if err != nil {
+	return BackfillRecoveryCodesGeneratedAt(ctx)
+}
+
+func BackfillRecoveryCodesGeneratedAt(ctx context.Context) error {
+	var users []struct {
+		ID        int64
+		TwoFactor *crypt.Encrypted[auth.TwoFactorCredentials]
+	}
+	if err := db.Table("users").Select("id", "two_factor").GetInto(ctx, &users); err != nil {
 		return err
 	}
-	for i := range users {
-		credentials := users[i].TwoFactorCredentials()
-		if credentials == nil {
+	for _, user := range users {
+		if user.TwoFactor == nil {
 			continue
 		}
-		at := credentials.EnabledAt()
-		if err := model.Update(ctx, &users[i], db.Values{"recovery_codes_generated_at": at}); err != nil {
+		at := user.TwoFactor.Value.EnabledAt()
+		if _, err := db.Table("users").WhereEq("id", user.ID).Update(ctx, db.Values{
+			"recovery_codes_generated_at": at,
+		}); err != nil {
 			return err
 		}
 	}

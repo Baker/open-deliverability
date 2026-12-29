@@ -86,9 +86,7 @@ export default function Dashboard({ counts, listed, checks, tests }: Props) {
                     </p>
                 </div>
                 {listed.length === 0 ? (
-                    <p className={mutedClass}>
-                        Nothing is listed.
-                    </p>
+                    <p className={mutedClass}>Nothing is listed.</p>
                 ) : (
                     <DataTable>
                         <thead>
@@ -138,9 +136,7 @@ export default function Dashboard({ counts, listed, checks, tests }: Props) {
                     </p>
                 </div>
                 {checks.length === 0 ? (
-                    <p className={mutedClass}>
-                        No blocklist checks yet.
-                    </p>
+                    <p className={mutedClass}>No blocklist checks yet.</p>
                 ) : (
                     <DataTable>
                         <thead>
@@ -189,9 +185,7 @@ export default function Dashboard({ counts, listed, checks, tests }: Props) {
                     </p>
                 </div>
                 {tests.length === 0 ? (
-                    <p className={mutedClass}>
-                        No seed tests yet.
-                    </p>
+                    <p className={mutedClass}>No seed tests yet.</p>
                 ) : (
                     <ul role="list" className="divide-y divide-stone-950/10 dark:divide-white/10">
                         {tests.map((test) => {

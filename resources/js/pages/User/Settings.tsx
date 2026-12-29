@@ -40,7 +40,7 @@ export default function Settings({ email, verified, first_name, last_name }: Pro
                 </Form>
             </UserSettingsSection>
 
-            <UserSettingsSection title="Email" spaced>
+            <UserSettingsSection title="Email">
                 {!verified && (
                     <div className={`${panelClass} flex flex-col gap-4`}>
                         <p className={leadClass}>

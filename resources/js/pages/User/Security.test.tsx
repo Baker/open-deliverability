@@ -74,6 +74,28 @@ describe('security recovery codes', () => {
         expect(host.textContent).toContain('Copied');
     });
 
+    it('leaves the copy button unchanged when the clipboard rejects', async () => {
+        Object.defineProperty(navigator, 'clipboard', {
+            configurable: true,
+            value: {
+                writeText: async () => {
+                    throw new Error('denied');
+                },
+            },
+        });
+
+        render(<Security {...revealed} />);
+        const copy = [...host.querySelectorAll('button')].find(
+            (button) => button.textContent?.trim() === 'Copy recovery codes',
+        );
+        await act(async () => {
+            copy?.click();
+        });
+
+        expect(host.textContent).toContain('Copy recovery codes');
+        expect(host.textContent).not.toContain('Copied');
+    });
+
     it('downloads the visible recovery codes as a named text file', () => {
         const downloads: string[] = [];
         vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:recovery-codes');

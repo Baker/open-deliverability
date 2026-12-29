@@ -11,11 +11,6 @@
         'Instrument Sans', ui-sans-serif, system-ui, sans-serif, 'Apple Color Emoji', 'Segoe UI Emoji',
         'Segoe UI Symbol', 'Noto Color Emoji';
     --font-serif: 'Instrument Serif', ui-serif, Georgia, serif;
-    --spacing-page: --spacing(10);
-    --spacing-section: --spacing(4);
-    --spacing-row: --spacing(3);
-    --radius-control: var(--radius-md);
-    --radius-panel: var(--radius-lg);
 }
 
 /* .light and .dark override the system. With neither class, dark: follows the OS. */

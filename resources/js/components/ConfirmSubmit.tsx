@@ -69,9 +69,7 @@ export default function ConfirmSubmit({
                 <h3 id={titleId} className={sectionTitleClass}>
                     {title}
                 </h3>
-                <div className={dialogBodyClass}>
-                    {children}
-                </div>
+                <div className={dialogBodyClass}>{children}</div>
                 <Form
                     id={formId}
                     action={action}

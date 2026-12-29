@@ -2,10 +2,10 @@ import { Form } from '@inertiajs/react';
 import { useState, type ReactNode } from 'react';
 
 import ConfirmDelete from '../../components/ConfirmDelete';
+import Field from '../../components/Field';
 import { pageLayout } from '../../components/Layout';
 import { Time } from '../../components/TimeCell';
 import UserSettingsLayout, { UserSettingsSection } from '../../components/UserSettingsLayout';
-import Field from '../../components/Field';
 import {
     compactSecondaryButtonClass,
     errorClass,
@@ -66,7 +66,7 @@ export default function Security({
                 </Form>
             </UserSettingsSection>
 
-            <UserSettingsSection title="Two-factor authentication" spaced>
+            <UserSettingsSection title="Two-factor authentication">
                 <p className={`${leadClass} leading-relaxed`}>
                     After your password, sign-in asks for a code from an authenticator app. Recovery codes let you in if
                     that phone is gone.
@@ -84,7 +84,9 @@ export default function Security({
 
                 {setup && (
                     <div className={`${panelClass} flex flex-col gap-4`}>
-                        <h3 className="text-base font-medium text-stone-500 sm:text-sm dark:text-stone-400">Scan this code</h3>
+                        <h3 className="text-base font-medium text-stone-500 sm:text-sm dark:text-stone-400">
+                            Scan this code
+                        </h3>
                         <div
                             className="inline-block rounded-md bg-white p-3"
                             dangerouslySetInnerHTML={{ __html: setup.qrCode }}
@@ -92,7 +94,11 @@ export default function Security({
                         <p className={leadClass}>
                             If you cannot scan it, enter this setup key: <span className="font-mono">{setup.key}</span>
                         </p>
-                        <Form action="/user/security/two-factor/confirm" method="post" className="flex max-w-sm flex-col gap-4">
+                        <Form
+                            action="/user/security/two-factor/confirm"
+                            method="post"
+                            className="flex max-w-sm flex-col gap-4"
+                        >
                             {({ errors, processing }) => (
                                 <>
                                     <label className={labelClass}>
@@ -105,7 +111,11 @@ export default function Security({
                                         />
                                         {errors.code && <span className={errorClass}>{errors.code}</span>}
                                     </label>
-                                    <button type="submit" disabled={processing} className={`w-fit ${primaryButtonClass}`}>
+                                    <button
+                                        type="submit"
+                                        disabled={processing}
+                                        className={`w-fit ${primaryButtonClass}`}
+                                    >
                                         Confirm
                                     </button>
                                 </>
@@ -171,8 +181,12 @@ function RecoveryCodesReveal({ codes, filename }: { codes: string[]; filename: s
     const [copied, setCopied] = useState(false);
 
     async function copyCodes() {
-        await navigator.clipboard.writeText(codes.join('\n'));
-        setCopied(true);
+        try {
+            await navigator.clipboard.writeText(codes.join('\n'));
+            setCopied(true);
+        } catch {
+            setCopied(false);
+        }
     }
 
     function downloadCodes() {

@@ -74,7 +74,12 @@ export default function SeedInboxes({ inboxes }: { inboxes: Inbox[] }) {
                         </label>
                         <label className={labelClass}>
                             <span className={labelTextClass}>Host</span>
-                            <input name="host" defaultValue={preset.host} key={provider} className={`mt-1 ${fieldClass}`} />
+                            <input
+                                name="host"
+                                defaultValue={preset.host}
+                                key={provider}
+                                className={`mt-1 ${fieldClass}`}
+                            />
                             {errors.host && <span className={errorClass}>{errors.host}</span>}
                         </label>
                         <label className={labelClass}>

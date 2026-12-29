@@ -2,10 +2,12 @@ package feature_test
 
 import (
 	"net/url"
+	"strings"
 	"testing"
 	"time"
 
 	"go.laravel.com/auth"
+	"go.laravel.com/config"
 	"go.laravel.com/crypt"
 	"go.laravel.com/date"
 
@@ -57,7 +59,8 @@ func TestUsersCanEnableAndDisableTwoFactor(t *testing.T) {
 	if user.RecoveryCodesGeneratedAt == nil {
 		t.Fatal("expected recovery codes generated at to be stored")
 	}
-	filename := "open-deliverability-" + user.Email + "-" + date.Now(client.Context()).UTC().Format(time.DateOnly) + ".txt"
+	website := strings.ToLower(strings.Join(strings.Fields(config.From(client.Context()).App.Name), "-"))
+	filename := website + "-" + user.Email + "-" + date.Now(client.Context()).UTC().Format(time.DateOnly) + ".txt"
 	signedIn.Get("/user/security").AssertOK().AssertInertia("User/Security").
 		AssertPropCount("recoveryCodes", 8).
 		AssertProp("recoveryCodesRemaining", 8).

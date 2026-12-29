@@ -734,7 +734,7 @@ describe('row actions', () => {
         ]);
     });
 
-    it('edits a group description and a monitor membership from the cog', () => {
+    it('edits a group description and a monitor membership from the pencil', () => {
         render(
             <GroupShow
                 group={{ id: 4, name: 'Warmup', description: 'Shared senders', ips: [], domains: [] }}

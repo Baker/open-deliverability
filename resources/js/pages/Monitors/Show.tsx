@@ -144,7 +144,9 @@ export default function Show({ kind, monitor, groups = [], checks, listings = []
                                         {errors.label && <span className={errorClass}>{errors.label}</span>}
                                     </label>
                                     <fieldset className="mt-4">
-                                        <legend className={`${bodyTextClass} font-medium text-stone-700 dark:text-stone-300`}>
+                                        <legend
+                                            className={`${bodyTextClass} font-medium text-stone-700 dark:text-stone-300`}
+                                        >
                                             Groups
                                         </legend>
                                         {groups.length === 0 ? (
@@ -186,10 +188,7 @@ export default function Show({ kind, monitor, groups = [], checks, listings = []
                             <p>Blocklist checks for this {watched} stop, and it leaves its groups.</p>
                         </ConfirmDelete>
                         <Form action={`${base}/checks`} method="post">
-                            <button
-                                type="submit"
-                                className={primaryButtonClass}
-                            >
+                            <button type="submit" className={primaryButtonClass}>
                                 Check now
                             </button>
                         </Form>
@@ -229,9 +228,7 @@ export default function Show({ kind, monitor, groups = [], checks, listings = []
                     </p>
                 </div>
                 {results.length === 0 ? (
-                    <p className={mutedClass}>
-                        No checks yet.
-                    </p>
+                    <p className={mutedClass}>No checks yet.</p>
                 ) : (
                     <DataTable>
                         <thead>
@@ -297,14 +294,10 @@ export default function Show({ kind, monitor, groups = [], checks, listings = []
                                 />
                             )}
                         </div>
-                        <p className={`max-w-[56ch] ${leadClass}`}>
-                            One row for each stretch on a blocklist.
-                        </p>
+                        <p className={`max-w-[56ch] ${leadClass}`}>One row for each stretch on a blocklist.</p>
                     </div>
                     {listings.length === 0 ? (
-                        <p className={mutedClass}>
-                            This {watched} has not been listed.
-                        </p>
+                        <p className={mutedClass}>This {watched} has not been listed.</p>
                     ) : (
                         <DataTable>
                             <thead>
@@ -557,13 +550,12 @@ function ColumnMenu({
                 Columns
             </button>
             {open && (
-                <ul
-                    id={menuId}
-                    className={`absolute top-full right-0 z-20 mt-1 w-44 ${popoverClass}`}
-                >
+                <ul id={menuId} className={`absolute top-full right-0 z-20 mt-1 w-44 ${popoverClass}`}>
                     {columns.map((column) => (
                         <li key={column.id}>
-                            <label className={`flex items-center gap-2 rounded px-2 py-1.5 ${bodyTextClass} text-stone-800 hover:bg-stone-50 dark:text-stone-200 dark:hover:bg-stone-800`}>
+                            <label
+                                className={`flex items-center gap-2 rounded px-2 py-1.5 ${bodyTextClass} text-stone-800 hover:bg-stone-50 dark:text-stone-200 dark:hover:bg-stone-800`}
+                            >
                                 <input
                                     type="checkbox"
                                     checked={!hiddenNames.has(column.id)}

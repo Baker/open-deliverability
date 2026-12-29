@@ -124,9 +124,7 @@ export default function ImportPage({
                         Import history
                     </Link>
                 </p>
-                <h1 className={`mt-3 ${pageTitleClass}`}>
-                    {drafting ? `Review ${noun}` : `Importing ${noun}`}
-                </h1>
+                <h1 className={`mt-3 ${pageTitleClass}`}>{drafting ? `Review ${noun}` : `Importing ${noun}`}</h1>
                 <p className="mt-2 text-base text-stone-600 sm:text-sm dark:text-stone-400">{record.filename}</p>
             </div>
 
@@ -366,12 +364,7 @@ function LineDialog({
     }, []);
 
     return (
-        <dialog
-            ref={dialog}
-            aria-labelledby={titleId}
-            className={dialogSmClass}
-            onClose={onClose}
-        >
+        <dialog ref={dialog} aria-labelledby={titleId} className={dialogSmClass} onClose={onClose}>
             <h3 id={titleId} className={sectionTitleClass}>
                 Edit {value}
             </h3>
@@ -435,11 +428,7 @@ function LineDialog({
                             >
                                 Cancel
                             </button>
-                            <button
-                                type="submit"
-                                disabled={processing}
-                                className={compactPrimaryButtonClass}
-                            >
+                            <button type="submit" disabled={processing} className={compactPrimaryButtonClass}>
                                 Save
                             </button>
                         </div>
