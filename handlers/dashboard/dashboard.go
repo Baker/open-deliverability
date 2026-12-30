@@ -199,36 +199,62 @@ func recentScans(r *web.Request, teamID int64) ([]recentScan, error) {
 		return nil, err
 	}
 
-	scans := make([]recentScan, 0, len(ips)+len(domains))
-	for _, ip := range ips {
-		scan, ok, err := latestScan(r, ip.MorphName(), ip.ID, ip.Address, "/monitored-ips/"+strconv.FormatInt(ip.ID, 10))
-		if err != nil {
-			return nil, err
+	type candidate struct {
+		kind   string
+		id     int64
+		target string
+		href   string
+		when   time.Time
+	}
+	found := make([]candidate, 0, 16)
+	collect := func(kind string, id int64, target, href string) error {
+		check, err := model.Query[models.BlocklistCheck]().
+			WhereEq("target_type", kind).
+			WhereEq("target_id", id).
+			Latest("checked_at").
+			OrderByDesc("id").
+			First(r)
+		if db.IsNotFound(err) {
+			return nil
 		}
-		if ok {
-			scans = append(scans, scan)
+		if err != nil {
+			return err
+		}
+		found = append(found, candidate{kind: kind, id: id, target: target, href: href, when: check.CheckedAt})
+		return nil
+	}
+	for _, ip := range ips {
+		if err := collect(ip.MorphName(), ip.ID, ip.Address, "/monitored-ips/"+strconv.FormatInt(ip.ID, 10)); err != nil {
+			return nil, err
 		}
 	}
 	for _, domain := range domains {
-		scan, ok, err := latestScan(r, domain.MorphName(), domain.ID, domain.Domain, "/monitored-domains/"+strconv.FormatInt(domain.ID, 10))
-		if err != nil {
+		if err := collect(domain.MorphName(), domain.ID, domain.Domain, "/monitored-domains/"+strconv.FormatInt(domain.ID, 10)); err != nil {
 			return nil, err
 		}
-		if ok {
-			scans = append(scans, scan)
-		}
 	}
-	slices.SortFunc(scans, func(a, b recentScan) int {
-		if a.CheckedAt.Equal(b.CheckedAt) {
-			return strings.Compare(a.Target, b.Target)
+	slices.SortFunc(found, func(a, b candidate) int {
+		if a.when.Equal(b.when) {
+			return strings.Compare(a.target, b.target)
 		}
-		if a.CheckedAt.After(b.CheckedAt) {
+		if a.when.After(b.when) {
 			return -1
 		}
 		return 1
 	})
-	if len(scans) > 8 {
-		scans = scans[:8]
+	if len(found) > 8 {
+		found = found[:8]
+	}
+
+	scans := make([]recentScan, 0, len(found))
+	for _, item := range found {
+		scan, ok, err := latestScan(r, item.kind, item.id, item.target, item.href)
+		if err != nil {
+			return nil, err
+		}
+		if ok {
+			scans = append(scans, scan)
+		}
 	}
 	return scans, nil
 }

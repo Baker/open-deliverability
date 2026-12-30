@@ -3,6 +3,7 @@ package mailboxes
 import (
 	"context"
 	"crypto/tls"
+	"errors"
 	"io"
 	"net"
 	"net/mail"
@@ -13,6 +14,10 @@ import (
 	"github.com/emersion/go-imap"
 	"github.com/emersion/go-imap/client"
 )
+
+const maxHeaderBytes = 256 << 10
+
+var errHeaderTooLarge = errors.New("imap header is too large")
 
 type IMAP struct{}
 
@@ -212,9 +217,12 @@ func readHeaders(body io.Reader) (map[string][]string, error) {
 	if body == nil {
 		return map[string][]string{}, nil
 	}
-	raw, err := io.ReadAll(body)
+	raw, err := io.ReadAll(io.LimitReader(body, maxHeaderBytes+1))
 	if err != nil {
 		return nil, err
+	}
+	if len(raw) > maxHeaderBytes {
+		return nil, errHeaderTooLarge
 	}
 	parsed, err := mail.ReadMessage(strings.NewReader(string(raw) + "\r\n"))
 	if err != nil {
@@ -238,18 +246,31 @@ func messageIDs(id string) []string {
 
 func acceptHit(byMessageID bool, located Located, query Query) bool {
 	if byMessageID {
-		if len(headerValues(located.Headers, "Message-Id")) == 0 {
-			return true
-		}
 		return messageIDMatches(located.Headers, query.MessageID)
 	}
-	if query.From != "" && !fromMatches(located.Headers, query.From) {
+	if query.Subject == "" || !subjectMatches(located.Headers, query.Subject) {
+		return false
+	}
+	if query.From == "" || !fromMatches(located.Headers, query.From) {
 		return false
 	}
 	if !query.Since.IsZero() && !located.InternalDate.IsZero() && located.InternalDate.Before(query.Since) {
 		return false
 	}
 	return true
+}
+
+func subjectMatches(headers map[string][]string, subject string) bool {
+	want := strings.TrimSpace(subject)
+	if want == "" {
+		return false
+	}
+	for _, value := range headerValues(headers, "Subject") {
+		if strings.TrimSpace(value) == want {
+			return true
+		}
+	}
+	return false
 }
 
 func messageIDMatches(headers map[string][]string, id string) bool {
@@ -268,9 +289,18 @@ func messageIDMatches(headers map[string][]string, id string) bool {
 func fromMatches(headers map[string][]string, from string) bool {
 	from = strings.ToLower(strings.TrimSpace(from))
 	if from == "" {
-		return true
+		return false
 	}
-	return strings.Contains(strings.ToLower(strings.Join(headerValues(headers, "From"), " ")), from)
+	for _, value := range headerValues(headers, "From") {
+		parsed, err := mail.ParseAddress(value)
+		if err == nil && strings.EqualFold(parsed.Address, from) {
+			return true
+		}
+		if strings.EqualFold(strings.TrimSpace(value), from) {
+			return true
+		}
+	}
+	return false
 }
 
 func headerValues(headers map[string][]string, key string) []string {

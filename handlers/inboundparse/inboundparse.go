@@ -2,6 +2,8 @@ package inboundparse
 
 import (
 	"encoding/json"
+	"errors"
+	"net/http"
 	"strings"
 	"time"
 
@@ -37,7 +39,11 @@ type Payload struct {
 func (f *Payload) Rules() validation.Rules {
 	return validation.For(f,
 		rule.Field(&f.MessageID, rule.Required, rule.Max(998)),
-		rule.Field(&f.To, rule.Required),
+		rule.Field(&f.To, rule.Required, rule.Max(50)),
+		rule.Field(&f.From, rule.Max(20)),
+		rule.Field(&f.Subject, rule.Max(998)),
+		rule.Field(&f.TextBody, rule.Max(20000)),
+		rule.Field(&f.Headers, rule.Max(100)),
 	)
 }
 
@@ -66,6 +72,9 @@ func Store(r *web.Request) *web.Response {
 		AuthenticationResults: form.AuthenticationResults,
 		TextBody:              form.TextBody,
 	})
+	if errors.Is(err, actions.ErrSeedTestLimit) {
+		return web.Abort(http.StatusTooManyRequests)
+	}
 	if err != nil {
 		return web.Fail(err)
 	}

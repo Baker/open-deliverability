@@ -97,7 +97,7 @@ func (delistURL) Validate(_ context.Context, field validation.Field) error {
 	text := fieldText(field)
 	substituted := strings.ReplaceAll(text, "{target}", "example.com")
 	if strings.ContainsAny(substituted, "{} \t") || !httpLink(substituted) {
-		return field.Fail("The :attribute must be an http or https URL.")
+		return field.Fail("The :attribute must be an https URL.")
 	}
 	return nil
 }
@@ -182,7 +182,7 @@ func httpLink(text string) bool {
 	if err != nil || link.Host == "" || link.Hostname() == "" {
 		return false
 	}
-	return link.Scheme == "http" || link.Scheme == "https"
+	return link.Scheme == "https"
 }
 
 type listRow struct {
