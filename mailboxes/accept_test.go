@@ -1,6 +1,7 @@
 package mailboxes
 
 import (
+	"strings"
 	"testing"
 	"time"
 )
@@ -57,6 +58,15 @@ func TestAcceptHitRejectsTheWrongMessageAndAnOldSubject(t *testing.T) {
 	}
 	if fromMatches(map[string][]string{}, "") {
 		t.Fatal("an empty sender matches nothing")
+	}
+	if !fromMatches(map[string][]string{"From": {"ada@example.com"}}, "ada@example.com") {
+		t.Fatal("a bare from address should match")
+	}
+	if subjectMatches(map[string][]string{"Subject": {"Hi"}}, "  ") {
+		t.Fatal("a blank subject matches nothing")
+	}
+	if _, err := readHeaders(strings.NewReader(strings.Repeat("a", maxHeaderBytes+1))); err != errHeaderTooLarge {
+		t.Fatalf("oversized header: %v", err)
 	}
 	if headerValues(map[string][]string{"From": {"ada"}}, "Subject") != nil {
 		t.Fatal("missing header")

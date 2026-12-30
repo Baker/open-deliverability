@@ -2,6 +2,7 @@ package migrations
 
 import (
 	"context"
+	"strconv"
 	"strings"
 
 	"go.laravel.com/db"
@@ -19,7 +20,7 @@ type delistRow struct {
 	DelistURL *string `db:"delist_url"`
 }
 
-func hardenMonitorAndDelistURLs(ctx context.Context) error {
+func HardenMonitorAndDelistURLs(ctx context.Context) error {
 	if err := dedupeTeamMonitors(ctx, "monitored_ips", "address"); err != nil {
 		return err
 	}
@@ -61,7 +62,7 @@ func dedupeTeamMonitors(ctx context.Context, table, column string) error {
 	}
 	seen := map[string]struct{}{}
 	for _, row := range rows {
-		key := strings.TrimSpace(row.Value) + "\x00" + itoa64(row.TeamID)
+		key := strings.TrimSpace(row.Value) + "\x00" + strconv.FormatInt(row.TeamID, 10)
 		if _, ok := seen[key]; !ok {
 			seen[key] = struct{}{}
 			continue
@@ -71,26 +72,4 @@ func dedupeTeamMonitors(ctx context.Context, table, column string) error {
 		}
 	}
 	return nil
-}
-
-func itoa64(value int64) string {
-	if value == 0 {
-		return "0"
-	}
-	negative := value < 0
-	if negative {
-		value = -value
-	}
-	var buf [20]byte
-	i := len(buf)
-	for value > 0 {
-		i--
-		buf[i] = byte('0' + value%10)
-		value /= 10
-	}
-	if negative {
-		i--
-		buf[i] = '-'
-	}
-	return string(buf[i:])
 }
