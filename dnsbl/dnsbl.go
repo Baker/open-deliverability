@@ -66,11 +66,7 @@ func lookupFailure(err error) string {
 			return "timed out"
 		}
 	}
-	msg := err.Error()
-	if len(msg) > 180 {
-		msg = msg[:180]
-	}
-	return msg
+	return "lookup failed"
 }
 
 func Host(kind, zone, target string) (string, error) {

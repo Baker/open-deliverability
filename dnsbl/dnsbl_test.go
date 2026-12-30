@@ -5,7 +5,6 @@ import (
 	"errors"
 	"net"
 	"net/netip"
-	"strings"
 	"testing"
 
 	"app/dnsbl/resolvers"
@@ -175,11 +174,8 @@ func TestLookupFailureDescribesTheError(t *testing.T) {
 	if lookupFailure(&net.DNSError{IsTimeout: true}) != "timed out" {
 		t.Fatal("dns timeout")
 	}
-	if lookupFailure(errors.New("nope")) != "nope" {
+	if lookupFailure(errors.New("lookup 1.0.0.127.paid.example failed")) != "lookup failed" {
 		t.Fatal("message")
-	}
-	if got := lookupFailure(errors.New(strings.Repeat("x", 200))); len(got) != 180 {
-		t.Fatalf("truncated length = %d", len(got))
 	}
 }
 

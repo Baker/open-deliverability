@@ -53,10 +53,25 @@ func Store(r *web.Request) *web.Response {
 		return web.Fail(err)
 	}
 
+	name := strings.Trim(form.Domain, ".")
+	count, err := actions.TeamDomainCount(r, teamID)
+	if err != nil {
+		return web.Fail(err)
+	}
+	if count >= actions.MaxMonitorsPerTeam {
+		return web.Invalid("domain", "This team already has the maximum number of domains.")
+	}
+	taken, err := actions.TeamHasDomain(r, teamID, name)
+	if err != nil {
+		return web.Fail(err)
+	}
+	if taken {
+		return web.Invalid("domain", "That domain is already monitored.")
+	}
 	domain := models.MonitoredDomain{
 		TeamID:     teamID,
 		Label:      form.Label,
-		Domain:     strings.Trim(form.Domain, "."),
+		Domain:     name,
 		LastStatus: "unknown",
 	}
 	if err := model.Create(r, &domain); err != nil {

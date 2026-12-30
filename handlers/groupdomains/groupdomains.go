@@ -18,7 +18,7 @@ type StoreDomain struct {
 }
 
 func (f *StoreDomain) Rules() validation.Rules {
-	return validation.For(f, rule.Field(&f.MonitoredDomainIDs, rule.Required.Message("Choose a domain.")))
+	return validation.For(f, rule.Field(&f.MonitoredDomainIDs, rule.Required.Message("Choose a domain."), rule.Max(500)))
 }
 
 func Store(r *web.Request) *web.Response {
