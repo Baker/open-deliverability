@@ -20,9 +20,9 @@ func TestListingAlertDigestRenderWritesFixture(t *testing.T) {
 	client := tests.New(t)
 	confirmAt := time.Date(2026, 3, 1, 15, 35, 0, 0, time.UTC)
 	sample := mails.ListingAlertDigest{
-		TeamName:      "Acme",
-		DashboardURL:  "https://example.test/dashboard",
-		SettingsURL:   "https://example.test/settings",
+		TeamName:     "Acme",
+		DashboardURL: "https://example.test/dashboard",
+		SettingsURL:  "https://example.test/settings",
 		Listed: []mails.ListingAlertLine{
 			{
 				Headline:     "First seen listed",

@@ -67,15 +67,15 @@ func currentListState(ctx context.Context, key listingEventKey) (string, error) 
 }
 
 type bucketPlan struct {
-	key          listingEventKey
-	send         []models.ListingEvent
-	suppress     []models.ListingEvent
-	listed       []mails.ListingAlertLine
-	initial      []mails.ListingAlertLine
-	delisted     []mails.ListingAlertLine
-	lastState    string
-	shouldSend   bool
-	recordState  bool
+	key         listingEventKey
+	send        []models.ListingEvent
+	suppress    []models.ListingEvent
+	listed      []mails.ListingAlertLine
+	initial     []mails.ListingAlertLine
+	delisted    []mails.ListingAlertLine
+	lastState   string
+	shouldSend  bool
+	recordState bool
 }
 
 func planListingAlertBucket(ctx context.Context, key listingEventKey, bucket []models.ListingEvent, monitors monitorLookup, now time.Time) (bucketPlan, error) {

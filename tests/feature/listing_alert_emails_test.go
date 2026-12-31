@@ -495,7 +495,6 @@ func TestListingAlertDomainDigest(t *testing.T) {
 	})
 }
 
-
 func TestDefaultListingAlertsOnForExistingTeams(t *testing.T) {
 	client := tests.New(t)
 	team := client.Create(factories.Team)
