@@ -233,7 +233,7 @@ func stubMXManyHosts(stub *seedDNSStub, apex string, count int) {
 			rcode: dns.RcodeSuccess,
 			answers: []dns.RR{&dns.A{
 				Hdr: dns.RR_Header{Name: hostZone, Rrtype: dns.TypeA, Class: dns.ClassINET},
-				A:   net.IPv4(203, 0, 113, byte((i % 200) + 1)).To4(),
+				A:   net.IPv4(203, 0, 113, byte((i%200)+1)).To4(),
 			}},
 		})
 	}

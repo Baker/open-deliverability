@@ -1010,7 +1010,7 @@ func TestCheckSPFMXHostVoidWhenNoAOrAAAA(t *testing.T) {
 	stub.set(root, dns.TypeMX, dnsReply{
 		rcode: dns.RcodeSuccess,
 		answers: []dns.RR{&dns.MX{
-			Hdr: dns.RR_Header{Name: root, Rrtype: dns.TypeMX, Class: dns.ClassINET},
+			Hdr:        dns.RR_Header{Name: root, Rrtype: dns.TypeMX, Class: dns.ClassINET},
 			Preference: 10, Mx: hostZone,
 		}},
 	})
@@ -1150,7 +1150,7 @@ func TestCheckSPFMXHostLookupErrorStopsCheck(t *testing.T) {
 	stub.set(root, dns.TypeMX, dnsReply{
 		rcode: dns.RcodeSuccess,
 		answers: []dns.RR{&dns.MX{
-			Hdr: dns.RR_Header{Name: root, Rrtype: dns.TypeMX, Class: dns.ClassINET},
+			Hdr:        dns.RR_Header{Name: root, Rrtype: dns.TypeMX, Class: dns.ClassINET},
 			Preference: 10, Mx: hostZone,
 		}},
 	})
