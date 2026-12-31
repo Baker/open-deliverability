@@ -9,9 +9,7 @@ export default function VerifyEmail({ email }: { email: string }) {
         <div className="mx-auto flex max-w-sm flex-col gap-8">
             <div className={pageHeaderClass}>
                 <h1 className={pageTitleClass}>Confirm your email</h1>
-                <p className={leadClass}>
-                    We sent a confirmation link to {email}. Open it to confirm this address.
-                </p>
+                <p className={leadClass}>We sent a confirmation link to {email}. Open it to confirm this address.</p>
             </div>
             <Form action="/email/verification-notification" method="post">
                 {({ processing }) => (

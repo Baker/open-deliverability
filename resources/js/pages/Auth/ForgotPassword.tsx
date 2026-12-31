@@ -10,9 +10,7 @@ export default function ForgotPassword() {
         <div className="mx-auto flex max-w-sm flex-col gap-8">
             <div className={pageHeaderClass}>
                 <h1 className={pageTitleClass}>Forgot password</h1>
-                <p className={leadClass}>
-                    Enter the email on the account. If it matches, we will send a reset link.
-                </p>
+                <p className={leadClass}>Enter the email on the account. If it matches, we will send a reset link.</p>
             </div>
             <Form action="/forgot-password" method="post" className="flex flex-col gap-4">
                 {({ errors, processing }) => (
