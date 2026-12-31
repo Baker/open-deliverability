@@ -36,15 +36,9 @@ func hasListingSyncPending(ctx context.Context, targetType string, targetID, blo
 		return false, nil
 	}
 	if !ok {
-		count, err := model.Query[models.ListingEvent]().
-			WhereEq("target_type", targetType).
-			WhereEq("target_id", targetID).
-			WhereEq("blocklist_id", blocklistID).
-			Count(ctx)
-		if err != nil {
-			return false, err
-		}
-		return count > 0, nil
+		// Checks exist before this sync but no watermark (crash or pre-watermark era).
+		// Recovery must replay; deploy seeds watermarks for checks that already existed.
+		return true, nil
 	}
 	return true, nil
 }

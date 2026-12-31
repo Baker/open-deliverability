@@ -446,6 +446,14 @@ func TestBackfillMarksHistoricalEventsOnFirstSync(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+	if _, err := db.From(client.Context()).ExecContext(client.Context(), `
+		INSERT INTO listing_sync_watermarks (target_type, target_id, blocklist_id, last_synced_check_id, last_synced_at, created_at, updated_at)
+		SELECT target_type, target_id, blocklist_id, MAX(id), MAX(checked_at), CURRENT_TIMESTAMP, CURRENT_TIMESTAMP
+		FROM blocklist_checks
+		WHERE target_id = ? AND blocklist_id = ?
+		GROUP BY target_type, target_id, blocklist_id`, ip.ID, zen.ID); err != nil {
+		t.Fatal(err)
+	}
 	client.Travel(3 * monitorScheduleGap)
 	zenHost, err := dnsbl.Host("ipv4", "zen.spamhaus.org", ip.Address)
 	if err != nil {

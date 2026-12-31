@@ -521,14 +521,31 @@ func TestListingAlertFirstCheckCrashThenEmails(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	services.From(client.Context()).DNS = &listingAlertTestDNS{hosts: map[string][]netip.Addr{zenHost: {netip.MustParseAddr("127.0.0.2")}}}
-	failCtx, endSync := withFailingListingSyncNTimes(t, client.Context(), 1)
-	defer endSync()
-	if err := actions.CheckIP(failCtx, &ip); err != nil {
+	dns := &listingAlertTestDNS{hosts: map[string][]netip.Addr{zenHost: {netip.MustParseAddr("127.0.0.2")}}}
+	services.From(client.Context()).DNS = dns
+	noopSyncCtx := actions.ContextWithSyncListingEventsForTest(client.Context(), func(context.Context, string, int64, map[int64]int64) error {
+		return nil
+	})
+	if err := actions.CheckIP(noopSyncCtx, &ip); err != nil {
 		t.Fatal(err)
+	}
+	wmCount, err := model.Query[models.ListingSyncWatermark]().WhereEq("target_id", ip.ID).Count(client.Context())
+	if err != nil || wmCount > 0 {
+		t.Fatalf("crashed first sync should leave no watermark: count=%d err=%v", wmCount, err)
 	}
 	if err := actions.CheckIP(client.Context(), &ip); err != nil {
 		t.Fatal(err)
+	}
+	event, err := model.Query[models.ListingEvent]().
+		WhereEq("target_id", ip.ID).
+		WhereEq("kind", models.ListingEventListed).
+		OrderByDesc("id").
+		First(client.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if event.Source == models.ListingEventSourceBackfill {
+		t.Fatalf("first-check recovery should not stay backfill: %+v", event)
 	}
 	if err := actions.NotifyListingEvents(client.Context()); err != nil {
 		t.Fatal(err)
@@ -538,6 +555,49 @@ func TestListingAlertFirstCheckCrashThenEmails(t *testing.T) {
 		return email.HasTo(user.Email) &&
 			(strings.Contains(body, "First seen listed") || strings.Contains(body, "Already listed when monitoring started"))
 	})
+}
+
+func TestListingAlertPreDeployChecksStaySilent(t *testing.T) {
+	client := tests.New(t)
+	emails := mailtest.New(client)
+	_, team := listingAlertTestMember(client, false)
+	client.Seed("blocklists")
+	zen, err := model.Query[models.Blocklist]().WhereEq("zone", "zen.spamhaus.org").WhereEq("kind", "ipv4").First(client.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	ip := models.MonitoredIP{TeamID: team.ID, Kind: "ipv4", Address: "203.0.113.86", LastStatus: "listed"}
+	if err := model.Create(client.Context(), &ip); err != nil {
+		t.Fatal(err)
+	}
+	when := date.Now(client.Context())
+	rc := "127.0.0.2"
+	check := models.BlocklistCheck{
+		BlocklistID: zen.ID, Status: dnsbl.Listed, CheckedAt: when.Add(-48 * time.Hour), ReturnCode: &rc,
+	}
+	if err := model.CreateRelated(client.Context(), &ip, &check, "checks"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.From(client.Context()).ExecContext(client.Context(), `
+		INSERT INTO listing_sync_watermarks (target_type, target_id, blocklist_id, last_synced_check_id, last_synced_at, created_at, updated_at)
+		SELECT target_type, target_id, blocklist_id, MAX(id), MAX(checked_at), CURRENT_TIMESTAMP, CURRENT_TIMESTAMP
+		FROM blocklist_checks
+		WHERE target_id = ? AND blocklist_id = ?
+		GROUP BY target_type, target_id, blocklist_id`, ip.ID, zen.ID); err != nil {
+		t.Fatal(err)
+	}
+	zenHost, err := dnsbl.Host("ipv4", "zen.spamhaus.org", ip.Address)
+	if err != nil {
+		t.Fatal(err)
+	}
+	services.From(client.Context()).DNS = &listingAlertTestDNS{hosts: map[string][]netip.Addr{zenHost: {netip.MustParseAddr("127.0.0.2")}}}
+	if err := actions.CheckIP(client.Context(), &ip); err != nil {
+		t.Fatal(err)
+	}
+	if err := actions.NotifyListingEvents(client.Context()); err != nil {
+		t.Fatal(err)
+	}
+	emails.AssertNothingSent()
 }
 
 func TestCheckBlocklistsNotifyFailureDoesNotFailJob(t *testing.T) {
