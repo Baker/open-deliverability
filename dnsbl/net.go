@@ -51,16 +51,22 @@ func (n Net) Lookup(ctx context.Context, host string) ([]netip.Addr, error) {
 
 func lookupUplink(ctx context.Context, host string) ([]netip.Addr, error) {
 	// An A record is the only DNSBL answer. The trailing dot keeps the search domain from adding more queries.
-	if !strings.HasSuffix(host, ".") {
-		host += "."
-	}
-	servers := configuredNameservers()
-	resolver := net.DefaultResolver
-	if len(servers) > 0 {
-		resolver = &net.Resolver{PreferGo: true, Dial: dialNameservers(servers)}
-	}
+	host = fqdn(host)
+	resolver, servers := uplinkResolver()
 	addrs, err := resolver.LookupNetIP(ctx, "ip4", host)
 	return addrs, nameUplink(err, servers)
+}
+
+func uplinkResolver() (*net.Resolver, []string) {
+	servers := configuredNameservers()
+	return uplinkResolverFrom(servers), servers
+}
+
+func uplinkResolverFrom(servers []string) *net.Resolver {
+	if len(servers) == 0 {
+		return net.DefaultResolver
+	}
+	return &net.Resolver{PreferGo: true, Dial: dialNameservers(servers)}
 }
 
 // nameUplink replaces the stub address Go copies from resolv.conf. Dial never contacted that address.
