@@ -1,0 +1,25 @@
+package dnshealth
+
+import (
+	"testing"
+
+	"app/models"
+)
+
+func TestDMARCParseReasonVariants(t *testing.T) {
+	cases := []struct {
+		txt    string
+		reason string
+	}{
+		{"v=DMARC1", models.DMARCInvalidReasonMissingP},
+		{"v=DMARC1; p=bogus", models.DMARCInvalidReasonBadPolicy},
+		{"v=DMARC1; p=none; adkim=x", models.DMARCInvalidReasonBadAlignment},
+		{"v=DMARC1 | p=none", models.DMARCInvalidReasonSyntax},
+	}
+	for _, tc := range cases {
+		_, reason := ParseDMARCRecord(tc.txt)
+		if reason != tc.reason {
+			t.Fatalf("Parse(%q) reason = %q, want %q", tc.txt, reason, tc.reason)
+		}
+	}
+}

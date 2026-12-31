@@ -24,8 +24,72 @@ const (
 )
 
 type DNSHealthChecks struct {
-	MX  DNSHealthMX  `json:"mx"`
-	SPF DNSHealthSPF `json:"spf"`
+	MX    DNSHealthMX    `json:"mx"`
+	SPF   DNSHealthSPF   `json:"spf"`
+	DMARC DNSHealthDMARC `json:"dmarc"`
+}
+
+const (
+	DMARCStatusOK       = "ok"
+	DMARCStatusNone     = "none"
+	DMARCStatusMissing  = "missing"
+	DMARCStatusMultiple = "multiple"
+	DMARCStatusInvalid  = "invalid"
+	DMARCStatusError    = "error"
+
+	DMARCSourceMonitored      = "monitored"
+	DMARCSourceOrganizational = "organizational"
+
+	DMARCErrorReasonTimeout = "timeout"
+	DMARCErrorReasonLookup  = "dns_failure"
+
+	DMARCInvalidReasonSyntax          = "syntax"
+	DMARCInvalidReasonMalformed       = "malformed"
+	DMARCInvalidReasonMissingP        = "missing_p"
+	DMARCInvalidReasonBadPolicy       = "bad_policy"
+	DMARCInvalidReasonBadPct          = "bad_pct"
+	DMARCInvalidReasonBadAlignment    = "bad_alignment"
+	DMARCInvalidReasonBadFailureOpt   = "bad_failure_opt"
+	DMARCInvalidReasonBadReportFormat = "bad_report_format"
+	DMARCInvalidReasonBadInterval     = "bad_interval"
+
+	DMARCWarnPartialPct          = "partial_pct"
+	DMARCWarnWeakSubdomainPolicy = "weak_subdomain_policy"
+)
+
+type DNSHealthDMARCParsed struct {
+	P          string   `json:"p"`
+	SP         string   `json:"sp,omitempty"`
+	SPDefault  bool     `json:"sp_default,omitempty"`
+	Pct        int      `json:"pct"`
+	PctDefault bool     `json:"pct_default,omitempty"`
+	Rua        []string `json:"rua,omitempty"`
+	Adkim      string   `json:"adkim"`
+	Aspf       string   `json:"aspf"`
+}
+
+type DNSHealthDMARC struct {
+	Status       string                `json:"status"`
+	Reason       string                `json:"reason,omitempty"`
+	LookupHost   string                `json:"lookup_host,omitempty"`
+	LookupSource string                `json:"lookup_source,omitempty"`
+	Record       string                `json:"record,omitempty"`
+	RecordCount  int                   `json:"record_count,omitempty"`
+	Parsed       *DNSHealthDMARCParsed `json:"parsed,omitempty"`
+	Warnings     []string              `json:"warnings,omitempty"`
+	LastGood     *DNSHealthDMARCSnap   `json:"last_good,omitempty"`
+	LastGoodAt   *time.Time            `json:"last_good_at,omitempty"`
+}
+
+type DNSHealthDMARCSnap struct {
+	Status       string                `json:"status"`
+	Reason       string                `json:"reason,omitempty"`
+	LookupHost   string                `json:"lookup_host,omitempty"`
+	LookupSource string                `json:"lookup_source,omitempty"`
+	Record       string                `json:"record,omitempty"`
+	RecordCount  int                   `json:"record_count,omitempty"`
+	Parsed       *DNSHealthDMARCParsed `json:"parsed,omitempty"`
+	Warnings     []string              `json:"warnings,omitempty"`
 }
 
 const (
@@ -154,6 +218,68 @@ func spfWarningSafeForClient(w string) bool {
 	}
 }
 
+func dmarcReasonSafeForClient(reason string) bool {
+	switch reason {
+	case DMARCErrorReasonTimeout, DMARCErrorReasonLookup,
+		DMARCInvalidReasonSyntax, DMARCInvalidReasonMalformed, DMARCInvalidReasonMissingP,
+		DMARCInvalidReasonBadPolicy, DMARCInvalidReasonBadPct, DMARCInvalidReasonBadAlignment,
+		DMARCInvalidReasonBadFailureOpt, DMARCInvalidReasonBadReportFormat, DMARCInvalidReasonBadInterval:
+		return true
+	default:
+		return false
+	}
+}
+
+func dmarcWarningSafeForClient(w string) bool {
+	switch w {
+	case DMARCWarnPartialPct, DMARCWarnWeakSubdomainPolicy:
+		return true
+	default:
+		return false
+	}
+}
+
+func dnsHealthDMARCClient(dmarc DNSHealthDMARC) DNSHealthDMARC {
+	status := dmarc.Status
+	if status == "" {
+		status = DMARCStatusMissing
+	}
+	safe := DNSHealthDMARC{Status: status}
+	if dmarcReasonSafeForClient(dmarc.Reason) {
+		safe.Reason = dmarc.Reason
+	}
+	if dmarc.LookupHost != "" {
+		safe.LookupHost = dmarc.LookupHost
+	}
+	if dmarc.LookupSource != "" {
+		safe.LookupSource = dmarc.LookupSource
+	}
+	if dmarc.Record != "" {
+		safe.Record = dmarc.Record
+	}
+	if dmarc.RecordCount > 0 {
+		safe.RecordCount = dmarc.RecordCount
+	}
+	if dmarc.Parsed != nil {
+		p := *dmarc.Parsed
+		safe.Parsed = &p
+	}
+	for _, w := range dmarc.Warnings {
+		if dmarcWarningSafeForClient(w) {
+			safe.Warnings = append(safe.Warnings, w)
+		}
+	}
+	if dmarc.LastGood != nil {
+		g := *dmarc.LastGood
+		safe.LastGood = &g
+	}
+	if dmarc.LastGoodAt != nil {
+		t := *dmarc.LastGoodAt
+		safe.LastGoodAt = &t
+	}
+	return safe
+}
+
 func dnsHealthSPFClient(spf DNSHealthSPF) DNSHealthSPF {
 	status := spf.Status
 	if status == "" {
@@ -229,8 +355,9 @@ func DNSHealthViewFrom(row *DomainDNSHealth) *DNSHealthView {
 		CheckedAt: checked,
 		Stale:     stale,
 		Checks: DNSHealthChecks{
-			MX:  dnsHealthMXClient(row.Checks.V.MX),
-			SPF: dnsHealthSPFClient(row.Checks.V.SPF),
+			MX:    dnsHealthMXClient(row.Checks.V.MX),
+			SPF:   dnsHealthSPFClient(row.Checks.V.SPF),
+			DMARC: dnsHealthDMARCClient(row.Checks.V.DMARC),
 		},
 	}
 }
@@ -241,6 +368,10 @@ func mxIsSuccessful(mx DNSHealthMX) bool {
 
 func spfIsSuccessful(spf DNSHealthSPF) bool {
 	return spf.Status != SPFStatusError
+}
+
+func dmarcIsSuccessful(dmarc DNSHealthDMARC) bool {
+	return dmarc.Status != DMARCStatusError
 }
 
 func mxSnapFrom(mx DNSHealthMX) DNSHealthMXSnap {
@@ -264,10 +395,24 @@ func spfSnapFrom(spf DNSHealthSPF) DNSHealthSPFSnap {
 	}
 }
 
+func dmarcSnapFrom(dmarc DNSHealthDMARC) DNSHealthDMARCSnap {
+	return DNSHealthDMARCSnap{
+		Status:       dmarc.Status,
+		Reason:       dmarc.Reason,
+		LookupHost:   dmarc.LookupHost,
+		LookupSource: dmarc.LookupSource,
+		Record:       dmarc.Record,
+		RecordCount:  dmarc.RecordCount,
+		Parsed:       dmarc.Parsed,
+		Warnings:     dmarc.Warnings,
+	}
+}
+
 // MergeDNSHealthChecks carries last-good snapshots forward when a check fails.
 func MergeDNSHealthChecks(prev DNSHealthChecks, prevCheckedAt time.Time, next DNSHealthChecks) DNSHealthChecks {
 	next.MX = mergeMXLastGood(prev.MX, prevCheckedAt, next.MX)
 	next.SPF = mergeSPFLastGood(prev.SPF, prevCheckedAt, next.SPF)
+	next.DMARC = mergeDMARCLastGood(prev.DMARC, prevCheckedAt, next.DMARC)
 	return next
 }
 
@@ -299,4 +444,19 @@ func mergeSPFLastGood(prev DNSHealthSPF, prevCheckedAt time.Time, spf DNSHealthS
 		}
 	}
 	return spf
+}
+
+func mergeDMARCLastGood(prev DNSHealthDMARC, prevCheckedAt time.Time, dmarc DNSHealthDMARC) DNSHealthDMARC {
+	if dmarc.Status == DMARCStatusError {
+		if dmarcIsSuccessful(prev) {
+			snap := dmarcSnapFrom(prev)
+			dmarc.LastGood = &snap
+			t := prevCheckedAt
+			dmarc.LastGoodAt = &t
+		} else if prev.LastGood != nil {
+			dmarc.LastGood = prev.LastGood
+			dmarc.LastGoodAt = prev.LastGoodAt
+		}
+	}
+	return dmarc
 }

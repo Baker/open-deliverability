@@ -2,8 +2,11 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 
 import {
+    DmarcCheckBlock,
     MxCheckBlock,
     SpfCheckBlock,
+    dmarcBadgeTone,
+    dmarcExplanation,
     mxBadgeTone,
     mxExplanation,
     spfBadgeLabel,
@@ -227,5 +230,54 @@ describe('dns health display blocks', () => {
             />,
         );
         expect(twoLookups).toContain('2 lookups here');
+    });
+
+    it('covers dmarc states, org fallback, and warnings', () => {
+        const reject = renderToStaticMarkup(
+            <DmarcCheckBlock
+                dmarc={{
+                    status: 'ok',
+                    record: 'v=DMARC1; p=reject; rua=mailto:dmarc@example.com',
+                    parsed: { p: 'reject', pct: 100, adkim: 'r', aspf: 'r', rua: ['mailto:dmarc@example.com'] },
+                }}
+            />,
+        );
+        expect(reject).toContain('DMARC policy');
+        expect(reject).toContain('v=DMARC1; p=reject');
+        expect(reject).toMatch(/once|Record/);
+
+        const none = renderToStaticMarkup(<DmarcCheckBlock dmarc={{ status: 'none', record: 'v=DMARC1; p=none' }} />);
+        expect(none).toContain('monitor only');
+
+        const missing = renderToStaticMarkup(<DmarcCheckBlock dmarc={{ status: 'missing' }} />);
+        expect(missing).toContain('No DMARC record');
+        expect(missing).toContain('amber');
+
+        const org = renderToStaticMarkup(
+            <DmarcCheckBlock
+                dmarc={{
+                    status: 'ok',
+                    lookup_source: 'organizational',
+                    lookup_host: 'example.com',
+                    record: 'v=DMARC1; p=reject',
+                    parsed: { p: 'reject', pct: 100, adkim: 'r', aspf: 'r' },
+                }}
+            />,
+        );
+        expect(org).toContain('organizational domain');
+
+        const warn = renderToStaticMarkup(
+            <DmarcCheckBlock
+                dmarc={{
+                    status: 'ok',
+                    warnings: ['partial_pct', 'weak_subdomain_policy'],
+                    record: 'v=DMARC1; p=reject; sp=none; pct=25',
+                    parsed: { p: 'reject', sp: 'none', pct: 25, adkim: 'r', aspf: 'r' },
+                }}
+            />,
+        );
+        expect(warn).toContain('pct is below 100');
+        expect(dmarcBadgeTone({ status: 'missing' })).toBe('warning');
+        expect(dmarcExplanation({ status: 'error', reason: 'timeout' })).toContain('timed out');
     });
 });

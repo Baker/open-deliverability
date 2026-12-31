@@ -22,6 +22,7 @@ function domainHealth(overrides: Partial<DNSHealth['checks']> & Pick<DNSHealth['
         checked_at: checkedAt,
         checks: {
             spf: { status: 'none' },
+            dmarc: { status: 'missing' },
             ...overrides,
         },
     };

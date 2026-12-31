@@ -8,7 +8,7 @@ import { pageLayout } from '../../components/Layout';
 import Status from '../../components/Status';
 import { displayName } from '../../displayName';
 import { onDomainCheckFormStart } from './domainDnsCheckPending';
-import { type DNSHealth, MxCheckBlock, SpfCheckBlock } from './dnsHealthDisplay';
+import { type DNSHealth, DmarcCheckBlock, MxCheckBlock, SpfCheckBlock } from './dnsHealthDisplay';
 
 type GroupOption = { id: number; name: string };
 
@@ -619,6 +619,7 @@ export function DNSHealthSection({ dnsHealth, loading }: { dnsHealth: DNSHealth 
 
     const mx = dnsHealth.checks.mx;
     const spf = dnsHealth.checks.spf ?? { status: 'none' };
+    const dmarc = dnsHealth.checks.dmarc ?? { status: 'missing' };
 
     return (
         <section className="flex flex-col gap-6">
@@ -640,6 +641,7 @@ export function DNSHealthSection({ dnsHealth, loading }: { dnsHealth: DNSHealth 
             )}
             <MxCheckBlock mx={mx} stale={dnsHealth.stale} />
             <SpfCheckBlock spf={spf} stale={dnsHealth.stale} />
+            <DmarcCheckBlock dmarc={dmarc} stale={dnsHealth.stale} />
         </section>
     );
 }

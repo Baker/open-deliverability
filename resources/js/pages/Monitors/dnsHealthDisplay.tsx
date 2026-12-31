@@ -48,12 +48,40 @@ export type DNSHealthSPF = DNSHealthSPFSnap & {
     last_good_at?: string;
 };
 
+export type DNSHealthDMARCParsed = {
+    p: string;
+    sp?: string;
+    sp_default?: boolean;
+    pct: number;
+    pct_default?: boolean;
+    rua?: string[];
+    adkim: string;
+    aspf: string;
+};
+
+export type DNSHealthDMARCSnap = {
+    status: string;
+    reason?: string;
+    lookup_host?: string;
+    lookup_source?: string;
+    record?: string;
+    record_count?: number;
+    parsed?: DNSHealthDMARCParsed;
+    warnings?: string[];
+};
+
+export type DNSHealthDMARC = DNSHealthDMARCSnap & {
+    last_good?: DNSHealthDMARCSnap;
+    last_good_at?: string;
+};
+
 export type DNSHealth = {
     checked_at: string;
     stale?: boolean;
     checks: {
         mx: DNSHealthMX;
         spf: DNSHealthSPF;
+        dmarc?: DNSHealthDMARC;
     };
 };
 
@@ -479,6 +507,271 @@ export function SpfCheckBlock({ spf, stale }: { spf: DNSHealthSPF; stale?: boole
             lastGood={spf.status === 'error' && spf.last_good ? <SpfDetailBody spf={spf.last_good} /> : undefined}
         >
             {snapshot && (snapshot.record || snapshot.chain) && <SpfDetailBody spf={snapshot} />}
+        </DNSHealthCheckBlock>
+    );
+}
+
+const dmarcStatusBadgeLabels: Record<string, string> = {
+    ok: 'DMARC enforced',
+    none: 'Monitor only (p=none)',
+    missing: 'No DMARC record',
+    multiple: 'More than one DMARC record',
+    invalid: 'DMARC record problem',
+    error: "Couldn't check",
+};
+
+const dmarcInvalidReasonLabels: Record<string, string> = {
+    syntax: 'DMARC syntax error',
+    malformed: 'DMARC syntax error',
+    missing_p: 'Missing policy (p=)',
+    bad_policy: 'Invalid policy',
+    bad_pct: 'Invalid pct value',
+    bad_alignment: 'Invalid alignment mode',
+    bad_failure_opt: 'Invalid failure option',
+    bad_report_format: 'Invalid report format',
+    bad_interval: 'Invalid report interval',
+};
+
+const dmarcErrorReasonLabels: Record<string, string> = {
+    timeout: 'DNS lookup timed out',
+    dns_failure: 'DNS lookup failed',
+};
+
+const dmarcAlignmentLabel: Record<string, string> = {
+    r: 'relaxed (default)',
+    s: 'strict',
+};
+
+function dmarcPolicyLabel(p: string): string {
+    switch (p) {
+        case 'reject':
+            return 'reject (block spoofed mail)';
+        case 'quarantine':
+            return 'quarantine (send spoofed mail to spam)';
+        case 'none':
+            return 'none (monitor only)';
+        default:
+            return p;
+    }
+}
+
+export function dmarcLookupNote(dmarc: DNSHealthDMARCSnap): string | null {
+    if (dmarc.lookup_source === 'organizational' && dmarc.lookup_host) {
+        return `Using the DMARC record from ${dmarc.lookup_host} (organizational domain).`;
+    }
+    return null;
+}
+
+function dmarcRuaCopy(parsed: DNSHealthDMARCParsed | undefined): string | null {
+    if (!parsed) {
+        return null;
+    }
+    if (parsed.rua && parsed.rua.length > 0) {
+        return `Aggregate reports (rua): ${parsed.rua.join(', ')}`;
+    }
+    return 'No aggregate report address (rua) is set. Add rua=mailto:your-reports@example.com to receive DMARC summaries.';
+}
+
+function dmarcWarningCopy(warnings: string[] | undefined): string[] {
+    if (!warnings?.length) {
+        return [];
+    }
+    const out: string[] = [];
+    for (const w of warnings) {
+        if (w === 'partial_pct') {
+            out.push('pct is below 100, so the policy applies only to a fraction of mail.');
+        } else if (w === 'weak_subdomain_policy') {
+            out.push('The subdomain policy (sp) is weaker than the organizational policy (p).');
+        }
+    }
+    return out;
+}
+
+export function dmarcBadgeLabel(dmarc: DNSHealthDMARC): string {
+    if (dmarc.status === 'invalid' && dmarc.reason && dmarcInvalidReasonLabels[dmarc.reason]) {
+        return dmarcInvalidReasonLabels[dmarc.reason];
+    }
+    if (dmarc.status === 'error' && dmarc.reason && dmarcErrorReasonLabels[dmarc.reason]) {
+        return dmarcStatusBadgeLabels.error;
+    }
+    return dmarcStatusBadgeLabels[dmarc.status] ?? dmarc.status;
+}
+
+export function dmarcUnrecognized(dmarc: DNSHealthDMARC): boolean {
+    if (dmarc.status === 'invalid') {
+        return Boolean(dmarc.reason && !dmarcInvalidReasonLabels[dmarc.reason]);
+    }
+    if (dmarc.status === 'error') {
+        return Boolean(dmarc.reason && !dmarcErrorReasonLabels[dmarc.reason]);
+    }
+    return !dmarcStatusBadgeLabels[dmarc.status];
+}
+
+export function dmarcBadgeTone(dmarc: DNSHealthDMARC): string {
+    if (dmarc.status === 'invalid' || dmarc.status === 'multiple') {
+        return 'permerror';
+    }
+    if (dmarc.status === 'none' || dmarc.status === 'missing') {
+        return 'warning';
+    }
+    if (dmarc.status === 'ok' && dmarc.warnings && dmarc.warnings.length > 0) {
+        return 'warning';
+    }
+    if (dmarc.status === 'error') {
+        return 'error';
+    }
+    return dnsHealthBadgeTone(dmarc.status);
+}
+
+function dmarcInvalidFix(reason: string | undefined): string {
+    switch (reason) {
+        case 'missing_p':
+            return "Add a policy tag such as p=none, p=quarantine, or p=reject.";
+        case 'bad_policy':
+        case 'bad_pct':
+        case 'bad_alignment':
+            return 'Fix the tagged values so they match the DMARC specification (RFC 7489).';
+        case 'malformed':
+            return 'Use semicolons between tags and name=value pairs, starting with v=DMARC1.';
+        default:
+            return 'Fix the record syntax so it parses as a valid DMARC policy.';
+    }
+}
+
+export function dmarcExplanation(dmarc: DNSHealthDMARC): string | null {
+    const lookup = dmarcLookupNote(dmarc);
+    const warns = dmarcWarningCopy(dmarc.warnings);
+    const join = (parts: (string | null | undefined)[]) => parts.filter(Boolean).join(' ');
+
+    if (dmarc.status === 'missing') {
+        return join([
+            lookup,
+            'No DMARC record. Publish a TXT record at _dmarc.<domain>, starting with v=DMARC1; p=none; rua=mailto:...',
+        ]);
+    }
+    if (dmarc.status === 'none') {
+        return join([
+            lookup,
+            "DMARC is set to monitor only (p=none), so receivers won't block spoofed mail. Once your reports look clean, move to p=quarantine, then p=reject.",
+            ...warns,
+        ]);
+    }
+    if (dmarc.status === 'ok' && dmarc.parsed) {
+        const policy = dmarcPolicyLabel(dmarc.parsed.p);
+        return join([
+            lookup,
+            `Receivers apply p=${dmarc.parsed.p} (${policy}).`,
+            ...warns,
+        ]);
+    }
+    if (dmarc.status === 'multiple') {
+        const n = dmarc.record_count ?? 2;
+        return join([
+            lookup,
+            `There are ${n} DMARC records at this name. Receivers ignore all of them. Merge into one v=DMARC1 record.`,
+        ]);
+    }
+    if (dmarc.status === 'invalid') {
+        return join([lookup, dmarcInvalidFix(dmarc.reason), dmarcInvalidReasonLabels[dmarc.reason ?? ''] ?? '']);
+    }
+    if (dmarc.status === 'error') {
+        const reason = dmarc.reason && dmarcErrorReasonLabels[dmarc.reason];
+        return join([
+            lookup,
+            reason
+                ? `Couldn't check DMARC. ${reason}. We'll retry on the next check, or choose Check now.`
+                : "Couldn't check DMARC. We'll retry on the next check, or choose Check now.",
+        ]);
+    }
+    if (!dmarcStatusBadgeLabels[dmarc.status]) {
+        return dnsUnrecognizedText;
+    }
+    return warns.length ? warns.join(' ') : lookup;
+}
+
+function DmarcRecordBlock({ record }: { record: string }) {
+    return (
+        <div className="max-w-full overflow-x-auto rounded-md border border-stone-950/10 bg-stone-50/80 px-3 py-2 dark:border-white/10 dark:bg-stone-900/40">
+            <pre className="m-0 font-mono text-sm whitespace-pre text-stone-800 dark:text-stone-200">{record}</pre>
+        </div>
+    );
+}
+
+function DmarcParsedSummary({ parsed }: { parsed: DNSHealthDMARCParsed }) {
+    const spText = parsed.sp_default
+        ? `not set (subdomains use p=${parsed.p})`
+        : dmarcPolicyLabel(parsed.sp ?? '');
+    const pctText = parsed.pct_default ? '100 (default)' : String(parsed.pct);
+    return (
+        <dl className="grid gap-2 text-sm text-stone-700 dark:text-stone-300">
+            <div className="flex flex-wrap gap-x-2">
+                <dt className="text-stone-500 dark:text-stone-400">p</dt>
+                <dd>{dmarcPolicyLabel(parsed.p)}</dd>
+            </div>
+            <div className="flex flex-wrap gap-x-2">
+                <dt className="text-stone-500 dark:text-stone-400">sp</dt>
+                <dd>{spText}</dd>
+            </div>
+            <div className="flex flex-wrap gap-x-2">
+                <dt className="text-stone-500 dark:text-stone-400">pct</dt>
+                <dd>{pctText}</dd>
+            </div>
+            <div className="flex flex-wrap gap-x-2">
+                <dt className="text-stone-500 dark:text-stone-400">adkim</dt>
+                <dd>{dmarcAlignmentLabel[parsed.adkim] ?? parsed.adkim}</dd>
+            </div>
+            <div className="flex flex-wrap gap-x-2">
+                <dt className="text-stone-500 dark:text-stone-400">aspf</dt>
+                <dd>{dmarcAlignmentLabel[parsed.aspf] ?? parsed.aspf}</dd>
+            </div>
+        </dl>
+    );
+}
+
+export function DmarcDetailBody({ dmarc }: { dmarc: DNSHealthDMARCSnap }) {
+    const note = dmarcLookupNote(dmarc);
+    const rua = dmarcRuaCopy(dmarc.parsed);
+    const showRecord = Boolean(dmarc.record && dmarc.status !== 'missing');
+
+    return (
+        <div className="flex min-w-0 flex-col gap-3">
+            {note && <p className="text-sm text-stone-600 dark:text-stone-400">{note}</p>}
+            {dmarc.parsed && <DmarcParsedSummary parsed={dmarc.parsed} />}
+            {rua && <p className="text-sm text-stone-600 dark:text-stone-400">{rua}</p>}
+            {showRecord && (
+                <div>
+                    <p className="text-sm text-stone-500 dark:text-stone-400">Record</p>
+                    <DmarcRecordBlock record={dmarc.record!} />
+                </div>
+            )}
+        </div>
+    );
+}
+
+export function DmarcCheckBlock({ dmarc, stale }: { dmarc: DNSHealthDMARC; stale?: boolean }) {
+    const snapshot = dmarc.status !== 'error' ? dmarc : null;
+    const showDetail =
+        snapshot &&
+        (snapshot.record ||
+            snapshot.parsed ||
+            snapshot.lookup_source === 'organizational' ||
+            snapshot.status === 'missing');
+
+    return (
+        <DNSHealthCheckBlock
+            title="DMARC policy"
+            status={dmarc.status}
+            badgeLabel={dmarcBadgeLabel(dmarc)}
+            badgeTone={dmarcBadgeTone(dmarc)}
+            unrecognized={dmarcUnrecognized(dmarc)}
+            detail={dmarcExplanation(dmarc)}
+            stale={stale}
+            lastGoodAt={dmarc.status === 'error' && dmarc.last_good ? dmarc.last_good_at : undefined}
+            lastGood={
+                dmarc.status === 'error' && dmarc.last_good ? <DmarcDetailBody dmarc={dmarc.last_good} /> : undefined
+            }
+        >
+            {showDetail && <DmarcDetailBody dmarc={snapshot} />}
         </DNSHealthCheckBlock>
     );
 }
