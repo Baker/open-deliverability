@@ -5,6 +5,8 @@ import (
 	"fmt"
 	"net"
 	"net/netip"
+	"os"
+	"path/filepath"
 	"strings"
 	"sync"
 	"testing"
@@ -130,6 +132,94 @@ func TestRecordNetTimeoutThroughStub(t *testing.T) {
 	got := (RecordNet{}).LookupA(context.Background(), "slow.example.")
 	if !got.IsTimeout() || time.Since(start) < recordLookupTimeout-time.Second {
 		t.Fatalf("timeout = %+v elapsed=%s", got, time.Since(start))
+	}
+}
+
+func TestRecordNetMXTXTAndAAAAFromStub(t *testing.T) {
+	stub := &recordDNSStub{}
+	server := startRecordDNSStub(t, stub)
+	t.Setenv("DNSBL_NAMESERVER", server)
+
+	mxZone := "mx.example."
+	stub.set(mxZone, dns.TypeMX, dnsReply{
+		rcode: dns.RcodeSuccess,
+		answers: []dns.RR{&dns.MX{
+			Hdr:        dns.RR_Header{Name: mxZone, Rrtype: dns.TypeMX, Class: dns.ClassINET, Ttl: 60},
+			Preference: 10,
+			Mx:         "mail.mx.example.",
+		}},
+	})
+	txtZone := "txt.example."
+	stub.set(txtZone, dns.TypeTXT, dnsReply{
+		rcode: dns.RcodeSuccess,
+		answers: []dns.RR{&dns.TXT{
+			Hdr: dns.RR_Header{Name: txtZone, Rrtype: dns.TypeTXT, Class: dns.ClassINET, Ttl: 60},
+			Txt: []string{"v=spf1 include:spf.example.com"},
+		}},
+	})
+	aaaaZone := "v6.example."
+	stub.set(aaaaZone, dns.TypeAAAA, dnsReply{
+		rcode: dns.RcodeSuccess,
+		answers: []dns.RR{&dns.AAAA{
+			Hdr:  dns.RR_Header{Name: aaaaZone, Rrtype: dns.TypeAAAA, Class: dns.ClassINET, Ttl: 60},
+			AAAA: net.ParseIP("2001:db8::5"),
+		}},
+	})
+	ptrZone := "5.0.0.203.in-addr.arpa."
+	stub.set(ptrZone, dns.TypePTR, dnsReply{
+		rcode: dns.RcodeSuccess,
+		answers: []dns.RR{&dns.PTR{
+			Hdr: dns.RR_Header{Name: ptrZone, Rrtype: dns.TypePTR, Class: dns.ClassINET, Ttl: 60},
+			Ptr: "ptr.example.",
+		}},
+	})
+
+	net := RecordNet{}
+	ctx := context.Background()
+	mx := net.LookupMX(ctx, "mx.example")
+	if !mx.IsOK() || len(mx.Records) != 1 || mx.Records[0].Host != "mail.mx.example." {
+		t.Fatalf("mx = %+v", mx)
+	}
+	txt := net.LookupTXT(ctx, "txt.example")
+	if !txt.IsOK() || len(txt.Records) != 1 || txt.Records[0] != "v=spf1 include:spf.example.com" {
+		t.Fatalf("txt = %+v", txt)
+	}
+	aaaa := net.LookupAAAA(ctx, "v6.example")
+	if !aaaa.IsOK() || len(aaaa.Addrs) != 1 || aaaa.Addrs[0].String() != "2001:db8::5" {
+		t.Fatalf("aaaa = %+v", aaaa)
+	}
+	ptr := net.LookupPTR(ctx, netip.MustParseAddr("203.0.0.5"))
+	if !ptr.IsOK() || len(ptr.Names) != 1 || ptr.Names[0] != "ptr.example" {
+		t.Fatalf("ptr = %+v", ptr)
+	}
+}
+
+func TestFirstForwardErrorNilWhenErrorsLackErr(t *testing.T) {
+	forwards := []FCrDNSForwardLookup{{Name: "x", Outcome: OutcomeError}}
+	if firstForwardError(forwards) != nil {
+		t.Fatal("expected nil err value")
+	}
+}
+
+func TestAllNameserversInMissingFile(t *testing.T) {
+	if got := allNameserversIn(filepath.Join(t.TempDir(), "missing.conf")); len(got) != 0 {
+		t.Fatalf("missing = %v", got)
+	}
+}
+
+func TestReadAllNameserversAndOutcomeErrorRcode(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "resolv.conf")
+	if err := os.WriteFile(path, []byte("nameserver 127.0.0.53\nnameserver 192.0.2.1\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	got, err := readAllNameservers(path)
+	if err != nil || len(got) != 2 || got[0] != "127.0.0.53" {
+		t.Fatalf("all = %v err=%v", got, err)
+	}
+	msg := &dns.Msg{Rcode: dns.RcodeServerFailure}
+	out, err := outcomeFromExchange(msg, nil)
+	if out != OutcomeError || err == nil {
+		t.Fatalf("servfail = %v err=%v", out, err)
 	}
 }
 
