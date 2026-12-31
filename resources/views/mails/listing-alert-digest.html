@@ -1,0 +1,80 @@
+{{template "mails.base" .}}
+
+{{define "content"}}
+<h1>Blocklist listing update</h1>
+<p>When something changes on one of this team's monitored targets, we send a digest of new listing and delist activity.</p>
+
+{{if .Initial}}
+<h2>Already listed when monitoring started</h2>
+<ul>
+    {{range .Initial}}
+    <li>
+        <strong>{{.Headline}}</strong>
+        <br>{{.EntryLead}}
+        {{if .ReturnCode}}<br>Return code {{.ReturnCode}}{{end}}
+        {{if .Note}}<br>Reason: {{.Note}}{{end}}
+        {{if .Duration}}<br>{{.Duration}}{{end}}
+        {{if .DelistURL}}<br><a href="{{.DelistURL}}">Delist: {{.Blocklist}}</a>{{else if .MonitorURL}}<br><a href="{{.MonitorURL}}">View monitor</a>{{end}}
+    </li>
+    {{end}}
+</ul>
+{{end}}
+
+{{if .Listed}}
+<h2>New listings</h2>
+<ul>
+    {{range .Listed}}
+    <li>
+        <strong>{{.Headline}}</strong>
+        <br>{{.EntryLead}}
+        {{if .ReturnCode}}<br>Return code {{.ReturnCode}}{{end}}
+        {{if .Note}}<br>Reason: {{.Note}}{{end}}
+        {{if .Duration}}<br>{{.Duration}}{{end}}
+        {{if .DelistURL}}<br><a href="{{.DelistURL}}">Delist: {{.Blocklist}}</a>{{else if .MonitorURL}}<br><a href="{{.MonitorURL}}">View monitor</a>{{end}}
+    </li>
+    {{end}}
+</ul>
+{{end}}
+
+{{if .Changes}}
+<h2>Listing changes</h2>
+<ul>
+    {{range .Changes}}
+    <li>
+        <strong>{{.Headline}}</strong>
+        <br>{{.EntryLead}}
+        {{if .ReturnCode}}<br>Return code {{.ReturnCode}}{{end}}
+        {{if .Note}}<br>Reason: {{.Note}}{{end}}
+        {{if .Duration}}<br>{{.Duration}}{{end}}
+        {{if .FirstSeenClear}}<br>First seen clear: {{.FirstSeenClear}}{{end}}
+        {{if .MonitorURL}}<br><a href="{{.MonitorURL}}">View monitor</a>{{end}}
+        {{if .ConfirmedLabel}}<br>Confirmed at {{.ConfirmedLabel}}{{end}}
+    </li>
+    {{end}}
+</ul>
+{{end}}
+
+{{if .Delisted}}
+<h2>Confirmed delists</h2>
+<ul>
+    {{range .Delisted}}
+    <li>
+        <strong>{{.Headline}}</strong>
+        <br>{{.EntryLead}}
+        {{if .ReturnCode}}<br>Return code {{.ReturnCode}}{{end}}
+        {{if .Note}}<br>Reason: {{.Note}}{{end}}
+        {{if .Duration}}<br>{{.Duration}}{{end}}
+        {{if .FirstSeenClear}}<br>First seen clear: {{.FirstSeenClear}}{{end}}
+        {{if .MonitorURL}}<br><a href="{{.MonitorURL}}">View monitor</a>{{end}}
+        {{if .ConfirmedLabel}}<br>Confirmed at {{.ConfirmedLabel}}{{end}}
+    </li>
+    {{end}}
+</ul>
+{{end}}
+
+<p>
+    <a href="{{.DashboardURL}}">Open dashboard</a>
+    ·
+    <a href="{{.SettingsURL}}">Manage notifications</a> (team-wide listing alerts; team owners and admins change the setting)
+</p>
+{{end}}

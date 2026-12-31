@@ -8,9 +8,12 @@ import (
 	"time"
 
 	"go.laravel.com/date"
+	"go.laravel.com/db"
 	"go.laravel.com/laraveltest"
 	"go.laravel.com/model"
 
+	"app/actions"
+	"app/database/migrations"
 	"app/dnsbl"
 	"app/jobs"
 	"app/models"
@@ -328,26 +331,63 @@ func TestStaleDelistIsRemovedWhenListingIsOpenAgain(t *testing.T) {
 	}
 	dns := &scriptedDNS{hosts: map[string][]netip.Addr{zenHost: {netip.MustParseAddr("127.0.0.2")}}}
 	services.From(client.Context()).DNS = dns
-	check := func() {
+	sweep := func() {
 		client.Attempt(jobs.CheckBlocklists{MonitoredIPID: &ip.ID}).AssertSucceeded()
 		client.Travel(monitorScheduleGap)
 	}
-	check()
+	sweep()
 	dns.hosts = nil
-	check()
+	sweep()
+	sweep()
+
+	checks := zenChecks(t, client, ip, zen)
+	events := listingEvents(t, client, ip, zen)
+	if len(events) != 2 || events[0].Kind != models.ListingEventListed || events[1].Kind != models.ListingEventDelisted {
+		t.Fatalf("events = %+v, want listed then delist", events)
+	}
+	delistID := events[1].ID
+	confirmingClean := checks[2]
+
+	listedSameSweep := models.BlocklistCheck{
+		BlocklistID: zen.ID,
+		Status:      dnsbl.Listed,
+		CheckedAt:   confirmingClean.CheckedAt.Add(20 * time.Second),
+		ReturnCode:  strPtr("127.0.0.2"),
+	}
+	if err := model.CreateRelated(client.Context(), &ip, &listedSameSweep, "checks"); err != nil {
+		t.Fatal(err)
+	}
+	if err := actions.SyncListingEvents(client.Context(), ip.MorphName(), ip.ID, map[int64]int64{zen.ID: listedSameSweep.ID}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := model.Query[models.ListingEvent]().WhereEq("id", delistID).First(client.Context()); !db.IsNotFound(err) {
+		t.Fatalf("stale delist should be removed, err=%v", err)
+	}
+
+	dns.hosts = nil
+	sweep()
+	sweep()
+	events = listingEvents(t, client, ip, zen)
+	if len(events) != 2 || events[1].Kind != models.ListingEventDelisted {
+		t.Fatalf("events = %+v, want listed and confirmed delist", events)
+	}
+	keptDelistID := events[1].ID
+
+	client.Travel(monitorScheduleGap)
 	dns.hosts = map[string][]netip.Addr{zenHost: {netip.MustParseAddr("127.0.0.10")}}
-	check()
 	client.Attempt(jobs.CheckBlocklists{MonitoredIPID: &ip.ID}).AssertSucceeded()
 
-	events := listingEvents(t, client, ip, zen)
-	if len(events) != 1 || events[0].Kind != models.ListingEventListed {
-		t.Fatalf("events = %+v, want one open listed span", events)
+	events = listingEvents(t, client, ip, zen)
+	if len(events) != 3 {
+		t.Fatalf("events = %+v, want listed, kept delist, relisted", events)
 	}
-	for _, event := range events {
-		if event.Kind == models.ListingEventDelisted {
-			t.Fatalf("unexpected delist: %+v", event)
-		}
+	if events[1].Kind != models.ListingEventDelisted || events[1].ID != keptDelistID {
+		t.Fatalf("earlier confirmed delist should remain: %+v", events[1])
 	}
+	if events[2].Kind != models.ListingEventListed || events[2].Source != models.ListingEventSourceLive {
+		t.Fatalf("relisted = %+v, want live listed", events[2])
+	}
+	_ = delistID // pruned stale delist from same-sweep relist
 }
 
 func TestDomainTargetWritesListingEvents(t *testing.T) {
@@ -406,6 +446,9 @@ func TestBackfillMarksHistoricalEventsOnFirstSync(t *testing.T) {
 		if err := model.CreateRelated(client.Context(), &ip, &checks[i], "checks"); err != nil {
 			t.Fatal(err)
 		}
+	}
+	if err := migrations.ListingAlertEmailsSeedSyncWatermarks(client.Context()); err != nil {
+		t.Fatal(err)
 	}
 	client.Travel(3 * monitorScheduleGap)
 	zenHost, err := dnsbl.Host("ipv4", "zen.spamhaus.org", ip.Address)

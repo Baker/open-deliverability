@@ -37,7 +37,10 @@ export default function Layout({ children }: { children: ReactNode }) {
                     <div className="flex min-h-full flex-col">
                         <main className="mx-auto w-full max-w-5xl flex-1 px-6 py-10">
                             {typeof flash?.toast === 'string' && (
-                                <p className="mb-6 rounded-md border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-900 dark:border-emerald-900 dark:bg-emerald-950 dark:text-emerald-200">
+                                <p
+                                    role="status"
+                                    className="mb-6 rounded-md border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-900 dark:border-emerald-900 dark:bg-emerald-950 dark:text-emerald-200"
+                                >
                                     {flash.toast}
                                 </p>
                             )}
@@ -93,7 +96,10 @@ export default function Layout({ children }: { children: ReactNode }) {
                         <div className="flex min-h-full flex-col">
                             <main className="mx-auto w-full max-w-5xl flex-1 px-6 py-10">
                                 {typeof flash?.toast === 'string' && (
-                                    <p className="mb-6 rounded-md border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-900 dark:border-emerald-900 dark:bg-emerald-950 dark:text-emerald-200">
+                                    <p
+                                        role="status"
+                                        className="mb-6 rounded-md border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-900 dark:border-emerald-900 dark:bg-emerald-950 dark:text-emerald-200"
+                                    >
                                         {flash.toast}
                                     </p>
                                 )}
@@ -192,6 +198,9 @@ function Navigation({ user, url, onNavigate }: { user: User; url: string; onNavi
                 </Folder>
                 <NavLink href="/seed-tests" url={url} onNavigate={onNavigate}>
                     Seed tests
+                </NavLink>
+                <NavLink href="/settings" url={url} onNavigate={onNavigate}>
+                    Settings
                 </NavLink>
                 {user.is_admin && (
                     <>

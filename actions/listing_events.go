@@ -14,23 +14,49 @@ import (
 
 // SyncListingEvents writes listed and delisted events for the blocklists that
 // were just checked. newChecks maps each blocklist ID to the check row created
-// on this sync. Source is decided from whether that new check confirmed the
-// transition, not from time gaps between checks.
-func SyncListingEvents(ctx context.Context, targetType string, targetID int64, newChecks map[int64]int64) error {
+// on this sync.
+
+type syncListingEventsFunc func(ctx context.Context, targetType string, targetID int64, newChecks map[int64]int64) error
+
+type syncListingEventsCtxKey struct{}
+
+func defaultSyncListingEvents(ctx context.Context, targetType string, targetID int64, newChecks map[int64]int64) error {
 	if len(newChecks) == 0 {
 		return nil
 	}
 	detectedAt := date.Now(ctx)
 	for blocklistID, newCheckID := range newChecks {
 		if err := syncBlocklistEvents(ctx, targetType, targetID, blocklistID, newCheckID, detectedAt); err != nil {
+			if noteErr := noteListingSyncFailed(ctx, targetType, targetID, blocklistID, newCheckID); noteErr != nil {
+				return noteErr
+			}
 			return err
 		}
 	}
 	return nil
 }
 
+func SyncListingEvents(ctx context.Context, targetType string, targetID int64, newChecks map[int64]int64) error {
+	if fn, ok := ctx.Value(syncListingEventsCtxKey{}).(syncListingEventsFunc); ok && fn != nil {
+		return fn(ctx, targetType, targetID, newChecks)
+	}
+	return defaultSyncListingEvents(ctx, targetType, targetID, newChecks)
+}
+
 func syncBlocklistEvents(ctx context.Context, targetType string, targetID, blocklistID, newCheckID int64, detectedAt time.Time) error {
 	return db.Transaction(ctx, func(ctx context.Context) error {
+		recovering, err := hasListingSyncPending(ctx, targetType, targetID, blocklistID, newCheckID)
+		if err != nil {
+			return err
+		}
+		recoverySince, hasRecoverySince, err := recoverySinceTime(ctx, targetType, targetID, blocklistID)
+		if err != nil {
+			return err
+		}
+		if !recovering {
+			hasRecoverySince = false
+		}
+
 		checks, err := model.Query[models.BlocklistCheck]().
 			With("blocklist").
 			WhereEq("target_type", targetType).
@@ -56,24 +82,64 @@ func syncBlocklistEvents(ctx context.Context, targetType string, targetID, block
 
 		for _, listing := range openFull {
 			source := listedEventSource(checks, newCheckID, listing.StartedAt, beforeStarts, fullStarts)
+			isNew := hasStartAt(fullStarts, listing.StartedAt) && !hasStartAt(beforeStarts, listing.StartedAt)
+			source = recoverySource(source, recovering, listing.StartedAt, recoverySince, hasRecoverySince, isNew, true)
 			if err := insertListingEvent(ctx, targetType, targetID, blocklistID, models.ListingEventListed, source, listing.StartedAt, detectedAt); err != nil {
 				return err
 			}
 		}
 		for _, listing := range closedFull {
 			source := listedEventSource(checks, newCheckID, listing.StartedAt, beforeStarts, fullStarts)
+			isNewListed := hasStartAt(fullStarts, listing.StartedAt) && !hasStartAt(beforeStarts, listing.StartedAt)
+			source = recoverySource(source, recovering, listing.StartedAt, recoverySince, hasRecoverySince, isNewListed, false)
 			if err := insertListingEvent(ctx, targetType, targetID, blocklistID, models.ListingEventListed, source, listing.StartedAt, detectedAt); err != nil {
 				return err
 			}
 			if listing.EndedAt != nil {
 				source := delistedEventSource(*listing.EndedAt, closedBefore, closedFull)
+				isNewDelist := delistClosedAt(closedFull, *listing.EndedAt) && !delistClosedAt(closedBefore, *listing.EndedAt)
+				source = recoverySource(source, recovering, *listing.EndedAt, recoverySince, hasRecoverySince, isNewDelist, false)
 				if err := insertListingEvent(ctx, targetType, targetID, blocklistID, models.ListingEventDelisted, source, *listing.EndedAt, detectedAt); err != nil {
 					return err
 				}
 			}
 		}
-		return nil
+
+		newCheck, err := model.Find[models.BlocklistCheck](ctx, newCheckID)
+		if err != nil {
+			return err
+		}
+		return setListingSyncWatermark(ctx, targetType, targetID, blocklistID, newCheckID, newCheck.CheckedAt)
 	})
+}
+
+func recoverySource(source string, recovering bool, occurredAt, recoverySince time.Time, hasRecoverySince, isNewTransition, openSpan bool) string {
+	if !recovering {
+		return source
+	}
+	if openSpan {
+		switch source {
+		case models.ListingEventSourceLive, models.ListingEventSourceInitial:
+			return models.ListingEventSourceRecovered
+		}
+	}
+	if isNewTransition {
+		switch source {
+		case models.ListingEventSourceLive, models.ListingEventSourceInitial:
+			return models.ListingEventSourceRecovered
+		case models.ListingEventSourceBackfill:
+			if openSpan {
+				return models.ListingEventSourceRecovered
+			}
+		}
+	}
+	if source == models.ListingEventSourceBackfill && hasRecoverySince && !occurredAt.Before(recoverySince) {
+		return models.ListingEventSourceRecovered
+	}
+	if openSpan && source == models.ListingEventSourceBackfill {
+		return models.ListingEventSourceRecovered
+	}
+	return source
 }
 
 func checksWithoutID(checks []models.BlocklistCheck, id int64) []models.BlocklistCheck {

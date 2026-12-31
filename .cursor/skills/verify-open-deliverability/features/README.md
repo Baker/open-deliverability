@@ -43,6 +43,7 @@ Each feature file starts with an H1 title and one paragraph describing the user-
 
 ## Features
 
+- [Listing alert settings](./listing-alert-settings.md) covers the Settings page toggle for team listing alert emails.
 - [Log in](./log-in.md) covers the home page, `/login`, a wrong password, and the dashboard after a real sign-in.
 - [Add an IP address](./add-ip.md) covers the empty list, a saved address, a rejected address, and removing it.
 - [Add a domain](./add-domain.md) covers the empty list, a saved domain, and a rejected name.

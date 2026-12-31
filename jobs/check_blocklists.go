@@ -27,14 +27,26 @@ func (j CheckBlocklists) Handle(ctx context.Context) error {
 		if err != nil {
 			return err
 		}
-		return actions.CheckIP(ctx, &ip)
+		if err := actions.CheckIP(ctx, &ip); err != nil {
+			return err
+		}
+		if err := actions.NotifyListingEvents(ctx); err != nil {
+			slog.ErrorContext(ctx, "Listing alert notify failed after IP check.", "monitored_ip", ip.ID, "error", err)
+		}
+		return nil
 	}
 	if j.MonitoredDomainID != nil {
 		domain, err := model.Find[models.MonitoredDomain](ctx, *j.MonitoredDomainID)
 		if err != nil {
 			return err
 		}
-		return actions.CheckDomain(ctx, &domain)
+		if err := actions.CheckDomain(ctx, &domain); err != nil {
+			return err
+		}
+		if err := actions.NotifyListingEvents(ctx); err != nil {
+			slog.ErrorContext(ctx, "Listing alert notify failed after domain check.", "monitored_domain", domain.ID, "error", err)
+		}
+		return nil
 	}
 
 	ips, err := model.Query[models.MonitoredIP]().Get(ctx)
@@ -57,6 +69,9 @@ func (j CheckBlocklists) Handle(ctx context.Context) error {
 		if _, err := queue.Dispatch(ctx, CheckBlocklists{MonitoredDomainID: &id}); err != nil {
 			slog.ErrorContext(ctx, "Blocklist check failed.", "monitored_domain", domain.ID, "error", err)
 		}
+	}
+	if err := actions.NotifyListingEvents(ctx); err != nil {
+		slog.ErrorContext(ctx, "Listing alert notify failed after sweep dispatch.", "error", err)
 	}
 	return nil
 }
