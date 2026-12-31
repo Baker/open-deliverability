@@ -73,5 +73,101 @@ describe('zone health copy', () => {
             }),
         ).toMatch(/API key/);
         expect(zoneHealthHelp({ ...base, zone_health_status: 'healthy' })).toBeNull();
+        expect(zoneHealthHelp({ ...base, zone_health_status: 'unknown' })).toBeNull();
+        expect(zoneHealthHelp({ ...base, zone_health_status: 'unhealthy', zone_health_reason: 'error' })).toMatch(
+            /lookup failed/,
+        );
+        expect(
+            zoneHealthHelp({
+                ...base,
+                zone_health_status: 'unhealthy',
+                zone_health_reason: 'error',
+                zone_health_key_required: true,
+            }),
+        ).toMatch(/API key/);
+        expect(zoneHealthHelp({ ...base, zone_health_status: 'unhealthy', zone_health_reason: 'policy' })).toMatch(
+            /refused the lookup/,
+        );
+        expect(
+            zoneHealthHelp({
+                ...base,
+                zone_health_status: 'unhealthy',
+                zone_health_reason: 'policy',
+                zone_health_key_required: true,
+            }),
+        ).toMatch(/API key/);
+        expect(
+            zoneHealthHelp({ ...base, zone_health_status: 'unhealthy', zone_health_reason: 'something-else' }),
+        ).toMatch(/did not behave as expected/);
+        expect(
+            zoneHealthHelp({
+                ...base,
+                zone_health_status: 'unhealthy',
+                zone_health_reason: 'something-else',
+                zone_health_key_required: true,
+            }),
+        ).toMatch(/API key/);
+    });
+
+    it('formats relative times and default unhealthy outcomes', () => {
+        const now = Date.parse('2026-01-02T12:00:00Z');
+        expect(
+            zoneHealthSummary(
+                {
+                    ...base,
+                    zone_health_status: 'unhealthy',
+                    zone_health_reason: 'timeout',
+                    zone_health_tested_at: '2026-01-02T11:59:00Z',
+                },
+                now,
+            ),
+        ).toBe('Unhealthy: 127.0.0.2 timed out · 1 minute ago');
+        expect(
+            zoneHealthSummary(
+                {
+                    ...base,
+                    zone_health_status: 'unhealthy',
+                    zone_health_reason: 'error',
+                    zone_health_tested_at: '2026-01-02T10:00:00Z',
+                },
+                now,
+            ),
+        ).toBe('Unhealthy: 127.0.0.2 errored · 2 hours ago');
+        expect(
+            zoneHealthSummary(
+                {
+                    ...base,
+                    zone_health_status: 'unhealthy',
+                    zone_health_reason: 'policy',
+                    zone_health_tested_at: '2025-12-30T12:00:00Z',
+                },
+                now,
+            ),
+        ).toBe('Unhealthy: 127.0.0.2 was refused · 3 days ago');
+        expect(
+            zoneHealthSummary(
+                {
+                    ...base,
+                    test_target: '  ',
+                    zone_health_status: 'healthy',
+                    zone_health_tested_at: '2026-01-02T11:30:00Z',
+                },
+                now,
+            ),
+        ).toBe('Healthy: test entry answered listed 30 minutes ago');
+        expect(
+            zoneHealthSummary(
+                {
+                    ...base,
+                    zone_health_status: 'unhealthy',
+                    zone_health_reason: 'odd',
+                    zone_health_tested_at: '2026-01-02T11:00:00Z',
+                },
+                now,
+            ),
+        ).toContain('did not come back listed');
+        expect(zoneHealthSummary({ ...base, zone_health_skipped: true, has_query_zone: false })).toContain(
+            'skip keyed lists',
+        );
     });
 });
