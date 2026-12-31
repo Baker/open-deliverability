@@ -10,11 +10,11 @@ import (
 
 func TestBuildS5DemoRecordLookup(t *testing.T) {
 	l := buildS5DemoRecordLookup()
-	if l.ptr["93.184.216.34"].Names == nil {
+	if l.PTR["93.184.216.34"].Names == nil {
 		t.Fatal("expected confirmed PTR fixture")
 	}
-	if len(l.a) < 3 {
-		t.Fatalf("a records %#v", l.a)
+	if len(l.A) < 3 {
+		t.Fatalf("a records %#v", l.A)
 	}
 }
 

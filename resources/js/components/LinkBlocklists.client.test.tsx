@@ -51,4 +51,23 @@ describe('LinkBlocklistsPanel polling', () => {
         render(<LinkBlocklistsPanel linkBlocklists={{ recorded: true, state: 'ready', hosts: [] }} />);
         expect(poll.stop).toHaveBeenCalled();
     });
+
+    it('polls while a stale pending scan is reloadable', () => {
+        poll.start.mockClear();
+        render(
+            <LinkBlocklistsPanel
+                linkBlocklists={{ recorded: true, state: 'pending_stale', reload_hint: true, hosts: [] }}
+            />,
+        );
+        expect(poll.start).toHaveBeenCalled();
+    });
+
+    it('stops polling on unmount after a pending reload', () => {
+        poll.stop.mockClear();
+        render(
+            <LinkBlocklistsPanel linkBlocklists={{ recorded: true, state: 'pending', hosts: [], reload_hint: true }} />,
+        );
+        act(() => root.unmount());
+        expect(poll.stop).toHaveBeenCalled();
+    });
 });

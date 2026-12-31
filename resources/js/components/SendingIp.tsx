@@ -34,6 +34,8 @@ export type SeedSendingIPData =
 
 type Props = { sendingIp: SeedSendingIPData };
 
+export const seedSendingTranslatedSkipDetail = "This address isn't a public sending IP.";
+
 const fcrdnsBadgeLabels: Record<string, string> = {
     forward_confirmed: 'Reverse DNS confirmed',
     missing: 'No reverse DNS (PTR) record',

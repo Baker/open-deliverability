@@ -210,6 +210,49 @@ describe('LinkBlocklistsPanel', () => {
         expect(html).not.toContain('— 127.0.0.2 (127.0.0.2)');
     });
 
+    it('stacks listings policy notes and issues for one host', () => {
+        const html = renderToStaticMarkup(
+            <LinkBlocklistsPanel
+                linkBlocklists={{
+                    recorded: true,
+                    state: 'ready',
+                    hosts: [
+                        {
+                            host: 'stacked.example',
+                            status: 'listed',
+                            listings: [{ list_name: 'URIBL', zone: 'multi.uribl.com', return_code: '127.0.0.2' }],
+                            policy_notes: [{ list_name: 'ZEN', message: 'Policy note.' }],
+                            issues: [{ list_name: 'DBL', category: 'Timed out' }],
+                        },
+                    ],
+                }}
+            />,
+        );
+        expect(html).toContain('Policy note.');
+        expect(html).toContain('Timed out');
+        expect(html).toContain('127.0.0.2');
+    });
+
+    it('renders listings without meaning or return codes', () => {
+        const html = renderToStaticMarkup(
+            <LinkBlocklistsPanel
+                linkBlocklists={{
+                    recorded: true,
+                    state: 'ready',
+                    hosts: [
+                        {
+                            host: 'bare-listing.example',
+                            status: 'listed',
+                            listings: [{ list_name: 'URIBL', zone: 'multi.uribl.com' }],
+                        },
+                    ],
+                }}
+            />,
+        );
+        expect(html).toContain('URIBL');
+        expect(html).not.toContain('—');
+    });
+
     it('renders code-only listing lines', () => {
         const html = renderToStaticMarkup(
             <LinkBlocklistsPanel
@@ -341,6 +384,63 @@ describe('LinkBlocklistsPanel', () => {
         expect(html).toContain('min-w-[10rem]');
         expect(html).toContain('whitespace-nowrap');
         expect(html).toContain('<wbr');
+    });
+
+    it('renders pending scans without reload normally', () => {
+        const html = renderToStaticMarkup(
+            <LinkBlocklistsPanel linkBlocklists={{ recorded: true, state: 'pending', hosts: [] }} />,
+        );
+        expect(html).toContain('updates automatically');
+    });
+
+    it('renders IPv6 hosts on one line and unknown status labels', () => {
+        const html = renderToStaticMarkup(
+            <LinkBlocklistsPanel
+                linkBlocklists={{
+                    recorded: true,
+                    state: 'ready',
+                    hosts: [
+                        { host: '2001:db8::53', status: 'custom_status' },
+                        {
+                            host: 'listed.example',
+                            status: 'listed',
+                            listings: [
+                                {
+                                    list_name: 'ZEN',
+                                    zone: 'zen.spamhaus.org',
+                                    meaning: 'blocked',
+                                    return_code: 'blocked',
+                                },
+                            ],
+                        },
+                    ],
+                }}
+            />,
+        );
+        expect(html).toContain('2001:db8::53');
+        expect(html).toContain('custom_status');
+        expect(html).toContain('blocked');
+    });
+
+    it('renders policy notes without a list name and empty listing cells', () => {
+        const html = renderToStaticMarkup(
+            <LinkBlocklistsPanel
+                linkBlocklists={{
+                    recorded: true,
+                    state: 'ready',
+                    hosts: [
+                        {
+                            host: 'clean.example',
+                            status: 'clean',
+                            policy_notes: [{ list_name: '', message: 'Policy note only.' }],
+                        },
+                        { host: 'bare.example', status: 'listed_broader' },
+                    ],
+                }}
+            />,
+        );
+        expect(html).toContain('Policy note only.');
+        expect(html).toContain('No listings');
     });
 
     it('keeps IPv4 hosts on one line in the desktop table', () => {

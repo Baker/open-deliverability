@@ -23,6 +23,46 @@ describe('SendingIpPanel', () => {
         expect(html).not.toContain('IPv4');
     });
 
+    it('renders partial_note when truncated summary fields are absent', () => {
+        const html = renderToStaticMarkup(
+            <SendingIpPanel
+                sendingIp={{
+                    recorded: true,
+                    address: '93.184.216.36',
+                    family: 'ipv4',
+                    fcrdns: {
+                        state: 'ready',
+                        status: 'mismatch',
+                        label: 'Reverse DNS does not match this IP',
+                        detail: 'Mismatch detail.',
+                        partial_note: 'We checked the first 10 PTR names; none matched.',
+                    },
+                }}
+            />,
+        );
+        expect(html).toContain('We checked the first 10 PTR names');
+    });
+
+    it('renders the checked-at timestamp when present', () => {
+        const html = renderToStaticMarkup(
+            <SendingIpPanel
+                sendingIp={{
+                    recorded: true,
+                    address: '93.184.216.34',
+                    family: 'ipv4',
+                    fcrdns: {
+                        state: 'ready',
+                        status: 'forward_confirmed',
+                        label: 'Reverse DNS confirmed',
+                        detail: 'Confirmed.',
+                        checked_at: '2026-01-02T11:00:00Z',
+                    },
+                }}
+            />,
+        );
+        expect(html).toContain('Checked');
+    });
+
     it('renders IPv4 confirmed state copy', () => {
         const data: SeedSendingIPData = {
             recorded: true,
@@ -166,6 +206,27 @@ describe('SendingIpPanel', () => {
                 expect(html).toContain(fcrdns.partial_summary);
             }
         }
+    });
+
+    it('renders IPv4-translated skip copy from the server', () => {
+        const html = renderToStaticMarkup(
+            <SendingIpPanel
+                sendingIp={{
+                    recorded: true,
+                    address: '::ffff:0:93.184.216.41',
+                    family: 'ipv6',
+                    fcrdns: {
+                        state: 'ready',
+                        status: 'skipped',
+                        label: 'Not checked: not a public sending IP',
+                        detail: "This address isn't a public sending IP.",
+                    },
+                }}
+            />,
+        );
+        expect(html).toContain('public sending IP');
+        expect(html).toContain('isn&#x27;t a public sending IP');
+        expect(html).toContain('IPv6');
     });
 
     it('falls back to server label for unknown FCrDNS status', () => {

@@ -1,7 +1,6 @@
 package feature_test
 
 import (
-	"context"
 	"encoding/json"
 	"fmt"
 	"net/netip"
@@ -22,37 +21,6 @@ import (
 	"app/services"
 	"app/tests"
 )
-
-type seedSendingRecordLookup struct {
-	ptr  map[string]dnsbl.PTRAnswer
-	a    map[string]dnsbl.AAnswer
-	aaaa map[string]dnsbl.AAAAAnswer
-}
-
-func (s seedSendingRecordLookup) LookupMX(context.Context, string) dnsbl.MXAnswer {
-	return dnsbl.MXAnswer{}
-}
-func (s seedSendingRecordLookup) LookupTXT(context.Context, string) dnsbl.TXTAnswer {
-	return dnsbl.TXTAnswer{}
-}
-func (s seedSendingRecordLookup) LookupPTR(_ context.Context, addr netip.Addr) dnsbl.PTRAnswer {
-	if ans, ok := s.ptr[addr.String()]; ok {
-		return ans
-	}
-	return dnsbl.PTRAnswer{}
-}
-func (s seedSendingRecordLookup) LookupA(_ context.Context, name string) dnsbl.AAnswer {
-	if ans, ok := s.a[name]; ok {
-		return ans
-	}
-	return dnsbl.AAnswer{}
-}
-func (s seedSendingRecordLookup) LookupAAAA(_ context.Context, name string) dnsbl.AAAAAnswer {
-	if ans, ok := s.aaaa[name]; ok {
-		return ans
-	}
-	return dnsbl.AAAAAnswer{}
-}
 
 func TestInboundWebhookEnqueuesFCrDNSForPrivateIP(t *testing.T) {
 	client := tests.New(t)
@@ -224,11 +192,11 @@ func TestSeedSendingIPWebhookEnqueuesFCrDNSOnly(t *testing.T) {
 	if err := model.Create(client.Context(), &address); err != nil {
 		t.Fatal(err)
 	}
-	services.From(client.Context()).DNSRecords = seedSendingRecordLookup{
-		ptr: map[string]dnsbl.PTRAnswer{
+	services.From(client.Context()).DNSRecords = actions.SeedSendingRecordLookup{
+		PTR: map[string]dnsbl.PTRAnswer{
 			"93.184.216.8": {Names: []string{"mail.example.com"}},
 		},
-		a: map[string]dnsbl.AAnswer{
+		A: map[string]dnsbl.AAnswer{
 			"mail.example.com": {Addrs: []netip.Addr{netip.MustParseAddr("93.184.216.8")}},
 		},
 	}
@@ -259,19 +227,19 @@ func TestSeedSendingIPFCrDNSJobStatuses(t *testing.T) {
 	client := tests.New(t)
 	_, team := member(client, false)
 
-	lookup := seedSendingRecordLookup{
-		ptr: map[string]dnsbl.PTRAnswer{
+	lookup := actions.SeedSendingRecordLookup{
+		PTR: map[string]dnsbl.PTRAnswer{
 			"93.184.216.1":       {Names: []string{"ok.example.com"}},
 			"93.184.216.2":       {},
 			"93.184.216.3":       {Names: []string{"bad.example.com"}},
 			"10.0.0.1":           {Names: []string{"ignored.example.com"}},
 			"2620:0:862:ed1a::1": {Names: []string{"mail6.example.com"}},
 		},
-		a: map[string]dnsbl.AAnswer{
+		A: map[string]dnsbl.AAnswer{
 			"ok.example.com":  {Addrs: []netip.Addr{netip.MustParseAddr("93.184.216.1")}},
 			"bad.example.com": {Addrs: []netip.Addr{netip.MustParseAddr("93.184.216.99")}},
 		},
-		aaaa: map[string]dnsbl.AAAAAnswer{
+		AAAA: map[string]dnsbl.AAAAAnswer{
 			"mail6.example.com": {Addrs: []netip.Addr{netip.MustParseAddr("2620:0:862:ed1a::1")}},
 		},
 	}
@@ -302,12 +270,29 @@ func TestSeedSendingIPFCrDNSJobStatuses(t *testing.T) {
 	}
 }
 
+func TestSeedSendingIPFCrDNSJobPTRTimeout(t *testing.T) {
+	client := tests.New(t)
+	_, team := member(client, false)
+	ip := "93.184.216.77"
+	services.From(client.Context()).DNSRecords = actions.SeedSendingRecordLookup{
+		PTR: map[string]dnsbl.PTRAnswer{
+			ip: actions.SeedSendingPTRTimeout(nil),
+		},
+	}
+	test := seedSendingTest(t, client, team.ID, "timeout", ip)
+	client.Attempt(jobs.CheckSeedSendingFCrDNS{SeedTestID: test.ID}).AssertSucceeded()
+	reloaded, _ := model.Find[models.SeedTest](client.Context(), test.ID)
+	if reloaded.Diagnostics.V.SendingIP.FCrDNS.Result.Status != "error" {
+		t.Fatalf("status = %q", reloaded.Diagnostics.V.SendingIP.FCrDNS.Result.Status)
+	}
+}
+
 func TestSeedSendingIPFCrDNSJobIdempotent(t *testing.T) {
 	client := tests.New(t)
 	_, team := member(client, false)
-	services.From(client.Context()).DNSRecords = seedSendingRecordLookup{
-		ptr: map[string]dnsbl.PTRAnswer{"93.184.216.1": {Names: []string{"ok.example.com"}}},
-		a:   map[string]dnsbl.AAnswer{"ok.example.com": {Addrs: []netip.Addr{netip.MustParseAddr("93.184.216.1")}}},
+	services.From(client.Context()).DNSRecords = actions.SeedSendingRecordLookup{
+		PTR: map[string]dnsbl.PTRAnswer{"93.184.216.1": {Names: []string{"ok.example.com"}}},
+		A:   map[string]dnsbl.AAnswer{"ok.example.com": {Addrs: []netip.Addr{netip.MustParseAddr("93.184.216.1")}}},
 	}
 	test := seedSendingTest(t, client, team.ID, "idem", "93.184.216.1")
 	client.Attempt(jobs.CheckSeedSendingFCrDNS{SeedTestID: test.ID}).AssertSucceeded()
@@ -340,9 +325,9 @@ func TestSeedSendingIPFCrDNSJobCreatesDiagnosticsWhenMissing(t *testing.T) {
 	if err := model.Create(client.Context(), &test); err != nil {
 		t.Fatal(err)
 	}
-	services.From(client.Context()).DNSRecords = seedSendingRecordLookup{
-		ptr: map[string]dnsbl.PTRAnswer{"93.184.216.1": {Names: []string{"ok.example.com"}}},
-		a:   map[string]dnsbl.AAnswer{"ok.example.com": {Addrs: []netip.Addr{netip.MustParseAddr("93.184.216.1")}}},
+	services.From(client.Context()).DNSRecords = actions.SeedSendingRecordLookup{
+		PTR: map[string]dnsbl.PTRAnswer{"93.184.216.1": {Names: []string{"ok.example.com"}}},
+		A:   map[string]dnsbl.AAnswer{"ok.example.com": {Addrs: []netip.Addr{netip.MustParseAddr("93.184.216.1")}}},
 	}
 	client.Attempt(jobs.CheckSeedSendingFCrDNS{SeedTestID: test.ID}).AssertSucceeded()
 	reloaded, _ := model.Find[models.SeedTest](client.Context(), test.ID)
@@ -371,9 +356,9 @@ func TestSeedSendingIPFCrDNSJobFromAuthOnlyDiagnostics(t *testing.T) {
 	if err := model.Create(client.Context(), &test); err != nil {
 		t.Fatal(err)
 	}
-	services.From(client.Context()).DNSRecords = seedSendingRecordLookup{
-		ptr: map[string]dnsbl.PTRAnswer{"93.184.216.1": {Names: []string{"ok.example.com"}}},
-		a:   map[string]dnsbl.AAnswer{"ok.example.com": {Addrs: []netip.Addr{netip.MustParseAddr("93.184.216.1")}}},
+	services.From(client.Context()).DNSRecords = actions.SeedSendingRecordLookup{
+		PTR: map[string]dnsbl.PTRAnswer{"93.184.216.1": {Names: []string{"ok.example.com"}}},
+		A:   map[string]dnsbl.AAnswer{"ok.example.com": {Addrs: []netip.Addr{netip.MustParseAddr("93.184.216.1")}}},
 	}
 	client.Attempt(jobs.CheckSeedSendingFCrDNS{SeedTestID: test.ID}).AssertSucceeded()
 	reloaded, _ := model.Find[models.SeedTest](client.Context(), test.ID)
@@ -423,9 +408,9 @@ func TestSeedSendingIPFCrDNSTruncatedPTRNames(t *testing.T) {
 	for i := range names {
 		a[names[i]] = dnsbl.AAnswer{Addrs: []netip.Addr{netip.MustParseAddr("93.184.216.99")}}
 	}
-	lookup := seedSendingRecordLookup{
-		ptr: map[string]dnsbl.PTRAnswer{"93.184.216.10": {Names: names}},
-		a:   a,
+	lookup := actions.SeedSendingRecordLookup{
+		PTR: map[string]dnsbl.PTRAnswer{"93.184.216.10": {Names: names}},
+		A:   a,
 	}
 	services.From(client.Context()).DNSRecords = lookup
 	test := seedSendingTest(t, client, team.ID, "trunc", "93.184.216.10")
@@ -475,9 +460,9 @@ func TestSeedSendingIPPageErrorPropsSanitized(t *testing.T) {
 func TestSeedSendingIPPageProps(t *testing.T) {
 	client := tests.New(t)
 	user, team := member(client, false)
-	services.From(client.Context()).DNSRecords = seedSendingRecordLookup{
-		ptr: map[string]dnsbl.PTRAnswer{"93.184.216.1": {Names: []string{"ok.example.com"}}},
-		a:   map[string]dnsbl.AAnswer{"ok.example.com": {Addrs: []netip.Addr{netip.MustParseAddr("93.184.216.1")}}},
+	services.From(client.Context()).DNSRecords = actions.SeedSendingRecordLookup{
+		PTR: map[string]dnsbl.PTRAnswer{"93.184.216.1": {Names: []string{"ok.example.com"}}},
+		A:   map[string]dnsbl.AAnswer{"ok.example.com": {Addrs: []netip.Addr{netip.MustParseAddr("93.184.216.1")}}},
 	}
 	test := seedSendingTest(t, client, team.ID, "page", "93.184.216.1")
 	client.Attempt(jobs.CheckSeedSendingFCrDNS{SeedTestID: test.ID}).AssertSucceeded()
@@ -494,11 +479,11 @@ func TestSeedSendingIPFCrDNSMappedPublicChecked(t *testing.T) {
 	_, team := member(client, false)
 	public := netip.MustParseAddr("93.184.216.38")
 	mapped := netip.MustParseAddr("::ffff:93.184.216.38")
-	services.From(client.Context()).DNSRecords = seedSendingRecordLookup{
-		ptr: map[string]dnsbl.PTRAnswer{
+	services.From(client.Context()).DNSRecords = actions.SeedSendingRecordLookup{
+		PTR: map[string]dnsbl.PTRAnswer{
 			public.String(): {Names: []string{"mapped-mail.example.com"}},
 		},
-		a: map[string]dnsbl.AAnswer{
+		A: map[string]dnsbl.AAnswer{
 			"mapped-mail.example.com": {Addrs: []netip.Addr{public}},
 		},
 	}

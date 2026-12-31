@@ -114,37 +114,7 @@ func s5Auth(ip string) map[string]any {
 	return map[string]any{"spf": map[string]any{"result": "pass", "ip_address": ip}}
 }
 
-type s5DemoRecordLookup struct {
-	ptr  map[string]dnsbl.PTRAnswer
-	a    map[string]dnsbl.AAnswer
-	aaaa map[string]dnsbl.AAAAAnswer
-}
-
-func (s s5DemoRecordLookup) LookupMX(context.Context, string) dnsbl.MXAnswer { return dnsbl.MXAnswer{} }
-func (s s5DemoRecordLookup) LookupTXT(context.Context, string) dnsbl.TXTAnswer {
-	return dnsbl.TXTAnswer{}
-}
-func (s s5DemoRecordLookup) LookupPTR(_ context.Context, addr netip.Addr) dnsbl.PTRAnswer {
-	key := addr.Unmap().String()
-	if ans, ok := s.ptr[key]; ok {
-		return ans
-	}
-	return dnsbl.PTRAnswer{}
-}
-func (s s5DemoRecordLookup) LookupA(_ context.Context, name string) dnsbl.AAnswer {
-	if ans, ok := s.a[name]; ok {
-		return ans
-	}
-	return dnsbl.AAnswer{}
-}
-func (s s5DemoRecordLookup) LookupAAAA(_ context.Context, name string) dnsbl.AAAAAnswer {
-	if ans, ok := s.aaaa[name]; ok {
-		return ans
-	}
-	return dnsbl.AAAAAnswer{}
-}
-
-func buildS5DemoRecordLookup() s5DemoRecordLookup {
+func buildS5DemoRecordLookup() actions.SeedSendingRecordLookup {
 	partialNames := make([]string, 12)
 	for i := range partialNames {
 		partialNames[i] = fmt.Sprintf("partial%d.example.com", i)
@@ -162,23 +132,23 @@ func buildS5DemoRecordLookup() s5DemoRecordLookup {
 	}
 	pub38 := netip.MustParseAddr("93.184.216.38")
 	v6 := netip.MustParseAddr("2620:0:862:ed1a::1")
-	return s5DemoRecordLookup{
-		ptr: map[string]dnsbl.PTRAnswer{
+	return actions.SeedSendingRecordLookup{
+		PTR: map[string]dnsbl.PTRAnswer{
 			"93.184.216.34":      {Names: []string{"mail.example.com"}},
 			"93.184.216.35":      {},
 			"93.184.216.36":      {Names: []string{"wrong.example.com"}},
-			"93.184.216.37":      dnsbl.PTRAnswerTimeout(context.DeadlineExceeded),
+			"93.184.216.37":      actions.SeedSendingPTRTimeout(context.DeadlineExceeded),
 			"93.184.216.38":      {Names: []string{"mapped-mail.example.com"}},
 			"93.184.216.39":      {Names: partialNames},
 			"93.184.216.40":      {Names: singularNames},
 			"2620:0:862:ed1a::1": {Names: []string{"mail6.example.com"}},
 		},
-		a: mergeAAnswers(map[string]dnsbl.AAnswer{
+		A: mergeAAnswers(map[string]dnsbl.AAnswer{
 			"mail.example.com":        {Addrs: []netip.Addr{netip.MustParseAddr("93.184.216.34")}},
 			"wrong.example.com":       {Addrs: []netip.Addr{netip.MustParseAddr("93.184.216.99")}},
 			"mapped-mail.example.com": {Addrs: []netip.Addr{pub38}},
 		}, wrongA),
-		aaaa: map[string]dnsbl.AAAAAnswer{
+		AAAA: map[string]dnsbl.AAAAAnswer{
 			"mail6.example.com": {Addrs: []netip.Addr{v6}},
 		},
 	}

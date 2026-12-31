@@ -151,6 +151,9 @@ func presentSeedSendingFCrDNS(fc *models.SeedSendingIPFCrDNS) map[string]any {
 	for k, v := range fields {
 		out[k] = v
 	}
+	if override := seedSendingOverrideFCrDNSDetail(fc.Result); override != "" {
+		out["detail"] = override
+	}
 	if view.Status == string(dnsbl.FCrDNSError) {
 		out["retry_hint"] = seedSendingFCrDNSRetryHint()
 	}

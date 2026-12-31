@@ -15,7 +15,7 @@ import "net/netip"
 //   - RFC 4291: ::/96 deprecated IPv4-compatible (excluding :: and ::1, handled as unspecified/loopback)
 func fcrdnsSkipKind(addr netip.Addr) (kind string, skip bool) {
 	if isIPv4Translated(addr) {
-		return "non-public", true
+		return "reserved", true
 	}
 	addr = addr.Unmap()
 	if !addr.IsValid() || addr.IsUnspecified() {

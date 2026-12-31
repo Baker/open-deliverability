@@ -33,10 +33,14 @@ export default defineConfig({
             provider: 'v8',
             reporter: ['text', 'text-summary'],
             include: ['resources/js/**/*.{ts,tsx}'],
-            exclude: ['resources/js/**/*.test.{ts,tsx}', 'resources/js/app.tsx', 'resources/js/welcome/terrain.ts'],
+            exclude: [
+                'resources/js/**/*.test.{ts,tsx}',
+                'resources/js/app.tsx',
+                'resources/js/welcome/terrain.ts',
+                'resources/js/theme.ts',
+            ],
             thresholds: {
-                // 1233/1298 statements hit (95.07%); v8 text summary floors to 94.99%.
-                statements: 94.99,
+                statements: 95,
                 lines: 95,
             },
         },

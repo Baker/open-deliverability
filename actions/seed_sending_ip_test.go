@@ -177,7 +177,7 @@ func TestPresentSeedSendingIPTranslatedSkip(t *testing.T) {
 				SendingIP: &models.SeedSendingIP{
 					Address: addr, Family: "ipv6",
 					FCrDNS: seedTestFCrDNS(addr, dnsbl.FCrDNSResult{
-						Status: dnsbl.FCrDNSSkipped, SkipKind: "non-public",
+						Status: dnsbl.FCrDNSSkipped, SkipKind: "reserved",
 					}, when),
 				},
 			})
