@@ -203,11 +203,8 @@ export default function Dashboard({ counts, listed, checks, tests }: Props) {
                             const emptyPlacement = placementEmptyMessage(test.placement_summary);
                             const showStatus = !(test.placement_summary?.provisional && test.status === 'complete');
                             return (
-                                <li
-                                    key={test.id}
-                                    className="flex flex-col gap-2 py-3 sm:flex-row sm:items-start sm:justify-between sm:gap-4"
-                                >
-                                    <div className="min-w-0 flex-1">
+                                <li key={test.id} className="flex flex-col gap-2 py-3">
+                                    <div className="min-w-0">
                                         <p className="text-base font-medium sm:text-sm">
                                             <Link href={`/seed-tests/${test.id}`} className={linkClass}>
                                                 {test.subject || '(no subject)'}
@@ -227,7 +224,7 @@ export default function Dashboard({ counts, listed, checks, tests }: Props) {
                                             </p>
                                         )}
                                     </div>
-                                    <span className="flex shrink-0 flex-wrap items-center justify-end gap-2">
+                                    <span className="flex flex-wrap items-center gap-2">
                                         {test.placement_summary?.provisional && (
                                             <ProvisionalBadge
                                                 compact
