@@ -38,12 +38,86 @@ type Listing = {
     ended_at?: string;
 };
 
+type DNSHealthMXHost = { host: string; priority: number };
+
+type DNSHealthMXFallbackFamily = {
+    state: 'present' | 'absent' | 'unchecked';
+    addrs?: string[];
+};
+
+type DNSHealthMXFallback = {
+    a: DNSHealthMXFallbackFamily;
+    aaaa: DNSHealthMXFallbackFamily;
+};
+
+type DNSHealthMX = {
+    status: string;
+    reason?: string;
+    records?: DNSHealthMXHost[];
+    fallback?: DNSHealthMXFallback;
+};
+
+const mxAddRecordsHint = ' Add MX records for your mail provider, or a null MX if this domain should not receive mail.';
+
+const mxFallbackUnknownText =
+    "No MX records. We couldn't check whether this domain has an A or AAAA record, so we can't tell if senders can deliver mail. We'll retry on the next check.";
+
+const mxNoneUnrecognizedText = 'No MX records were found. Choose Check now to update this result.';
+
+const mxInvalidNullMXText =
+    'Remove the null MX to receive mail through your regular mail servers, or keep only the null MX with priority 0 if this domain accepts no mail.';
+
+type DNSHealth = {
+    checked_at: string;
+    checks: {
+        mx: DNSHealthMX;
+    };
+};
+
+type ReverseDNSPtrLine = { name: string; detail: string };
+
+type ReverseDNS = {
+    checked_at: string;
+    status: string;
+    label: string;
+    detail: string;
+    partial_note?: string;
+    partial_summary?: string;
+    partial_unchecked_hint?: string;
+    partial_checked_names?: string[];
+    partial_unchecked_names?: string[];
+    partial_footer?: string;
+    ptr_caveat?: string;
+    names?: string[];
+    confirmed?: string;
+    ptr_lines?: ReverseDNSPtrLine[];
+    truncated?: boolean;
+};
+
+const mxStatusBadgeLabels: Record<string, string> = {
+    ok: 'Mail servers found',
+    none: 'No MX records',
+    null_mx: "Doesn't accept mail",
+    error: "Couldn't check",
+};
+
+const reverseDNSStatusBadgeLabels: Record<string, string> = {
+    forward_confirmed: 'Reverse DNS confirmed',
+    missing: 'No reverse DNS (PTR) record',
+    mismatch: 'Reverse DNS does not match this IP',
+    partial_no_match: 'No match in the first 10 PTR names',
+    error: "Couldn't check reverse DNS",
+    skipped: 'Not checked: not a public sending IP',
+};
+
 type Props = {
     kind: 'ip' | 'domain';
     monitor: Monitor;
     groups?: GroupOption[];
     checks: Check[];
     listings?: Listing[];
+    dns_health?: DNSHealth | null;
+    reverse_dns?: ReverseDNS | null;
 };
 
 const headClass =
@@ -53,7 +127,15 @@ const cellClass =
 const linkClass =
     'text-stone-500 hover:text-stone-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-500 dark:text-stone-400 dark:hover:text-stone-200';
 
-export default function Show({ kind, monitor, groups = [], checks, listings = [] }: Props) {
+export default function Show({
+    kind,
+    monitor,
+    groups = [],
+    checks,
+    listings = [],
+    dns_health = null,
+    reverse_dns = null,
+}: Props) {
     const target = kind === 'ip' ? monitor.address : monitor.domain;
     const base = kind === 'ip' ? `/monitored-ips/${monitor.id}` : `/monitored-domains/${monitor.id}`;
     const watched = kind === 'ip' ? 'IP' : 'domain';
@@ -204,6 +286,9 @@ export default function Show({ kind, monitor, groups = [], checks, listings = []
                     </div>
                 </div>
             )}
+
+            {kind === 'domain' && <DNSHealthSection dnsHealth={dns_health} />}
+            {kind === 'ip' && <ReverseDNSSection reverseDNS={reverse_dns} />}
 
             <section className="flex flex-col gap-4">
                 <div className="flex flex-col gap-2">
@@ -375,6 +460,278 @@ export default function Show({ kind, monitor, groups = [], checks, listings = []
 
 Show.layout = (page: ReactNode) => pageLayout(page);
 
+function ReverseDNSSection({ reverseDNS }: { reverseDNS: ReverseDNS | null }) {
+    const intro = 'Checked automatically every 30 minutes and when you choose Check now.';
+
+    if (!reverseDNS) {
+        return (
+            <section className="flex flex-col gap-4">
+                <div className="flex flex-col gap-2">
+                    <h2 className="font-serif text-2xl tracking-tight text-balance">Reverse DNS</h2>
+                    <p className="max-w-[56ch] text-base/7 text-pretty text-stone-600 sm:text-sm/6 dark:text-stone-400">
+                        {intro}
+                    </p>
+                </div>
+                <p className="text-base/7 text-pretty text-stone-500 sm:text-sm/6 dark:text-stone-400">
+                    No reverse DNS check yet. Choose Check now to run one.
+                </p>
+            </section>
+        );
+    }
+
+    const badgeLabel = reverseDNSStatusBadgeLabels[reverseDNS.status] ?? reverseDNS.label;
+
+    return (
+        <section className="flex flex-col gap-4">
+            <div className="flex flex-col gap-2">
+                <h2 className="font-serif text-2xl tracking-tight text-balance">Reverse DNS</h2>
+                <p className="max-w-[56ch] text-base/7 text-pretty text-stone-600 sm:text-sm/6 dark:text-stone-400">
+                    {intro}
+                </p>
+            </div>
+            <div className="flex min-w-0 flex-col gap-3">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                    <Status value={reverseDNS.status} label={badgeLabel} />
+                    <p className="shrink-0 text-base text-stone-500 sm:text-sm dark:text-stone-400">
+                        Checked <Time value={reverseDNS.checked_at} />
+                    </p>
+                </div>
+                {reverseDNS.detail && (
+                    <p className="min-w-0 max-w-full text-base/7 break-words text-pretty text-stone-600 sm:text-sm/6 dark:text-stone-400">
+                        {reverseDNS.detail}
+                    </p>
+                )}
+                {reverseDNS.partial_summary || (reverseDNS.partial_unchecked_names?.length ?? 0) > 0 ? (
+                    <PartialPTRNamesNote reverseDNS={reverseDNS} />
+                ) : (
+                    reverseDNS.partial_note && (
+                        <p className="min-w-0 max-w-full text-base/7 break-words text-pretty text-stone-600 sm:text-sm/6 dark:text-stone-400">
+                            {reverseDNS.partial_note}
+                        </p>
+                    )
+                )}
+                {reverseDNS.ptr_caveat && (
+                    <p className="mt-3 text-base/7 text-pretty text-amber-800 sm:text-sm/6 dark:text-amber-200/90">
+                        {reverseDNS.ptr_caveat}
+                    </p>
+                )}
+                {reverseDNS.ptr_lines && reverseDNS.ptr_lines.length > 0 && (
+                    <PtrNamesList lines={reverseDNS.ptr_lines} />
+                )}
+            </div>
+        </section>
+    );
+}
+
+function PartialPTRNamesNote({ reverseDNS }: { reverseDNS: ReverseDNS }) {
+    const unchecked = reverseDNS.partial_unchecked_names ?? [];
+    const chipClass =
+        'inline-block max-w-full rounded-md bg-stone-100 px-2 py-0.5 font-mono text-sm whitespace-normal [overflow-wrap:anywhere] text-stone-800 dark:bg-white/10 dark:text-stone-100';
+    return (
+        <div className="flex min-w-0 max-w-full flex-col gap-2 text-base/7 text-pretty text-stone-600 sm:text-sm/6 dark:text-stone-400">
+            {reverseDNS.partial_summary && <p>{reverseDNS.partial_summary}</p>}
+            {reverseDNS.partial_unchecked_hint && <p>{reverseDNS.partial_unchecked_hint}</p>}
+            {unchecked.length > 0 && (
+                <>
+                    <p className="mt-1">We did not check:</p>
+                    <ul className="flex min-w-0 flex-wrap gap-1.5">
+                        {unchecked.map((name) => (
+                            <li key={`u-${name}`} className="min-w-0">
+                                <span className={chipClass}>{name}</span>
+                            </li>
+                        ))}
+                    </ul>
+                </>
+            )}
+            {reverseDNS.partial_footer && <p>{reverseDNS.partial_footer}</p>}
+        </div>
+    );
+}
+
+function PtrNamesList({ lines }: { lines: ReverseDNSPtrLine[] }) {
+    return (
+        <>
+            <ul className="flex min-w-0 flex-col gap-3 sm:hidden">
+                {lines.map((line) => (
+                    <li
+                        key={line.name}
+                        className="min-w-0 rounded-lg border border-stone-950/10 px-4 py-3 dark:border-white/10"
+                    >
+                        <p className="text-sm text-stone-500 dark:text-stone-400">PTR name</p>
+                        <p className="mt-0.5 min-w-0 [overflow-wrap:anywhere] break-words font-medium whitespace-normal text-stone-900 dark:text-stone-100">
+                            {line.name}
+                        </p>
+                        <p className="mt-2 min-w-0 [overflow-wrap:anywhere] break-words text-base/7 text-pretty text-stone-600 sm:text-sm/6 dark:text-stone-400">
+                            {line.detail}
+                        </p>
+                    </li>
+                ))}
+            </ul>
+            <div className="hidden min-w-0 sm:block">
+                <table className="w-full table-fixed text-left">
+                    <thead>
+                        <tr>
+                            <th className="border-b border-stone-950/10 py-3 pr-4 text-base font-medium text-stone-900 sm:text-sm dark:border-white/10 dark:text-stone-100">
+                                PTR name
+                            </th>
+                            <th className="border-b border-stone-950/10 py-3 pr-4 text-base font-medium text-stone-900 sm:text-sm dark:border-white/10 dark:text-stone-100">
+                                Forward lookup
+                            </th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {lines.map((line) => (
+                            <tr key={line.name}>
+                                <td className="min-w-0 border-b border-stone-950/5 py-3 pr-4 align-top text-base [overflow-wrap:anywhere] break-words whitespace-normal text-stone-900 sm:text-sm dark:border-white/5 dark:text-stone-100">
+                                    {line.name}
+                                </td>
+                                <td className="min-w-0 border-b border-stone-950/5 py-3 pr-4 align-top text-base [overflow-wrap:anywhere] break-words whitespace-normal text-stone-600 last:pr-0 sm:text-sm dark:border-white/5 dark:text-stone-400">
+                                    {line.detail}
+                                </td>
+                            </tr>
+                        ))}
+                    </tbody>
+                </table>
+            </div>
+        </>
+    );
+}
+
+function fallbackPresent(family: DNSHealthMXFallbackFamily | undefined): family is DNSHealthMXFallbackFamily & {
+    addrs: string[];
+} {
+    return family?.state === 'present' && !!family.addrs?.length;
+}
+
+function mxNodataExplanation(mx: DNSHealthMX): string {
+    const fb = mx.fallback;
+    if (!fb) {
+        return mxNoneUnrecognizedText;
+    }
+    const aPresent = fallbackPresent(fb.a);
+    const aaaaPresent = fallbackPresent(fb.aaaa);
+    const aAbsent = fb.a.state === 'absent';
+    const aaaaAbsent = fb.aaaa.state === 'absent';
+    const aUnchecked = fb.a.state === 'unchecked';
+    const aaaaUnchecked = fb.aaaa.state === 'unchecked';
+
+    if (aAbsent && aaaaAbsent) {
+        return `No MX records and there's no A or AAAA record either, so mail can't be delivered.${mxAddRecordsHint}`;
+    }
+    if (aUnchecked && aaaaUnchecked) {
+        return mxFallbackUnknownText;
+    }
+    if ((aUnchecked && aaaaAbsent && !aaaaPresent) || (aaaaUnchecked && aAbsent && !aPresent)) {
+        return mxFallbackUnknownText;
+    }
+    if (aPresent && aaaaUnchecked) {
+        const addrs = fb.a.addrs!.join(', ');
+        return `No MX records. Mail may fall back to this domain's A record (${addrs}). We couldn't check whether this domain has an AAAA record.${mxAddRecordsHint}`;
+    }
+    if (aaaaPresent && aUnchecked) {
+        const addrs = fb.aaaa.addrs!.join(', ');
+        return `No MX records. Mail may fall back to this domain's AAAA record (${addrs}). We couldn't check whether this domain has an A record.${mxAddRecordsHint}`;
+    }
+    if (aPresent && aaaaPresent) {
+        return `No MX records. Mail may fall back to this domain's A record (${fb.a.addrs!.join(', ')}) and AAAA record (${fb.aaaa.addrs!.join(', ')}).${mxAddRecordsHint}`;
+    }
+    if (aPresent && aaaaAbsent) {
+        return `No MX records. Mail falls back to this domain's A record (${fb.a.addrs!.join(', ')}).${mxAddRecordsHint}`;
+    }
+    if (aaaaPresent && aAbsent) {
+        return `No MX records. Mail falls back to this domain's AAAA record (${fb.aaaa.addrs!.join(', ')}).${mxAddRecordsHint}`;
+    }
+    return mxFallbackUnknownText;
+}
+
+function mxBadgeLabel(mx: DNSHealthMX): string {
+    if (mx.status === 'error' && (mx.reason === 'mixed_null_mx' || mx.reason === 'invalid_null_mx')) {
+        return 'Invalid MX records';
+    }
+    return mxStatusBadgeLabels[mx.status] ?? mx.status;
+}
+
+function mxExplanation(mx: DNSHealthMX): string | null {
+    if (mx.status === 'ok') {
+        return 'Mail to this domain goes to the lowest priority number first.';
+    }
+    if (mx.status === 'null_mx') {
+        return "This domain says it accepts no mail. If that's intentional, nothing to do. If you send from it or expect replies or bounces, replace it with your provider's MX records.";
+    }
+    if (mx.status === 'none' && mx.reason === 'nxdomain') {
+        return "This domain doesn't exist in DNS. Check the spelling and registration.";
+    }
+    if (mx.status === 'none' && mx.reason === 'nodata') {
+        return mxNodataExplanation(mx);
+    }
+    if (mx.status === 'none' && !mx.reason) {
+        return mxNoneUnrecognizedText;
+    }
+    if (mx.status === 'error') {
+        if (mx.reason === 'mixed_null_mx' || mx.reason === 'invalid_null_mx') {
+            return mxInvalidNullMXText;
+        }
+        return "Couldn't check MX records (DNS lookup failed or timed out). We'll retry on the next check.";
+    }
+    if (!mxStatusBadgeLabels[mx.status]) {
+        return mxNoneUnrecognizedText;
+    }
+    return null;
+}
+
+function DNSHealthSection({ dnsHealth }: { dnsHealth: DNSHealth | null }) {
+    const intro = 'Checked automatically every 30 minutes and when you choose Check now.';
+
+    if (!dnsHealth) {
+        return (
+            <section className="flex flex-col gap-4">
+                <div className="flex flex-col gap-2">
+                    <h2 className="font-serif text-2xl tracking-tight text-balance">DNS health</h2>
+                    <p className="max-w-[56ch] text-base/7 text-pretty text-stone-600 sm:text-sm/6 dark:text-stone-400">
+                        {intro}
+                    </p>
+                </div>
+                <p className="text-base/7 text-pretty text-stone-500 sm:text-sm/6 dark:text-stone-400">
+                    No DNS health check yet.
+                </p>
+            </section>
+        );
+    }
+
+    const mx = dnsHealth.checks.mx;
+    const detailText = mxExplanation(mx);
+
+    return (
+        <section className="flex flex-col gap-4">
+            <div className="flex flex-col gap-2">
+                <h2 className="font-serif text-2xl tracking-tight text-balance">DNS health</h2>
+                <p className="max-w-[56ch] text-base/7 text-pretty text-stone-600 sm:text-sm/6 dark:text-stone-400">
+                    {intro}
+                </p>
+            </div>
+            <div className="flex flex-col gap-3">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                    <div className="flex flex-wrap items-center gap-2">
+                        <h3 className="text-base font-medium text-stone-900 sm:text-sm dark:text-stone-100">
+                            Mail servers (MX)
+                        </h3>
+                        <Status value={mx.status} label={mxBadgeLabel(mx)} />
+                    </div>
+                    <p className="text-base text-stone-500 sm:text-sm dark:text-stone-400">
+                        Checked <Time value={dnsHealth.checked_at} />
+                    </p>
+                </div>
+                {detailText && (
+                    <p className="max-w-[56ch] text-base/7 text-pretty text-stone-600 sm:text-sm/6 dark:text-stone-400">
+                        {detailText}
+                    </p>
+                )}
+                {mx.status === 'ok' && mx.records && mx.records.length > 0 && <MxRecordsTable records={mx.records} />}
+            </div>
+        </section>
+    );
+}
+
 function Stat({
     label,
     value,
@@ -396,6 +753,57 @@ function Stat({
             </p>
             <p className="truncate text-base text-stone-500 sm:text-sm dark:text-stone-400">{detail}</p>
         </div>
+    );
+}
+
+function MxRecordsTable({ records }: { records: DNSHealthMXHost[] }) {
+    const mxHeadClass =
+        'border-b border-stone-950/10 py-3 pr-4 text-base font-medium text-stone-900 last:pr-0 sm:text-sm dark:border-white/10 dark:text-stone-100';
+    const mxHostCell =
+        'min-w-0 border-b border-stone-950/5 py-3 pr-4 text-base font-medium break-all whitespace-normal text-stone-900 last:pr-0 sm:text-sm dark:border-white/5 dark:text-stone-100';
+    const mxPriorityCell =
+        'w-20 border-b border-stone-950/5 py-3 pr-0 text-right text-base whitespace-nowrap text-stone-600 tabular-nums sm:text-sm dark:border-white/5 dark:text-stone-400';
+
+    return (
+        <>
+            <ul className="flex min-w-0 flex-col gap-3 sm:hidden">
+                {records.map((row) => (
+                    <li
+                        key={`${row.priority}-${row.host}`}
+                        className="min-w-0 rounded-lg border border-stone-950/10 px-4 py-3 dark:border-white/10"
+                    >
+                        <p className="text-sm text-stone-500 dark:text-stone-400">Host</p>
+                        <p className="mt-0.5 min-w-0 font-medium break-all text-stone-900 dark:text-stone-100">
+                            {row.host}
+                        </p>
+                        <p className="mt-3 text-sm text-stone-500 dark:text-stone-400">Priority</p>
+                        <p className="mt-0.5 tabular-nums text-stone-900 dark:text-stone-100">{row.priority}</p>
+                    </li>
+                ))}
+            </ul>
+            <div className="hidden min-w-0 sm:block">
+                <table className="w-full table-fixed text-left">
+                    <colgroup>
+                        <col />
+                        <col className="w-24" />
+                    </colgroup>
+                    <thead>
+                        <tr>
+                            <th className={mxHeadClass}>Host</th>
+                            <th className={`${mxHeadClass} text-right`}>Priority</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {records.map((row) => (
+                            <tr key={`${row.priority}-${row.host}`}>
+                                <td className={mxHostCell}>{row.host}</td>
+                                <td className={mxPriorityCell}>{row.priority}</td>
+                            </tr>
+                        ))}
+                    </tbody>
+                </table>
+            </div>
+        </>
     );
 }
 

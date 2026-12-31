@@ -93,6 +93,9 @@ func Show(r *web.Request) *web.Response {
 	if err != nil {
 		return web.Fail(err)
 	}
+	if err := model.Load(r, &ip, "reverse_dns"); err != nil {
+		return web.Fail(err)
+	}
 	if err := model.LoadWhere(r, &ip, "groups", func(q *model.Builder[models.Group]) *model.Builder[models.Group] {
 		return q.OrderBy("name").OrderBy("id")
 	}); err != nil {
@@ -105,12 +108,16 @@ func Show(r *web.Request) *web.Response {
 	if groups == nil {
 		groups = []models.Group{}
 	}
+	reverseDNS := models.ReverseDNSViewFrom(ip.ReverseDNS)
+	ip.ReverseDNS = nil
+	ip.Address = models.DisplayMonitorAddress(ip.Address)
 	return inertia.Render("Monitors/Show", inertia.Props{
-		"kind":     "ip",
-		"monitor":  ip,
-		"groups":   groups,
-		"checks":   actions.CurrentChecks(checks),
-		"listings": actions.Listings(checks),
+		"kind":        "ip",
+		"monitor":     ip,
+		"groups":      groups,
+		"checks":      actions.CurrentChecks(checks),
+		"listings":    actions.Listings(checks),
+		"reverse_dns": reverseDNS,
 	})
 }
 
