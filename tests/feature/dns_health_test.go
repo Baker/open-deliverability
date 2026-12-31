@@ -49,6 +49,43 @@ func TestDomainDNSHealthMXOK(t *testing.T) {
 		AssertProp("dns_health.checks.mx.records.0.host", "mx.example.com")
 }
 
+func TestDomainDNSHealthUpdatesExistingRow(t *testing.T) {
+	client := tests.New(t)
+	_, team := member(client, false)
+	domain := models.MonitoredDomain{TeamID: team.ID, Domain: "update.example.com", LastStatus: "unknown"}
+	if err := model.Create(client.Context(), &domain); err != nil {
+		t.Fatal(err)
+	}
+	stub := &recordDNSStub{}
+	useRecordNetDNS(t, client, stub)
+	stub.set("update.example.com.", dns.TypeMX, dnsReply{rcode: dns.RcodeNameError})
+
+	client.Attempt(jobs.CheckDNSHealth{MonitoredDomainID: &domain.ID}).AssertSucceeded()
+	first, err := model.Query[models.DomainDNSHealth]().WhereEq("monitored_domain_id", domain.ID).First(client.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	stub.set("update.example.com.", dns.TypeMX, dnsReply{
+		rcode: dns.RcodeSuccess,
+		answers: []dns.RR{&dns.MX{
+			Hdr:        dns.RR_Header{Name: "update.example.com.", Rrtype: dns.TypeMX, Class: dns.ClassINET},
+			Preference: 5, Mx: "mx.update.example.com.",
+		}},
+	})
+	client.Attempt(jobs.CheckDNSHealth{MonitoredDomainID: &domain.ID}).AssertSucceeded()
+	second, err := model.Query[models.DomainDNSHealth]().WhereEq("monitored_domain_id", domain.ID).First(client.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if second.ID != first.ID {
+		t.Fatalf("expected update in place, got new row %d after %d", second.ID, first.ID)
+	}
+	if second.Checks.V.MX.Status != models.MXStatusOK {
+		t.Fatalf("status = %q", second.Checks.V.MX.Status)
+	}
+}
+
 func TestDomainDNSHealthMXNone(t *testing.T) {
 	client := tests.New(t)
 	_, team := member(client, false)
