@@ -65,14 +65,83 @@ async function gotoSettings(page, base) {
     await page.getByRole('heading', { name: 'Settings' }).waitFor();
 }
 
+async function scrollToTop(page) {
+    await page.evaluate(() => {
+        window.scrollTo(0, 0);
+        document.documentElement.scrollTop = 0;
+        document.body.scrollTop = 0;
+        document.querySelectorAll('.overflow-y-auto').forEach((el) => {
+            el.scrollTop = 0;
+        });
+    });
+    await page.waitForFunction(() => {
+        const areas = [...document.querySelectorAll('.overflow-y-auto')];
+        return window.scrollY === 0 && areas.every((el) => el.scrollTop === 0);
+    });
+}
+
+/** Let the settings page grow past the mobile viewport for a full-height screenshot. */
+async function unlockMobileScrollLayout(page) {
+    await scrollToTop(page);
+    await page.evaluate(() => {
+        document.querySelectorAll('.overflow-y-auto').forEach((el) => {
+            el.style.overflow = 'visible';
+            el.style.height = 'auto';
+            el.style.maxHeight = 'none';
+        });
+        document.querySelectorAll('.h-dvh').forEach((el) => {
+            el.style.height = 'auto';
+            el.style.minHeight = 'auto';
+        });
+        document.querySelectorAll('.min-h-0').forEach((el) => {
+            el.style.minHeight = 'auto';
+        });
+    });
+}
+
 async function capture(page, filename) {
-    await page.evaluate(() => window.scrollTo(0, 0));
+    await scrollToTop(page);
     await page.screenshot({ path: path.join(outDir, filename), fullPage: true });
 }
 
-async function prepareSelectedScope(page) {
-    await page.getByRole('radio', { name: /Only these monitors/ }).check();
-    await page.getByText(GROUP_HELPER).waitFor({ timeout: 30_000 });
+async function captureMobile(page, filename) {
+    await page.getByRole('heading', { name: 'Settings' }).waitFor({ state: 'attached' });
+    await page.getByRole('heading', { name: 'Listing alerts' }).waitFor({ state: 'attached' });
+    await page.getByRole('button', { name: 'Save' }).waitFor({ state: 'attached' });
+    await unlockMobileScrollLayout(page);
+    const docHeight = await page.evaluate(() => {
+        const root = document.documentElement;
+        return Math.max(root.scrollHeight, root.offsetHeight, document.body.scrollHeight, document.body.offsetHeight);
+    });
+    const shotHeight = Math.max(MOBILE_VIEWPORT.height, docHeight);
+    await page.setViewportSize({ width: MOBILE_VIEWPORT.width, height: shotHeight });
+    await scrollToTop(page);
+    await page.screenshot({
+        path: path.join(outDir, filename),
+        fullPage: true,
+    });
+}
+
+async function clickWithoutScroll(locator) {
+    await locator.evaluate((el) => {
+        if (el instanceof HTMLElement) {
+            el.click();
+        }
+    });
+}
+
+async function prepareSelectedScope(page, { mobile = false } = {}) {
+    const radio = page.getByRole('radio', { name: /Only these monitors/ });
+    if (mobile) {
+        await clickWithoutScroll(radio);
+    } else {
+        await radio.check({ force: true });
+    }
+    await page.getByText(GROUP_HELPER).waitFor({ state: 'attached', timeout: 30_000 });
+}
+
+async function prepareSelectedScopeMobile(page) {
+    await prepareSelectedScope(page, { mobile: true });
 }
 
 // All monitors mode (default)
@@ -92,20 +161,18 @@ async function prepareSelectedScope(page) {
     await mpage.getByRole('button', { name: 'Log in' }).click();
     await mpage.waitForURL('**/dashboard');
     await gotoSettings(mpage, baseURL);
-    await mpage.getByRole('heading', { name: 'Settings' }).waitFor();
-    await mpage.getByRole('heading', { name: 'Listing alerts' }).waitFor();
-    await mpage.getByRole('radio', { name: /All monitors/ }).check();
-    await mpage.getByRole('button', { name: 'Save' }).waitFor();
-    await capture(mpage, 'settings-scope-all-mobile.png');
+    await clickWithoutScroll(mpage.getByRole('radio', { name: /All monitors/ }));
+    await mpage.getByRole('button', { name: 'Save' }).waitFor({ state: 'attached' });
+    await captureMobile(mpage, 'settings-scope-all-mobile.png');
     await mobile.close();
 }
 
 // Seed monitor + group for selected mode
 sqlite(
-    "insert into monitored_ips (team_id, label, address, kind, last_status, created_at, updated_at) values ((select current_team_id from users where email = 'user@example.com'), 'edge', '203.0.113.99', 'ipv4', 'unknown', datetime('now'), datetime('now'));",
+    "insert or ignore into monitored_ips (team_id, label, address, kind, last_status, created_at, updated_at) values ((select current_team_id from users where email = 'user@example.com'), 'edge', '203.0.113.99', 'ipv4', 'unknown', datetime('now'), datetime('now'));",
 );
 sqlite(
-    "insert into groups (team_id, name, created_at, updated_at) values ((select current_team_id from users where email = 'user@example.com'), 'pool', datetime('now'), datetime('now'));",
+    "insert or ignore into groups (team_id, name, created_at, updated_at) values ((select current_team_id from users where email = 'user@example.com'), 'pool', datetime('now'), datetime('now'));",
 );
 
 // Selected with picks (check IP + save via form state - use checkboxes on reload after POST)
@@ -138,18 +205,13 @@ sqlite(
     await mpage.getByRole('button', { name: 'Log in' }).click();
     await mpage.waitForURL('**/dashboard');
     await gotoSettings(mpage, baseURL);
-    await mpage.getByRole('heading', { name: 'Settings' }).waitFor();
-    await mpage.getByRole('heading', { name: 'Listing alerts' }).waitFor();
-    await prepareSelectedScope(mpage);
-    await mpage.locator('input[name="listing_alert_scope_monitored_ip_id[]"]').first().check();
-    await mpage
-        .locator('fieldset legend:text-is("Groups")')
-        .locator('..')
-        .locator('input[type=checkbox]')
-        .first()
-        .check();
-    await mpage.getByRole('button', { name: 'Save' }).waitFor();
-    await capture(mpage, 'settings-scope-selected-mobile.png');
+    await prepareSelectedScopeMobile(mpage);
+    await clickWithoutScroll(mpage.locator('input[name="listing_alert_scope_monitored_ip_id[]"]').first());
+    await clickWithoutScroll(
+        mpage.locator('fieldset legend:text-is("Groups")').locator('..').locator('input[type=checkbox]').first(),
+    );
+    await mpage.getByRole('button', { name: 'Save' }).waitFor({ state: 'attached' });
+    await captureMobile(mpage, 'settings-scope-selected-mobile.png');
     await mobile.close();
 }
 
@@ -176,11 +238,9 @@ sqlite(
     await mpage.getByRole('button', { name: 'Log in' }).click();
     await mpage.waitForURL('**/dashboard');
     await gotoSettings(mpage, baseURL);
-    await mpage.getByRole('heading', { name: 'Settings' }).waitFor();
-    await mpage.getByRole('heading', { name: 'Listing alerts' }).waitFor();
-    await prepareSelectedScope(mpage);
-    await mpage.getByRole('button', { name: 'Save' }).waitFor();
-    await capture(mpage, 'settings-scope-selected-empty-mobile.png');
+    await prepareSelectedScopeMobile(mpage);
+    await mpage.getByRole('button', { name: 'Save' }).waitFor({ state: 'attached' });
+    await captureMobile(mpage, 'settings-scope-selected-empty-mobile.png');
     await mobile.close();
 }
 
