@@ -424,14 +424,49 @@ func spfChainChild(chain *models.DNSHealthSPFNode, domain string) *models.DNSHea
 	return nil
 }
 
-func resolveRedirectWarningTerms(eval *spfEvalCtx, ctx context.Context, target string, chain *models.DNSHealthSPFNode) ([]spfTerm, bool) {
+func spfRedirectKey(domain string) string {
+	return strings.ToLower(strings.TrimSuffix(strings.TrimSpace(domain), "."))
+}
+
+func (eval *spfEvalCtx) markRedirectLoop() {
+	if eval.permError == "" {
+		eval.permError = models.SPFPermReasonIncludeLoop
+	}
+}
+
+func (eval *spfEvalCtx) redirectWalkLimitReached(visited map[string]bool) bool {
+	if len(visited) >= spfMaxDNSLookups || eval.dnsLookups >= spfMaxDNSLookups {
+		if eval.permError == "" {
+			eval.permError = models.SPFPermReasonTooManyLookups
+		}
+		return true
+	}
+	return false
+}
+
+func (eval *spfEvalCtx) resolveRedirectWarningTerms(ctx context.Context, target string, chain *models.DNSHealthSPFNode, visited map[string]bool) ([]spfTerm, bool) {
+	if eval.redirectWalkLimitReached(visited) {
+		return nil, false
+	}
 	target = strings.TrimSuffix(target, ".")
+	key := spfRedirectKey(target)
+	if visited[key] {
+		eval.markRedirectLoop()
+		return nil, false
+	}
+	visited[key] = true
+	defer delete(visited, key)
+
 	var record string
 	var childChain *models.DNSHealthSPFNode
 	if child := spfChainChild(chain, target); child != nil && child.Record != "" {
 		record = child.Record
 		childChain = child
 	} else {
+		eval.noteLookup()
+		if eval.redirectWalkLimitReached(visited) {
+			return nil, false
+		}
 		txt := eval.lookup.LookupTXT(ctx, target)
 		if txt.Outcome == dnsbl.OutcomeTimeout || txt.Outcome == dnsbl.OutcomeError {
 			return nil, false
@@ -446,22 +481,23 @@ func resolveRedirectWarningTerms(eval *spfEvalCtx, ctx context.Context, target s
 	if reason != "" {
 		return nil, false
 	}
-	return followRedirectWarningTerms(eval, ctx, terms, childChain)
+	return eval.followRedirectWarningTerms(ctx, terms, childChain, visited)
 }
 
-func followRedirectWarningTerms(eval *spfEvalCtx, ctx context.Context, terms []spfTerm, chain *models.DNSHealthSPFNode) ([]spfTerm, bool) {
+func (eval *spfEvalCtx) followRedirectWarningTerms(ctx context.Context, terms []spfTerm, chain *models.DNSHealthSPFNode, visited map[string]bool) ([]spfTerm, bool) {
 	if termsHaveAll(terms) {
 		return terms, true
 	}
 	for _, t := range terms {
 		if t.modifier == spfModifierRedirect && !spfDomainSpecHasMacro(t.value) {
-			return resolveRedirectWarningTerms(eval, ctx, t.value, chain)
+			return eval.resolveRedirectWarningTerms(ctx, t.value, chain, visited)
 		}
 	}
 	return terms, true
 }
 
 func effectiveSPFWarnings(eval *spfEvalCtx, ctx context.Context, domain, record string, terms []spfTerm, chain *models.DNSHealthSPFNode) []string {
+	visited := map[string]bool{spfRedirectKey(domain): true}
 	if termsHaveAll(terms) {
 		return spfWarnings(terms)
 	}
@@ -469,7 +505,7 @@ func effectiveSPFWarnings(eval *spfEvalCtx, ctx context.Context, domain, record 
 		if t.modifier != spfModifierRedirect || spfDomainSpecHasMacro(t.value) {
 			continue
 		}
-		if final, ok := resolveRedirectWarningTerms(eval, ctx, t.value, chain); ok {
+		if final, ok := eval.resolveRedirectWarningTerms(ctx, t.value, chain, visited); ok {
 			return spfWarnings(final)
 		}
 		break

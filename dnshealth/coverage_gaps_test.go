@@ -90,7 +90,8 @@ func TestResolveRedirectWarningTermsUsesChainChild(t *testing.T) {
 		}},
 	}
 	eval := &spfEvalCtx{lookup: dnsbl.RecordNet{}}
-	terms, ok := resolveRedirectWarningTerms(eval, context.Background(), "plus.target.example", chain)
+	visited := map[string]bool{"root.example": true}
+	terms, ok := eval.resolveRedirectWarningTerms(context.Background(), "plus.target.example", chain, visited)
 	if !ok || !termsHaveAll(terms) {
 		t.Fatalf("terms=%#v ok=%v", terms, ok)
 	}
@@ -158,7 +159,8 @@ func TestResolveRedirectWarningTermsLookupFailure(t *testing.T) {
 	target := "bad.warn.example."
 	stub.set(target, dns.TypeTXT, dnsReply{rcode: dns.RcodeServerFailure})
 	eval := &spfEvalCtx{lookup: dnsbl.RecordNet{}}
-	_, ok := resolveRedirectWarningTerms(eval, context.Background(), "bad.warn.example", nil)
+	visited := map[string]bool{"root.example": true}
+	_, ok := eval.resolveRedirectWarningTerms(context.Background(), "bad.warn.example", nil, visited)
 	if ok {
 		t.Fatal("expected lookup failure")
 	}
@@ -177,7 +179,8 @@ func TestResolveRedirectWarningTermsMultipleSPF(t *testing.T) {
 		},
 	})
 	eval := &spfEvalCtx{lookup: dnsbl.RecordNet{}}
-	_, ok := resolveRedirectWarningTerms(eval, context.Background(), "multi.warn.example", nil)
+	visited := map[string]bool{"root.example": true}
+	_, ok := eval.resolveRedirectWarningTerms(context.Background(), "multi.warn.example", nil, visited)
 	if ok {
 		t.Fatal("expected multiple SPF at redirect target")
 	}
@@ -190,12 +193,14 @@ func TestFollowRedirectWarningTermsStopsWithoutAll(t *testing.T) {
 	target := "nall.warn.example."
 	stub.set(target, dns.TypeTXT, spfTXT(target, "v=spf1 ip4:203.0.113.10"))
 	eval := &spfEvalCtx{lookup: dnsbl.RecordNet{}}
-	terms, ok := resolveRedirectWarningTerms(eval, context.Background(), "root.warn.example", &models.DNSHealthSPFNode{
+	visited := map[string]bool{"root.warn.example": true}
+	chain := &models.DNSHealthSPFNode{
 		Children: []models.DNSHealthSPFNode{{
-			Domain: "root.warn.example",
-			Record: "v=spf1 redirect=nall.warn.example",
+			Domain: "nall.warn.example",
+			Record: "v=spf1 ip4:203.0.113.10",
 		}},
-	})
+	}
+	terms, ok := eval.resolveRedirectWarningTerms(context.Background(), "nall.warn.example", chain, visited)
 	if !ok || termsHaveAll(terms) {
 		t.Fatalf("terms=%#v ok=%v", terms, ok)
 	}
