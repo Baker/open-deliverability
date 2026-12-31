@@ -32,9 +32,18 @@ func SummarizePlacementRows(rows []PlacementRow) models.SeedTestPlacementSummary
 func SummarizeStatuses(statuses []string) models.PlacementSummary {
 	counts := map[string]int{}
 	for _, status := range statuses {
-		counts[status]++
+		counts[normalizePlacementStatus(status)]++
 	}
 	return SummarizeCounts(counts)
+}
+
+func normalizePlacementStatus(status string) string {
+	for _, known := range models.PlacementStatuses {
+		if status == known {
+			return status
+		}
+	}
+	return "error"
 }
 
 // SummarizeCounts builds a placement summary from status tallies.

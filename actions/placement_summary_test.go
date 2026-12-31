@@ -45,6 +45,16 @@ func TestSummarizeCountsZeroPlacementsOmitsRates(t *testing.T) {
 	}
 }
 
+func TestSummarizeStatusesUnknownBecomesError(t *testing.T) {
+	summary := SummarizeStatuses([]string{"inbox", "weird-folder", "weird-folder"})
+	if summary.Counts["error"] != 2 || summary.Counts["inbox"] != 1 {
+		t.Fatalf("counts = %#v", summary.Counts)
+	}
+	if summary.Total != 3 {
+		t.Fatalf("total = %d", summary.Total)
+	}
+}
+
 func TestSummarizePlacementRowsByProvider(t *testing.T) {
 	rows := []PlacementRow{
 		{Status: "inbox", Provider: "gmail"},

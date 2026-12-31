@@ -10,11 +10,12 @@ export function ProvisionalBadge({ pending, total, compact = false }: Props) {
 
     if (compact) {
         return (
-            <span
-                className="rounded-full bg-violet-100 px-2 py-0.5 text-xs font-medium text-violet-950 dark:bg-violet-950 dark:text-violet-100"
-                title={explanation}
-            >
-                Provisional
+            <span className="inline-flex flex-col gap-1 sm:inline">
+                <span className="rounded-full bg-violet-100 px-2 py-0.5 text-xs font-medium text-violet-950 dark:bg-violet-950 dark:text-violet-100">
+                    Provisional
+                </span>
+                <span className="sr-only">{explanation}</span>
+                <span className="text-xs text-violet-900/90 sm:sr-only dark:text-violet-200/90">{explanation}</span>
             </span>
         );
     }

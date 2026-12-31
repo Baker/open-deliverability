@@ -1,11 +1,12 @@
 import { ProvisionalBadge } from './ProvisionalBadge';
 import {
     displayBuckets,
+    displayGmailTabBreakdown,
     formatShareTenths,
-    formatStatusShare,
     gmailTabsCount,
     placementDashboardText,
     providerLabel,
+    shareForMainBucket,
     type PlacementCounts,
 } from '../lib/placementDisplay';
 
@@ -21,7 +22,6 @@ type PanelProps = {
     title?: string;
 };
 
-const tabBreakdownKeys = ['promotions', 'social', 'updates'] as const;
 const primaryKeys = new Set(['inbox', 'spam', 'missing']);
 
 const bucketLabels: Record<string, string> = {
@@ -130,7 +130,8 @@ export function ProviderPlacementTable({ byProvider }: { byProvider: Record<stri
                             return (
                                 <tr key={provider} className="border-b border-stone-100 dark:border-stone-800">
                                     <td className="py-2 pr-4 font-medium whitespace-nowrap">
-                                        {providerLabel(provider)}
+                                        {providerLabel(provider)} · {summary.total}{' '}
+                                        {summary.total === 1 ? 'seed' : 'seeds'}
                                     </td>
                                     {columns.map((column) => {
                                         const cell = cellMap.get(column.key);
@@ -154,7 +155,9 @@ export function ProviderPlacementTable({ byProvider }: { byProvider: Record<stri
                                                         </span>
                                                     </>
                                                 ) : (
-                                                    <span className="text-stone-400 dark:text-stone-500">—</span>
+                                                    <span className="font-medium text-stone-800 dark:text-stone-200">
+                                                        0%
+                                                    </span>
                                                 )}
                                             </td>
                                         );
@@ -165,10 +168,7 @@ export function ProviderPlacementTable({ byProvider }: { byProvider: Record<stri
                     </tbody>
                 </table>
             </div>
-            <p className="mt-3 text-xs text-stone-500 dark:text-stone-400">
-                Gmail tabs combines promotions, social, and updates. Shares use largest-remainder rounding and sum to
-                100% per row.
-            </p>
+            <p className="mt-3 text-xs text-stone-500 dark:text-stone-400">Rounded so each row adds up to 100%.</p>
         </section>
     );
 }
@@ -199,14 +199,6 @@ type OverallRow = {
 
 function overallRows(summary: PlacementSummaryData): OverallRow[] {
     const { counts, total } = summary;
-    const dashboardRates = displayBuckets(counts, total);
-    const shareFor = (key: string, count: number) => {
-        if (key === 'gmail_tabs') {
-            const row = dashboardRates.find((item) => item.key === key);
-            return formatShareTenths(row?.rateTenths ?? 0, count);
-        }
-        return formatStatusShare(counts, total, key);
-    };
 
     const rows: OverallRow[] = [];
     const push = (key: string, label: string, count: number, emphasis: boolean, note?: string, nested = false) => {
@@ -220,7 +212,7 @@ function overallRows(summary: PlacementSummaryData): OverallRow[] {
             key,
             label,
             count,
-            share: count > 0 ? shareFor(key, count) : '0%',
+            share: count > 0 ? shareForMainBucket(counts, total, key) : '0%',
             emphasis,
             nested,
             note,
@@ -230,18 +222,15 @@ function overallRows(summary: PlacementSummaryData): OverallRow[] {
     push('inbox', bucketLabels.inbox, counts.inbox ?? 0, true);
     const tabs = gmailTabsCount(counts);
     push('gmail_tabs', bucketLabels.gmail_tabs, tabs, false);
-    for (const tab of tabBreakdownKeys) {
-        const count = counts[tab] ?? 0;
-        if (count > 0) {
-            rows.push({
-                key: tab,
-                label: bucketLabels[tab],
-                count,
-                share: shareFor(tab, count),
-                emphasis: false,
-                nested: true,
-            });
-        }
+    for (const tab of displayGmailTabBreakdown(counts, total)) {
+        rows.push({
+            key: tab.key,
+            label: bucketLabels[tab.key],
+            count: tab.count,
+            share: formatShareTenths(tab.rateTenths, tab.count),
+            emphasis: false,
+            nested: true,
+        });
     }
     push('spam', bucketLabels.spam, counts.spam ?? 0, true);
     push(
@@ -266,9 +255,5 @@ function overallRows(summary: PlacementSummaryData): OverallRow[] {
 }
 
 function RateFootnote() {
-    return (
-        <p className="mt-4 text-xs text-stone-500 dark:text-stone-400">
-            Percentages use largest-remainder rounding across inbox, Gmail tabs, spam, missing, pending, and error.
-        </p>
-    );
+    return <p className="mt-4 text-xs text-stone-500 dark:text-stone-400">Rounded so each row adds up to 100%.</p>;
 }

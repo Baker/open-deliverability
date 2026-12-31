@@ -108,14 +108,14 @@ func demoMixedPlacements() []demoPlacement {
 		{"outlook", "o1@outlook.com", "spam", strPtr("Junk Email")},
 		{"outlook", "o2@outlook.com", "spam", strPtr("Junk Email")},
 		{"imap", "i1@corp.test", "missing", nil},
-		{"imap", "i2@corp.test", "error", strPtr("INBOX")},
+		{"imap", "i2@corp.test", "error", nil},
 	}
 }
 
 func demoProvisionalPlacements() []demoPlacement {
 	return []demoPlacement{
 		{"gmail", "wait@gmail.com", "inbox", strPtr("INBOX")},
-		{"outlook", "wait@outlook.com", "pending", strPtr("Inbox")},
+		{"outlook", "wait@outlook.com", "pending", nil},
 	}
 }
 
