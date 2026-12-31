@@ -38,12 +38,25 @@ type Listing = {
     ended_at?: string;
 };
 
+type DNSHealthMXHost = { host: string; priority: number };
+
+type DNSHealth = {
+    checked_at: string;
+    checks: {
+        mx: {
+            status: string;
+            records?: DNSHealthMXHost[];
+        };
+    };
+};
+
 type Props = {
     kind: 'ip' | 'domain';
     monitor: Monitor;
     groups?: GroupOption[];
     checks: Check[];
     listings?: Listing[];
+    dns_health?: DNSHealth | null;
 };
 
 const headClass =
@@ -53,7 +66,7 @@ const cellClass =
 const linkClass =
     'text-stone-500 hover:text-stone-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-500 dark:text-stone-400 dark:hover:text-stone-200';
 
-export default function Show({ kind, monitor, groups = [], checks, listings = [] }: Props) {
+export default function Show({ kind, monitor, groups = [], checks, listings = [], dns_health = null }: Props) {
     const target = kind === 'ip' ? monitor.address : monitor.domain;
     const base = kind === 'ip' ? `/monitored-ips/${monitor.id}` : `/monitored-domains/${monitor.id}`;
     const watched = kind === 'ip' ? 'IP' : 'domain';
@@ -204,6 +217,8 @@ export default function Show({ kind, monitor, groups = [], checks, listings = []
                     </div>
                 </div>
             )}
+
+            {kind === 'domain' && <DNSHealthSection dnsHealth={dns_health} />}
 
             <section className="flex flex-col gap-4">
                 <div className="flex flex-col gap-2">
@@ -374,6 +389,79 @@ export default function Show({ kind, monitor, groups = [], checks, listings = []
 }
 
 Show.layout = (page: ReactNode) => pageLayout(page);
+
+function DNSHealthSection({ dnsHealth }: { dnsHealth: DNSHealth | null }) {
+    if (!dnsHealth) {
+        return (
+            <section className="flex flex-col gap-4">
+                <div className="flex flex-col gap-2">
+                    <h2 className="font-serif text-2xl tracking-tight text-balance">DNS health</h2>
+                    <p className="max-w-[56ch] text-base/7 text-pretty text-stone-600 sm:text-sm/6 dark:text-stone-400">
+                        Mail DNS for this domain. MX is checked on each sweep and when you choose Check now.
+                    </p>
+                </div>
+                <p className="text-base/7 text-pretty text-stone-500 sm:text-sm/6 dark:text-stone-400">
+                    No DNS health check yet.
+                </p>
+            </section>
+        );
+    }
+
+    const mx = dnsHealth.checks.mx;
+    const mxDetail: Record<string, string> = {
+        ok: 'MX records are published.',
+        none: 'No MX records were found for this domain.',
+        null_mx: 'A null MX (RFC 7505) is published. This domain does not accept mail.',
+        error: 'The MX lookup failed or timed out. Try Check now again.',
+    };
+
+    return (
+        <section className="flex flex-col gap-4">
+            <div className="flex flex-col gap-2">
+                <h2 className="font-serif text-2xl tracking-tight text-balance">DNS health</h2>
+                <p className="max-w-[56ch] text-base/7 text-pretty text-stone-600 sm:text-sm/6 dark:text-stone-400">
+                    Mail DNS for this domain. MX is checked on each sweep and when you choose Check now.
+                </p>
+            </div>
+            <div className="flex flex-col gap-3">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                    <div className="flex flex-wrap items-center gap-2">
+                        <h3 className="text-base font-medium text-stone-900 sm:text-sm dark:text-stone-100">MX</h3>
+                        <Status value={mx.status} />
+                    </div>
+                    <p className="text-base text-stone-500 sm:text-sm dark:text-stone-400">
+                        Checked <Time value={dnsHealth.checked_at} />
+                    </p>
+                </div>
+                <p className="text-base/7 text-pretty text-stone-600 sm:text-sm/6 dark:text-stone-400">
+                    {mxDetail[mx.status] ?? 'MX status is unknown.'}
+                </p>
+                {mx.status === 'ok' && mx.records && mx.records.length > 0 && (
+                    <DataTable>
+                        <thead>
+                            <tr>
+                                <th className={headClass}>Host</th>
+                                <th className={headClass}>Priority</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {mx.records.map((row) => (
+                                <tr key={`${row.priority}-${row.host}`}>
+                                    <td className={`${cellClass} font-medium text-stone-900 dark:text-stone-100`}>
+                                        {row.host}
+                                    </td>
+                                    <td className={`${cellClass} text-stone-600 tabular-nums dark:text-stone-400`}>
+                                        {row.priority}
+                                    </td>
+                                </tr>
+                            ))}
+                        </tbody>
+                    </DataTable>
+                )}
+            </div>
+        </section>
+    );
+}
 
 function Stat({
     label,

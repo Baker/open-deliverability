@@ -51,6 +51,11 @@ type MXAnswer struct {
 	Records []*net.MX
 }
 
+// SyntheticMXAnswer builds an MX lookup result for tests and diagnostics.
+func SyntheticMXAnswer(outcome Outcome, records []*net.MX, err error) MXAnswer {
+	return MXAnswer{lookupMeta: lookupMeta{Outcome: outcome, Err: err}, Records: records}
+}
+
 type TXTAnswer struct {
 	lookupMeta
 	Records []string
