@@ -89,8 +89,8 @@ func demoNotAlignedAuth() map[string]any {
 	return map[string]any{
 		"spf": map[string]any{"result": "pass", "sender": "bounce@mail.other.co.uk"},
 		"dmarc": map[string]any{
-			"policy":     "none",
-			"spf_domain": "mail.other.co.uk",
+			"policy":        "none",
+			"spf_domain":    "mail.other.co.uk",
 			"spf_alignment": "r",
 		},
 		"dkim": map[string]any{
