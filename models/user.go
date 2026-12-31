@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"go.laravel.com/auth"
+	"go.laravel.com/mail"
 )
 
 const (
@@ -56,6 +57,10 @@ func (user *User) TeamID() (int64, bool) {
 		return 0, false
 	}
 	return *user.CurrentTeamID, true
+}
+
+func (user User) MailAddress() mail.Address {
+	return mail.Address{Name: user.Name, Email: user.Email}
 }
 
 // CanRotateSeedAddresses reports whether this user is an admin of their brand

@@ -193,6 +193,9 @@ function Navigation({ user, url, onNavigate }: { user: User; url: string; onNavi
                 <NavLink href="/seed-tests" url={url} onNavigate={onNavigate}>
                     Seed tests
                 </NavLink>
+                <NavLink href="/settings" url={url} onNavigate={onNavigate}>
+                    Settings
+                </NavLink>
                 {user.is_admin && (
                     <>
                         <p className="px-3 pt-4 pb-1 text-xs text-stone-500 dark:text-stone-400">Admin</p>

@@ -1,0 +1,40 @@
+{{template "mail::layout" .}}
+
+{{define "content"}}
+<h1>Blocklist listing update</h1>
+<p>Here is what changed for {{.TeamName}} since the last alert.</p>
+
+{{if .Listed}}
+<h2>New listings</h2>
+<ul>
+    {{range .Listed}}
+    <li>
+        <strong>{{.Headline}}</strong> — {{.MonitorLabel}} ({{.Address}}) on {{.Blocklist}}
+        {{if .ReturnCode}} · return code {{.ReturnCode}}{{end}}
+        {{if .Note}} · {{.Note}}{{end}}
+        {{if .Duration}} · {{.Duration}}{{end}}
+        {{if .DelistURL}} · <a href="{{.DelistURL}}">Request removal</a>{{end}}
+    </li>
+    {{end}}
+</ul>
+{{end}}
+
+{{if .Delisted}}
+<h2>Confirmed delists</h2>
+<ul>
+    {{range .Delisted}}
+    <li>
+        <strong>{{.Headline}}</strong>
+        {{with .FirstClearLabel}} · first clean at {{.}}{{end}}
+        {{with .ConfirmedLabel}} · <strong>Confirmed</strong> at {{.}}{{end}}
+        — {{.MonitorLabel}} ({{.Address}}) on {{.Blocklist}}
+        {{if .ReturnCode}} · return code {{.ReturnCode}}{{end}}
+        {{if .Note}} · {{.Note}}{{end}}
+        {{if .Duration}} · {{.Duration}}{{end}}
+    </li>
+    {{end}}
+</ul>
+{{end}}
+
+<p>Open your dashboard to see current status on every monitor.</p>
+{{end}}

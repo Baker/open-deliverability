@@ -33,6 +33,7 @@ import (
 	"app/handlers/seedlists"
 	"app/handlers/seedtests"
 	"app/handlers/sessions"
+	"app/handlers/settings"
 	"app/handlers/welcome"
 	"app/middleware"
 )
@@ -95,6 +96,9 @@ func Web(route *routing.Router, cfg *config.Config) {
 	signedIn.Post("/seed-address-rotations", seedaddressrotations.Store).Name("seed-address-rotations.store")
 	signedIn.Get("/seed-tests", seedtests.Index).Name("seed-tests.index")
 	signedIn.Get("/seed-tests/{seed_test}", seedtests.Show).Name("seed-tests.show")
+
+	signedIn.Get("/settings", settings.Show).Name("settings.show")
+	signedIn.Post("/settings", settings.Update).Name("settings.update")
 
 	admin := signedIn.Prefix("/admin").Middleware(middleware.Admin{})
 	admin.Get("/blocklists", blocklists.Index).Name("blocklists.index")

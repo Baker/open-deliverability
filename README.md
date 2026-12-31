@@ -64,7 +64,7 @@ Each account gets four trigger addresses on your Inbound Parse domain. The seed 
 
 ## Left out on purpose
 
-Alerts, billing, and team invites. No Gmail API. Microsoft Focused and Other are out. The app keeps headers and a short preview, and it drops attachments and the full body.
+Billing and team invites. No Gmail API. Microsoft Focused and Other are out. The app keeps headers and a short preview, and it drops attachments and the full body.
 
 ## Run it locally
 
