@@ -435,7 +435,7 @@ func (eval *spfEvalCtx) markRedirectLoop() {
 }
 
 func (eval *spfEvalCtx) redirectWalkLimitReached(visited map[string]bool) bool {
-	if len(visited) >= spfMaxDNSLookups || eval.dnsLookups >= spfMaxDNSLookups {
+	if len(visited) > spfMaxDNSLookups || eval.dnsLookups > spfMaxDNSLookups {
 		if eval.permError == "" {
 			eval.permError = models.SPFPermReasonTooManyLookups
 		}

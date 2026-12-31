@@ -142,6 +142,74 @@ func TestCheckSPFTenLookupsOK(t *testing.T) {
 	}
 }
 
+func stubSPFRedirectChain(stub *recordDNSStub, base string, redirectHops int) string {
+	names := make([]string, redirectHops+1)
+	for i := 0; i <= redirectHops; i++ {
+		names[i] = fmt.Sprintf("rd%d.%s", i, base)
+	}
+	for i := 0; i < redirectHops; i++ {
+		zone := names[i] + "."
+		target := names[i+1]
+		stub.set(zone, dns.TypeTXT, spfTXT(zone, "v=spf1 redirect="+target))
+	}
+	tail := names[redirectHops] + "."
+	stub.set(tail, dns.TypeTXT, spfTXT(tail, "v=spf1 -all"))
+	return names[0]
+}
+
+func stubSPFIncludeChainThenRedirect(stub *recordDNSStub, base string, includeHops int, redirectHops int) string {
+	if includeHops < 1 {
+		panic("includeHops must be >= 1")
+	}
+	inc := make([]string, includeHops)
+	for i := 0; i < includeHops; i++ {
+		inc[i] = fmt.Sprintf("inc%d.%s", i, base)
+	}
+	for i := 0; i < includeHops-1; i++ {
+		zone := inc[i] + "."
+		stub.set(zone, dns.TypeTXT, spfTXT(zone, "v=spf1 include:"+inc[i+1]))
+	}
+	redirectRoot := stubSPFRedirectChain(stub, "redir."+base, redirectHops)
+	tailInc := inc[includeHops-1] + "."
+	stub.set(tailInc, dns.TypeTXT, spfTXT(tailInc, "v=spf1 redirect="+redirectRoot))
+	root := inc[0] + "."
+	stub.set(root, dns.TypeTXT, spfTXT(root, "v=spf1 include:"+inc[1]))
+	return inc[0]
+}
+
+func TestCheckSPFTenRedirectsOK(t *testing.T) {
+	stub := &recordDNSStub{}
+	server := startRecordDNSStub(t, stub)
+	t.Setenv("DNSBL_NAMESERVER", server)
+	root := stubSPFRedirectChain(stub, "tenredir.test", 10)
+	got := CheckSPF(context.Background(), dnsbl.RecordNet{}, root)
+	if got.Status != models.SPFStatusOK || got.LookupCount != 10 {
+		t.Fatalf("got %+v", got)
+	}
+}
+
+func TestCheckSPFElevenRedirectsPermError(t *testing.T) {
+	stub := &recordDNSStub{}
+	server := startRecordDNSStub(t, stub)
+	t.Setenv("DNSBL_NAMESERVER", server)
+	root := stubSPFRedirectChain(stub, "elevenredir.test", 11)
+	got := CheckSPF(context.Background(), dnsbl.RecordNet{}, root)
+	if got.Status != models.SPFStatusPermError || got.Reason != models.SPFPermReasonTooManyLookups {
+		t.Fatalf("got %+v", got)
+	}
+}
+
+func TestCheckSPFIncludePlusRedirectTenLookupsOK(t *testing.T) {
+	stub := &recordDNSStub{}
+	server := startRecordDNSStub(t, stub)
+	t.Setenv("DNSBL_NAMESERVER", server)
+	root := stubSPFIncludeChainThenRedirect(stub, "mixten.test", 5, 5)
+	got := CheckSPF(context.Background(), dnsbl.RecordNet{}, root)
+	if got.Status != models.SPFStatusOK || got.LookupCount != 10 {
+		t.Fatalf("got %+v", got)
+	}
+}
+
 func TestCheckSPFElevenLookupsPermError(t *testing.T) {
 	stub := &recordDNSStub{}
 	server := startRecordDNSStub(t, stub)
