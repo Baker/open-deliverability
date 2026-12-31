@@ -32,9 +32,10 @@ type DNSHealthChecks struct {
 const (
 	DMARCStatusUnchecked = "unchecked"
 
-	DMARCStatusOK       = "ok"
-	DMARCStatusNone     = "none"
-	DMARCStatusMissing  = "missing"
+	DMARCStatusOK                    = "ok"
+	DMARCStatusNone                  = "none"
+	DMARCStatusSubdomainNotEnforced  = "subdomain_not_enforced"
+	DMARCStatusMissing               = "missing"
 	DMARCStatusMultiple = "multiple"
 	DMARCStatusInvalid  = "invalid"
 	DMARCStatusError    = "error"
@@ -54,6 +55,8 @@ const (
 	DMARCInvalidReasonBadFailureOpt   = "bad_failure_opt"
 	DMARCInvalidReasonBadReportFormat = "bad_report_format"
 	DMARCInvalidReasonBadInterval     = "bad_interval"
+	DMARCInvalidReasonDuplicateP      = "duplicate_p"
+	DMARCInvalidReasonDuplicateTag    = "duplicate_tag"
 
 	DMARCWarnPartialPct          = "partial_pct"
 	DMARCWarnWeakSubdomainPolicy = "weak_subdomain_policy"
@@ -61,13 +64,21 @@ const (
 
 type DNSHealthDMARCParsed struct {
 	P          string   `json:"p"`
+	PImplicit  bool     `json:"p_implicit,omitempty"`
 	SP         string   `json:"sp,omitempty"`
 	SPDefault  bool     `json:"sp_default,omitempty"`
+	NP         string   `json:"np,omitempty"`
+	NPDefault  bool     `json:"np_default,omitempty"`
 	Pct        int      `json:"pct"`
 	PctDefault bool     `json:"pct_default,omitempty"`
 	Rua        []string `json:"rua,omitempty"`
 	Adkim      string   `json:"adkim"`
+	AdkimDefault bool   `json:"adkim_default,omitempty"`
 	Aspf       string   `json:"aspf"`
+	AspfDefault  bool   `json:"aspf_default,omitempty"`
+	EffectiveP   string `json:"effective_p,omitempty"`
+	EffectiveFrom string `json:"effective_from,omitempty"`
+	AppliesToSubdomain bool `json:"applies_to_subdomain,omitempty"`
 }
 
 type DNSHealthDMARC struct {
@@ -76,6 +87,7 @@ type DNSHealthDMARC struct {
 	LookupHost   string                `json:"lookup_host,omitempty"`
 	LookupSource string                `json:"lookup_source,omitempty"`
 	Record       string                `json:"record,omitempty"`
+	Records      []string              `json:"records,omitempty"`
 	RecordCount  int                   `json:"record_count,omitempty"`
 	Parsed       *DNSHealthDMARCParsed `json:"parsed,omitempty"`
 	Warnings     []string              `json:"warnings,omitempty"`
@@ -89,6 +101,7 @@ type DNSHealthDMARCSnap struct {
 	LookupHost   string                `json:"lookup_host,omitempty"`
 	LookupSource string                `json:"lookup_source,omitempty"`
 	Record       string                `json:"record,omitempty"`
+	Records      []string              `json:"records,omitempty"`
 	RecordCount  int                   `json:"record_count,omitempty"`
 	Parsed       *DNSHealthDMARCParsed `json:"parsed,omitempty"`
 	Warnings     []string              `json:"warnings,omitempty"`
@@ -239,7 +252,8 @@ func dmarcReasonSafeForClient(reason string) bool {
 	case DMARCErrorReasonTimeout, DMARCErrorReasonLookup,
 		DMARCInvalidReasonSyntax, DMARCInvalidReasonMalformed, DMARCInvalidReasonMissingP,
 		DMARCInvalidReasonBadPolicy, DMARCInvalidReasonBadPct, DMARCInvalidReasonBadAlignment,
-		DMARCInvalidReasonBadFailureOpt, DMARCInvalidReasonBadReportFormat, DMARCInvalidReasonBadInterval:
+		DMARCInvalidReasonBadFailureOpt, DMARCInvalidReasonBadReportFormat, DMARCInvalidReasonBadInterval,
+		DMARCInvalidReasonDuplicateP, DMARCInvalidReasonDuplicateTag:
 		return true
 	default:
 		return false
@@ -277,6 +291,9 @@ func dnsHealthDMARCClient(dmarc DNSHealthDMARC) DNSHealthDMARC {
 	}
 	if dmarc.Record != "" {
 		safe.Record = dmarc.Record
+	}
+	if len(dmarc.Records) > 0 {
+		safe.Records = append([]string(nil), dmarc.Records...)
 	}
 	if dmarc.RecordCount > 0 {
 		safe.RecordCount = dmarc.RecordCount

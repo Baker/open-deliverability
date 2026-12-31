@@ -181,7 +181,7 @@ func TestCheckDMARCWeakSPWarning(t *testing.T) {
 }
 
 func TestParseDMARCRecordMissingP(t *testing.T) {
-	_, reason := ParseDMARCRecord("v=DMARC1; rua=mailto:x@example.com")
+	_, reason := ParseDMARCRecord("v=DMARC1; fo=1")
 	if reason != models.DMARCInvalidReasonMissingP {
 		t.Fatalf("reason = %q", reason)
 	}
@@ -232,7 +232,7 @@ func TestCheckDMARCLookupServFail(t *testing.T) {
 }
 
 func TestDmarcParsedFromRecordNil(t *testing.T) {
-	parsed, warnings := dmarcParsedFromRecord(nil)
+	parsed, warnings := dmarcParsedFromRecord(nil, "")
 	if parsed != nil || warnings != nil {
 		t.Fatalf("parsed=%#v warnings=%#v", parsed, warnings)
 	}

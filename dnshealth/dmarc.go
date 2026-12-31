@@ -28,14 +28,14 @@ func CheckDMARC(ctx context.Context, lookup dnsbl.RecordLookup, domain string) m
 	if status.Status != models.DMARCStatusMissing {
 		status.LookupHost = domain
 		status.LookupSource = models.DMARCSourceMonitored
-		return status
+		return finalizeDMARCForMonitored(domain, status)
 	}
 
 	org, ok := organizationalDomain(domain)
 	if !ok || strings.EqualFold(org, domain) {
 		status.LookupHost = domain
 		status.LookupSource = models.DMARCSourceMonitored
-		return status
+		return finalizeDMARCForMonitored(domain, status)
 	}
 
 	orgStatus := evaluateDMARCAt(ctx, lookup, org)
@@ -45,11 +45,11 @@ func CheckDMARC(ctx context.Context, lookup dnsbl.RecordLookup, domain string) m
 	if orgStatus.Status == models.DMARCStatusMissing {
 		orgStatus.LookupHost = domain
 		orgStatus.LookupSource = models.DMARCSourceMonitored
-		return orgStatus
+		return finalizeDMARCForMonitored(domain, orgStatus)
 	}
 	orgStatus.LookupHost = org
 	orgStatus.LookupSource = models.DMARCSourceOrganizational
-	return orgStatus
+	return finalizeDMARCForMonitored(domain, orgStatus)
 }
 
 func organizationalDomain(domain string) (string, bool) {
@@ -87,6 +87,7 @@ func evaluateDMARCAt(ctx context.Context, lookup dnsbl.RecordLookup, domain stri
 		return models.DNSHealthDMARC{
 			Status:      models.DMARCStatusMultiple,
 			Record:      records[0],
+			Records:     append([]string(nil), records...),
 			RecordCount: len(records),
 		}
 	}
@@ -101,8 +102,11 @@ func evaluateDMARCAt(ctx context.Context, lookup dnsbl.RecordLookup, domain stri
 		}
 	}
 
-	parsed, warnings := dmarcParsedFromRecord(rec)
+	parsed, warnings := dmarcParsedFromRecord(rec, record)
 	status := dmarcStatusFromPolicy(rec.Policy)
+	if parsed != nil && parsed.PImplicit {
+		status = models.DMARCStatusNone
+	}
 	return models.DNSHealthDMARC{
 		Status:   status,
 		Record:   record,
@@ -120,39 +124,6 @@ func dmarcRecordsFromTXT(txts []string) []string {
 		}
 	}
 	return out
-}
-
-func dmarcParsedFromRecord(rec *dmarc.Record) (*models.DNSHealthDMARCParsed, []string) {
-	if rec == nil {
-		return nil, nil
-	}
-	pct := 100
-	pctDefault := true
-	if rec.Percent != nil {
-		pct = *rec.Percent
-		pctDefault = false
-	}
-	parsed := &models.DNSHealthDMARCParsed{
-		P:          string(rec.Policy),
-		Pct:        pct,
-		PctDefault: pctDefault,
-		Adkim:      string(rec.DKIMAlignment),
-		Aspf:       string(rec.SPFAlignment),
-		Rua:        append([]string(nil), rec.ReportURIAggregate...),
-	}
-	var warnings []string
-	if rec.SubdomainPolicy != "" {
-		parsed.SP = string(rec.SubdomainPolicy)
-	} else {
-		parsed.SPDefault = true
-	}
-	if !pctDefault && pct < 100 {
-		warnings = append(warnings, models.DMARCWarnPartialPct)
-	}
-	if rec.SubdomainPolicy != "" && policyWeaker(rec.SubdomainPolicy, rec.Policy) {
-		warnings = append(warnings, models.DMARCWarnWeakSubdomainPolicy)
-	}
-	return parsed, warnings
 }
 
 func policyWeaker(sp, p dmarc.Policy) bool {
