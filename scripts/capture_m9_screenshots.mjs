@@ -1,40 +1,109 @@
 #!/usr/bin/env node
 import { mkdir } from 'node:fs/promises';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
-import { chromium } from 'playwright';
-
+import { fileURLToPath, pathToFileURL } from 'node:url';
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const playwrightEntry = path.join(
+    root,
+    '.cursor/skills/verify-open-deliverability/bin/node_modules/playwright/index.js',
+);
+const playwright = await import(pathToFileURL(playwrightEntry).href);
+const { chromium } = playwright.default ?? playwright;
 const outDir = path.join(root, '_docs/screenshots/m9');
 
-async function shot(browser, { baseURL, name, width }) {
-    const page = await browser.newPage();
-    await page.setViewportSize({ width, height: 900 });
+async function login(page, baseURL) {
     await page.goto(`${baseURL}/login`);
     await page.getByRole('textbox', { name: 'Email' }).fill('admin@example.com');
     await page.getByLabel('Password').fill('password');
     await page.getByRole('button', { name: 'Log in' }).click();
     await page.getByRole('heading', { name: 'Dashboard' }).waitFor();
+}
+
+async function openCatalog(page, baseURL) {
     await page.goto(`${baseURL}/admin/blocklists`, { waitUntil: 'networkidle' });
     await page.getByRole('heading', { name: 'Blocklists' }).waitFor();
+}
+
+async function filterTo(page, query) {
+    const box = page.getByRole('searchbox', { name: 'Filter lists' });
+    await box.fill('');
+    if (query) {
+        await box.fill(query);
+    }
+}
+
+async function rowShot(page, fileName, rowLabel, width) {
+    const row = page.locator('#blocklists li').filter({ hasText: rowLabel }).first();
+    await row.scrollIntoViewIfNeeded();
+    await row.waitFor({ state: 'visible' });
+    const file = path.join(outDir, `${fileName}-${width}.png`);
+    await row.screenshot({ path: file });
+    return file;
+}
+
+async function fullShot(page, name, width) {
     const file = path.join(outDir, `${name}-${width}.png`);
-    await page.screenshot({ path: file, fullPage: true });
-    console.log('wrote', file);
+    const main = page.locator('main').first();
+    await main.waitFor({ state: 'visible' });
+    await main.screenshot({ path: file });
+    return file;
+}
+
+async function captureSet(browser, { baseURL, shots, fullPages = [] }) {
+    const page = await browser.newPage();
+    await page.setViewportSize({ width: shots[0]?.width ?? 1280, height: 900 });
+    await login(page, baseURL);
+    for (const width of [1280, 390]) {
+        await page.setViewportSize({ width, height: 900 });
+        await openCatalog(page, baseURL);
+        for (const full of fullPages) {
+            await filterTo(page, '');
+            const file = await fullShot(page, full, width);
+            console.log('wrote', file);
+        }
+        for (const { fileName, rowLabel, query } of shots) {
+            await openCatalog(page, baseURL);
+            await filterTo(page, query);
+            const file = await rowShot(page, fileName, rowLabel, width);
+            console.log('wrote', file);
+        }
+    }
     await page.close();
 }
 
 async function main() {
     await mkdir(outDir, { recursive: true });
     const browser = await chromium.launch();
-    const jobs = [
-        { baseURL: process.env.M9_BEFORE_URL ?? 'http://127.0.0.1:8001', name: 'before' },
-        { baseURL: process.env.M9_AFTER_URL ?? 'http://127.0.0.1:8002', name: 'zone-health-states' },
+    const beforeURL = process.env.M9_BEFORE_URL ?? 'http://127.0.0.1:8001';
+    const afterURL = process.env.M9_AFTER_URL ?? 'http://127.0.0.1:8002';
+
+    const rowShots = [
+        { fileName: 'healthy-zen', rowLabel: 'Spamhaus ZEN', query: 'Spamhaus ZEN' },
+        { fileName: 'unhealthy-clean-spamcop', rowLabel: 'SpamCop', query: 'SpamCop' },
+        { fileName: 'unhealthy-timeout-barracuda', rowLabel: 'Barracuda', query: 'Barracuda' },
+        { fileName: 'unhealthy-error-psbl', rowLabel: 'PSBL', query: 'PSBL' },
+        { fileName: 'unhealthy-policy-uribl', rowLabel: 'URIBL', query: 'multi.uribl.com' },
+        { fileName: 'unknown-surbl', rowLabel: 'SURBL', query: 'SURBL' },
+        { fileName: 'skipped-disabled-dbl', rowLabel: 'Spamhaus DBL', query: 'Spamhaus DBL' },
+        { fileName: 'skipped-keyed-abusix', rowLabel: 'Abusix Spam', query: 'Abusix Spam' },
     ];
-    for (const job of jobs) {
-        for (const width of [1280, 390]) {
-            await shot(browser, { ...job, width });
-        }
+
+    for (const width of [1280, 390]) {
+        const page = await browser.newPage();
+        await page.setViewportSize({ width, height: 900 });
+        await login(page, beforeURL);
+        await openCatalog(page, beforeURL);
+        await openCatalog(page, beforeURL);
+        console.log('wrote', await fullShot(page, 'before', width));
+        await page.close();
     }
+
+    await captureSet(browser, {
+        baseURL: afterURL,
+        shots: rowShots,
+        fullPages: ['zone-health-states'],
+    });
+
     await browser.close();
 }
 

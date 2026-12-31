@@ -34,6 +34,9 @@ func TestDefaultTestTargetsFollowOperatorDocs(t *testing.T) {
 	if catalog.DefaultTestTarget("multi.uribl.com", "domain") != "test.uribl.com" {
 		t.Fatal("uribl")
 	}
+	if catalog.DefaultTestTarget("dbl.suomispam.net", "domain") != "TEST" {
+		t.Fatal("rfc 5782 fallback")
+	}
 }
 
 func TestClassifyZoneHealthCoversHealthyCleanTimeoutErrorAndPolicy(t *testing.T) {
