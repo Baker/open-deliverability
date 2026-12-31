@@ -161,6 +161,25 @@ func TestSeedShowUnsubscribeFailedDKIMStillWarns(t *testing.T) {
 		AssertProp("unsubscribe_check.warning_code", "dkim_no_passing")
 }
 
+func TestSeedShowUnsubscribeSplitDKIMSignaturesWarn(t *testing.T) {
+	client := tests.New(t)
+	user, team := member(client, false)
+	auth := map[string]any{
+		"dkim": map[string]any{
+			"details": []any{
+				map[string]any{"valid": true, "headers_signed": []any{"list-unsubscribe"}},
+				map[string]any{"valid": true, "headers_signed": []any{"list-unsubscribe-post"}},
+			},
+		},
+	}
+	test := seedUnsubscribeTest(t, client, user, team, "Unsub dkim split", map[string][]string{
+		"List-Unsubscribe":      {"<https://example.com/unsub>"},
+		"List-Unsubscribe-Post": {"List-Unsubscribe=One-Click"},
+	}, auth)
+	client.ActingAs(&user).Get("/seed-tests/"+itoa(test.ID)).AssertOK().
+		AssertProp("unsubscribe_check.warning_code", "dkim_unsigned")
+}
+
 func TestSeedShowUnsubscribeDKIMHeadersSignedUnknownNeutral(t *testing.T) {
 	client := tests.New(t)
 	user, team := member(client, false)

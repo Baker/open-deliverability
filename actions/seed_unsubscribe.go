@@ -192,7 +192,11 @@ func listUnsubscribeValuePossiblyClipped(values []string) bool {
 		if utf8.RuneCountInString(value) != seedStoredHeaderValueRunesCap {
 			continue
 		}
-		if strings.Contains(value, "<") && !strings.Contains(value, ">") {
+		lastOpen := strings.LastIndex(value, "<")
+		if lastOpen < 0 {
+			continue
+		}
+		if !strings.Contains(value[lastOpen:], ">") {
 			return true
 		}
 	}
@@ -267,31 +271,57 @@ func evaluateDKIMUnsubscribeCoverage(auth map[string]any, required ...string) (d
 		return dkimCoverageNoPassingSig, nil
 	}
 
-	recorded := false
-	signed := map[string]struct{}{}
+	var (
+		anyRecorded   bool
+		anyUnrecorded bool
+		bestMissing   []string
+		bestCovered   = -1
+	)
+
 	for _, detail := range passing {
-		if dkimDetailHasHeadersSignedKey(detail) {
-			recorded = true
+		if !dkimDetailHasHeadersSignedKey(detail) {
+			anyUnrecorded = true
+			continue
 		}
-		for _, raw := range dkimDetailHeadersSigned(detail) {
-			signed[strings.ToLower(strings.TrimSpace(raw))] = struct{}{}
+		anyRecorded = true
+		missing := dkimDetailMissingHeaders(detail, required...)
+		covered := len(required) - len(missing)
+		if len(missing) == 0 {
+			return dkimCoveragePass, nil
+		}
+		if covered > bestCovered {
+			bestCovered = covered
+			bestMissing = missing
 		}
 	}
 
-	if !recorded {
+	if !anyRecorded {
 		return dkimCoverageHeadersSignedUnknown, nil
 	}
+	if anyUnrecorded {
+		// Some passing signatures lack headers_signed; an unlisted signature might cover both.
+		return dkimCoverageHeadersSignedUnknown, nil
+	}
+	return dkimCoverageUnsigned, bestMissing
+}
 
+func dkimDetailSignedSet(detail map[string]any) map[string]struct{} {
+	set := map[string]struct{}{}
+	for _, raw := range dkimDetailHeadersSigned(detail) {
+		set[strings.ToLower(strings.TrimSpace(raw))] = struct{}{}
+	}
+	return set
+}
+
+func dkimDetailMissingHeaders(detail map[string]any, required ...string) []string {
+	signed := dkimDetailSignedSet(detail)
 	var missing []string
 	for _, name := range required {
 		if _, ok := signed[strings.ToLower(name)]; !ok {
 			missing = append(missing, name)
 		}
 	}
-	if len(missing) > 0 {
-		return dkimCoverageUnsigned, missing
-	}
-	return dkimCoveragePass, nil
+	return missing
 }
 
 func passingDKIMDetails(auth map[string]any) []map[string]any {

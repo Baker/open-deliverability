@@ -212,6 +212,113 @@ func TestDiagnoseSeedUnsubscribeTooManyStoredHeadersNeutral(t *testing.T) {
 	}
 }
 
+func TestDiagnoseSeedUnsubscribeClippedAfterClosedURI(t *testing.T) {
+	prefix := "<mailto:unsub@example.com>, "
+	suffix := "<https://example.com/" + strings.Repeat("x", 50)
+	// Trim/build to exactly 2000 runes ending inside https URI (no closing >)
+	for utf8.RuneCountInString(prefix+suffix) > seedStoredHeaderValueRunesCap {
+		suffix = strings.TrimSuffix(suffix, "x")
+	}
+	value := prefix + suffix
+	for utf8.RuneCountInString(value) < seedStoredHeaderValueRunesCap {
+		value += "y"
+	}
+	if utf8.RuneCountInString(value) != seedStoredHeaderValueRunesCap {
+		t.Fatalf("rune len = %d", utf8.RuneCountInString(value))
+	}
+	if strings.Contains(value[strings.LastIndex(value, "<"):], ">") {
+		t.Fatal("last angle segment should be unclosed")
+	}
+	headers := map[string][]string{
+		"List-Unsubscribe":      {value},
+		"List-Unsubscribe-Post": {"List-Unsubscribe=One-Click"},
+	}
+	out := DiagnoseSeedUnsubscribe(headers, passAuthDKIM(nil), true)
+	if out.Status != UnsubscribeStatusUnknown || !strings.Contains(out.Message, "clipped") {
+		t.Fatalf("got %+v", out)
+	}
+}
+
+func TestDiagnoseSeedUnsubscribe2000RuneValueClosedNotClipped(t *testing.T) {
+	inner := "<https://example.com/unsub>"
+	pad := seedStoredHeaderValueRunesCap - utf8.RuneCountInString(inner)
+	value := strings.Repeat(" ", pad) + inner
+	if utf8.RuneCountInString(value) != seedStoredHeaderValueRunesCap {
+		t.Fatalf("rune len = %d", utf8.RuneCountInString(value))
+	}
+	headers := map[string][]string{
+		"List-Unsubscribe":      {value},
+		"List-Unsubscribe-Post": {"List-Unsubscribe=One-Click"},
+	}
+	auth := passAuthDKIM([]any{"List-Unsubscribe", "List-Unsubscribe-Post"})
+	out := DiagnoseSeedUnsubscribe(headers, auth, true)
+	if out.Status != UnsubscribeStatusPass {
+		t.Fatalf("got %+v", out)
+	}
+}
+
+func TestDiagnoseSeedUnsubscribeFailingSignatureCoveringBothStillWarns(t *testing.T) {
+	headers := map[string][]string{
+		"List-Unsubscribe":      {"<https://example.com/unsub>"},
+		"List-Unsubscribe-Post": {"List-Unsubscribe=One-Click"},
+	}
+	auth := map[string]any{
+		"dkim": map[string]any{
+			"details": []any{
+				map[string]any{
+					"valid":          false,
+					"headers_signed": []any{"list-unsubscribe", "list-unsubscribe-post"},
+				},
+			},
+		},
+	}
+	out := DiagnoseSeedUnsubscribe(headers, auth, true)
+	if out.WarningCode != "dkim_no_passing" {
+		t.Fatalf("got %+v", out)
+	}
+}
+
+func TestDiagnoseSeedUnsubscribeSplitDKIMSignaturesWarn(t *testing.T) {
+	headers := map[string][]string{
+		"List-Unsubscribe":      {"<https://example.com/unsub>"},
+		"List-Unsubscribe-Post": {"List-Unsubscribe=One-Click"},
+	}
+	auth := map[string]any{
+		"dkim": map[string]any{
+			"details": []any{
+				map[string]any{"valid": true, "headers_signed": []any{"list-unsubscribe"}},
+				map[string]any{"valid": true, "headers_signed": []any{"list-unsubscribe-post"}},
+			},
+		},
+	}
+	out := DiagnoseSeedUnsubscribe(headers, auth, true)
+	if out.WarningCode != "dkim_unsigned" {
+		t.Fatalf("got %+v", out)
+	}
+	if !strings.Contains(out.Message, "List-Unsubscribe") && !strings.Contains(out.Message, "List-Unsubscribe-Post") {
+		t.Fatal(out.Message)
+	}
+}
+
+func TestDiagnoseSeedUnsubscribeMixedRecordedUnrecordedDKIMNeutral(t *testing.T) {
+	headers := map[string][]string{
+		"List-Unsubscribe":      {"<https://example.com/unsub>"},
+		"List-Unsubscribe-Post": {"List-Unsubscribe=One-Click"},
+	}
+	auth := map[string]any{
+		"dkim": map[string]any{
+			"details": []any{
+				map[string]any{"valid": true, "headers_signed": []any{"list-unsubscribe"}},
+				map[string]any{"valid": true, "domain": "example.com"},
+			},
+		},
+	}
+	out := DiagnoseSeedUnsubscribe(headers, auth, true)
+	if out.Status != UnsubscribeStatusUnknown {
+		t.Fatalf("got %+v", out)
+	}
+}
+
 func TestDiagnoseSeedUnsubscribeClippedListValueNeutral(t *testing.T) {
 	suffix := "<https://ex.com"
 	prefixLen := seedStoredHeaderValueRunesCap - utf8.RuneCountInString(suffix)
