@@ -200,6 +200,62 @@ func TestOrganizationalDomainInvalid(t *testing.T) {
 	}
 }
 
+func TestCheckDMARCOnlyNonDMARCTXT(t *testing.T) {
+	stub := &recordDNSStub{}
+	server := startRecordDNSStub(t, stub)
+	t.Setenv("DNSBL_NAMESERVER", server)
+	zone := dmarcZone("spfonly.example.com")
+	stub.set(zone, dns.TypeTXT, dnsReply{
+		rcode: dns.RcodeSuccess,
+		answers: []dns.RR{&dns.TXT{
+			Hdr: dns.RR_Header{Name: zone, Rrtype: dns.TypeTXT, Class: dns.ClassINET},
+			Txt: []string{"v=spf1 -all"},
+		}},
+	})
+	stub.set(dmarcZone("example.com"), dns.TypeTXT, dnsReply{rcode: dns.RcodeNameError})
+	got := CheckDMARC(context.Background(), dnsbl.RecordNet{}, "spfonly.example.com")
+	if got.Status != models.DMARCStatusMissing {
+		t.Fatalf("got %#v", got)
+	}
+}
+
+func TestCheckDMARCLookupServFail(t *testing.T) {
+	stub := &recordDNSStub{}
+	server := startRecordDNSStub(t, stub)
+	t.Setenv("DNSBL_NAMESERVER", server)
+	zone := dmarcZone("servfail.example.com")
+	stub.set(zone, dns.TypeTXT, dnsReply{rcode: dns.RcodeServerFailure})
+	got := CheckDMARC(context.Background(), dnsbl.RecordNet{}, "servfail.example.com")
+	if got.Status != models.DMARCStatusError || got.Reason != models.DMARCErrorReasonLookup {
+		t.Fatalf("got %#v", got)
+	}
+}
+
+func TestDmarcParsedFromRecordNil(t *testing.T) {
+	parsed, warnings := dmarcParsedFromRecord(nil)
+	if parsed != nil || warnings != nil {
+		t.Fatalf("parsed=%#v warnings=%#v", parsed, warnings)
+	}
+}
+
+func TestDmarcStatusFromPolicyUnknown(t *testing.T) {
+	if got := dmarcStatusFromPolicy("bogus"); got != models.DMARCStatusInvalid {
+		t.Fatalf("status = %q", got)
+	}
+}
+
+func TestCheckDMARCWeakSPQuarantineWarning(t *testing.T) {
+	stub := &recordDNSStub{}
+	server := startRecordDNSStub(t, stub)
+	t.Setenv("DNSBL_NAMESERVER", server)
+	zone := dmarcZone("weakspq.example.com")
+	stub.set(zone, dns.TypeTXT, dmarcTXT(zone, "v=DMARC1; p=reject; sp=quarantine"))
+	got := CheckDMARC(context.Background(), dnsbl.RecordNet{}, "weakspq.example.com")
+	if len(got.Warnings) != 1 || got.Warnings[0] != models.DMARCWarnWeakSubdomainPolicy {
+		t.Fatalf("got %#v", got)
+	}
+}
+
 func TestCheckDMARCBadPolicy(t *testing.T) {
 	stub := &recordDNSStub{}
 	server := startRecordDNSStub(t, stub)

@@ -15,6 +15,7 @@ func TestDMARCParseReasonVariants(t *testing.T) {
 		{"v=DMARC1; p=bogus", models.DMARCInvalidReasonBadPolicy},
 		{"v=DMARC1; p=none; adkim=x", models.DMARCInvalidReasonBadAlignment},
 		{"v=DMARC1 | p=none", models.DMARCInvalidReasonSyntax},
+		{"v=DMARC1; p=none; foo", models.DMARCInvalidReasonMalformed},
 	}
 	for _, tc := range cases {
 		_, reason := ParseDMARCRecord(tc.txt)

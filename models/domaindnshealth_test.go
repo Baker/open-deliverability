@@ -355,6 +355,22 @@ func TestDNSHealthViewFromFiltersDMARCWarningsForClient(t *testing.T) {
 	}
 }
 
+func TestDNSHealthViewFromIncludesDMARCRecordCount(t *testing.T) {
+	row := &models.DomainDNSHealth{
+		Checks: db.NewJSON(models.DNSHealthChecks{
+			DMARC: models.DNSHealthDMARC{
+				Status:      models.DMARCStatusMultiple,
+				Record:      "v=DMARC1; p=none",
+				RecordCount: 2,
+			},
+		}),
+	}
+	view := models.DNSHealthViewFrom(row)
+	if view.Checks.DMARC.RecordCount != 2 {
+		t.Fatalf("record_count = %d", view.Checks.DMARC.RecordCount)
+	}
+}
+
 func TestDNSHealthViewFromIncludesDMARC(t *testing.T) {
 	row := &models.DomainDNSHealth{
 		Checks: db.NewJSON(models.DNSHealthChecks{

@@ -1,11 +1,12 @@
-package models_test
+package models
 
 import "testing"
 
-import "app/models"
-
-func TestDisplayMonitorAddressUnmapsIPv4Mapped(t *testing.T) {
-	if got := models.DisplayMonitorAddress("::ffff:198.18.0.20"); got != "198.18.0.20" {
-		t.Fatalf("got %q", got)
+func TestDisplayMonitorAddressPassthroughAndUnmap(t *testing.T) {
+	if got := DisplayMonitorAddress("not-an-ip"); got != "not-an-ip" {
+		t.Fatalf("got = %q", got)
+	}
+	if got := DisplayMonitorAddress("::ffff:203.0.113.10"); got != "203.0.113.10" {
+		t.Fatalf("got = %q", got)
 	}
 }
