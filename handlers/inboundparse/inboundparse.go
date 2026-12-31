@@ -84,6 +84,9 @@ func Store(r *web.Request) *web.Response {
 		if _, err := queue.Dispatch(r, jobs.CheckSeedLinkBlocklists{SeedTestID: test.ID}); err != nil {
 			return web.Fail(err)
 		}
+		if _, err := queue.Dispatch(r, jobs.CheckSeedSendingFCrDNS{SeedTestID: test.ID}); err != nil {
+			return web.Fail(err)
+		}
 	}
 	for _, placement := range placements {
 		if placement.Status != "pending" {

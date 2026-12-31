@@ -85,6 +85,24 @@ type SeedPlacement struct {
 type SeedTestDiagnostics struct {
 	Version   int            `json:"version"`
 	LinkHosts *SeedLinkHosts `json:"link_hosts,omitempty"`
+	SendingIP *SeedSendingIP `json:"sending_ip,omitempty"`
+}
+
+// SeedSendingIP is the mail client IP reported by the inbound webhook SPF result.
+type SeedSendingIP struct {
+	Address string               `json:"address"`
+	Family  string               `json:"family,omitempty"`
+	FCrDNS  *SeedSendingIPFCrDNS `json:"fcrdns,omitempty"`
+}
+
+// SeedSendingIPFCrDNS stores forward-confirmed reverse DNS for the sending IP.
+type SeedSendingIPFCrDNS struct {
+	Status       string    `json:"status"`
+	PTRNames     []string  `json:"ptr_names,omitempty"`
+	ConfirmedPTR string    `json:"confirmed_ptr,omitempty"`
+	UncheckedPTR int       `json:"unchecked_ptr,omitempty"`
+	ErrorMessage string    `json:"error_message,omitempty"`
+	CheckedAt    time.Time `json:"checked_at"`
 }
 
 // SeedLinkHosts lists normalized link hosts derived at ingest from text and HTML bodies.

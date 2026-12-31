@@ -1,0 +1,380 @@
+package feature_test
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"net/netip"
+	"strings"
+	"testing"
+
+	"go.laravel.com/date"
+	"go.laravel.com/db"
+	"go.laravel.com/laraveltest"
+	"go.laravel.com/model"
+	"go.laravel.com/queuetest"
+
+	"app/actions"
+	"app/dnsbl"
+	"app/jobs"
+	"app/models"
+	"app/services"
+	"app/tests"
+)
+
+type seedSendingRecordLookup struct {
+	ptr  map[string]dnsbl.PTRAnswer
+	a    map[string]dnsbl.AAnswer
+	aaaa map[string]dnsbl.AAAAAnswer
+}
+
+func (s seedSendingRecordLookup) LookupMX(context.Context, string) dnsbl.MXAnswer {
+	return dnsbl.MXAnswer{}
+}
+func (s seedSendingRecordLookup) LookupTXT(context.Context, string) dnsbl.TXTAnswer {
+	return dnsbl.TXTAnswer{}
+}
+func (s seedSendingRecordLookup) LookupPTR(_ context.Context, addr netip.Addr) dnsbl.PTRAnswer {
+	if ans, ok := s.ptr[addr.String()]; ok {
+		return ans
+	}
+	return dnsbl.PTRAnswer{}
+}
+func (s seedSendingRecordLookup) LookupA(_ context.Context, name string) dnsbl.AAnswer {
+	if ans, ok := s.a[name]; ok {
+		return ans
+	}
+	return dnsbl.AAnswer{}
+}
+func (s seedSendingRecordLookup) LookupAAAA(_ context.Context, name string) dnsbl.AAAAAnswer {
+	if ans, ok := s.aaaa[name]; ok {
+		return ans
+	}
+	return dnsbl.AAAAAnswer{}
+}
+
+func TestSeedSendingIPFCrDNSJobMissingTestFails(t *testing.T) {
+	client := tests.New(t)
+	client.Attempt(jobs.CheckSeedSendingFCrDNS{SeedTestID: 999_999}).AssertFailed()
+}
+
+func TestSeedSendingIPWebhookStoresUnmappedIPv4(t *testing.T) {
+	client := tests.New(t)
+	_, team := member(client, false)
+	address := models.SeedAddress{TeamID: team.ID, Address: "unmap@seed.test", Active: true}
+	if err := model.Create(client.Context(), &address); err != nil {
+		t.Fatal(err)
+	}
+	queued := queuetest.New(client)
+	body := map[string]any{
+		"timestamp":  "2026-12-05T12:00:00Z",
+		"from":       []map[string]string{{"Address": "sender@example.com"}},
+		"to":         []map[string]string{{"Address": "unmap@seed.test"}},
+		"subject":    "Unmap",
+		"message_id": "<unmap@example.com>",
+		"authentication_results": map[string]any{
+			"spf": map[string]any{"result": "pass", "ip_address": "::ffff:192.0.2.88"},
+		},
+	}
+	webhook(client).PostJSON("/api/webhooks/inbound-parse", body).AssertNoContent()
+	queued.AssertPushed[jobs.CheckSeedSendingFCrDNS]()
+	test, err := model.Query[models.SeedTest]().WhereEq("message_id", "<unmap@example.com>").First(client.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if test.Diagnostics.V.SendingIP.Address != "192.0.2.88" || test.Diagnostics.V.SendingIP.Family != "ipv4" {
+		t.Fatalf("sending ip %#v", test.Diagnostics.V.SendingIP)
+	}
+}
+
+func TestSeedSendingIPWebhookEnqueuesFCrDNSOnly(t *testing.T) {
+	client := tests.New(t)
+	_, team := member(client, false)
+	address := models.SeedAddress{TeamID: team.ID, Address: "s5-webhook@seed.test", Active: true}
+	if err := model.Create(client.Context(), &address); err != nil {
+		t.Fatal(err)
+	}
+	services.From(client.Context()).DNSRecords = seedSendingRecordLookup{
+		ptr: map[string]dnsbl.PTRAnswer{
+			"192.0.2.8": {Names: []string{"mail.example.com"}},
+		},
+		a: map[string]dnsbl.AAnswer{
+			"mail.example.com": {Addrs: []netip.Addr{netip.MustParseAddr("192.0.2.8")}},
+		},
+	}
+	queued := queuetest.New(client)
+
+	body := map[string]any{
+		"timestamp":  "2026-12-05T12:00:00Z",
+		"from":       []map[string]string{{"Address": "sender@example.com"}},
+		"to":         []map[string]string{{"Address": "s5-webhook@seed.test"}},
+		"subject":    "S5 webhook",
+		"message_id": "<s5-webhook@example.com>",
+		"authentication_results": map[string]any{
+			"spf": map[string]any{"result": "pass", "ip_address": "192.0.2.8"},
+		},
+	}
+	webhook(client).PostJSON("/api/webhooks/inbound-parse", body).AssertNoContent()
+	queued.AssertPushed[jobs.CheckSeedSendingFCrDNS]()
+	queued.AssertPushed[jobs.CheckSeedLinkBlocklists]()
+	test, err := model.Query[models.SeedTest]().WhereEq("message_id", "<s5-webhook@example.com>").First(client.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if test.Diagnostics == nil || test.Diagnostics.V.SendingIP == nil || test.Diagnostics.V.SendingIP.Address != "192.0.2.8" {
+		t.Fatalf("sending ip %#v", test.Diagnostics)
+	}
+}
+
+func TestSeedSendingIPFCrDNSJobStatuses(t *testing.T) {
+	client := tests.New(t)
+	_, team := member(client, false)
+
+	lookup := seedSendingRecordLookup{
+		ptr: map[string]dnsbl.PTRAnswer{
+			"192.0.2.1":   {Names: []string{"ok.example.com"}},
+			"192.0.2.2":   {},
+			"192.0.2.3":   {Names: []string{"bad.example.com"}},
+			"10.0.0.1":    {Names: []string{"ignored.example.com"}},
+			"2001:db8::1": {Names: []string{"mail6.example.com"}},
+		},
+		a: map[string]dnsbl.AAnswer{
+			"ok.example.com":  {Addrs: []netip.Addr{netip.MustParseAddr("192.0.2.1")}},
+			"bad.example.com": {Addrs: []netip.Addr{netip.MustParseAddr("192.0.2.99")}},
+		},
+		aaaa: map[string]dnsbl.AAAAAnswer{
+			"mail6.example.com": {Addrs: []netip.Addr{netip.MustParseAddr("2001:db8::1")}},
+		},
+	}
+	services.From(client.Context()).DNSRecords = lookup
+
+	cases := []struct {
+		subject string
+		ip      string
+		want    string
+	}{
+		{"confirmed", "192.0.2.1", "forward_confirmed"},
+		{"missing", "192.0.2.2", "missing"},
+		{"mismatch", "192.0.2.3", "mismatch"},
+		{"skipped", "10.0.0.1", "skipped"},
+		{"ipv6", "2001:db8::1", "forward_confirmed"},
+	}
+	for _, tc := range cases {
+		test := seedSendingTest(t, client, team.ID, tc.subject, tc.ip)
+		client.Attempt(jobs.CheckSeedSendingFCrDNS{SeedTestID: test.ID}).AssertSucceeded()
+		reloaded, err := model.Find[models.SeedTest](client.Context(), test.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		got := reloaded.Diagnostics.V.SendingIP.FCrDNS.Status
+		if got != tc.want {
+			t.Fatalf("%s status = %q want %q", tc.subject, got, tc.want)
+		}
+	}
+}
+
+func TestSeedSendingIPFCrDNSJobIdempotent(t *testing.T) {
+	client := tests.New(t)
+	_, team := member(client, false)
+	services.From(client.Context()).DNSRecords = seedSendingRecordLookup{
+		ptr: map[string]dnsbl.PTRAnswer{"192.0.2.1": {Names: []string{"ok.example.com"}}},
+		a:   map[string]dnsbl.AAnswer{"ok.example.com": {Addrs: []netip.Addr{netip.MustParseAddr("192.0.2.1")}}},
+	}
+	test := seedSendingTest(t, client, team.ID, "idem", "192.0.2.1")
+	client.Attempt(jobs.CheckSeedSendingFCrDNS{SeedTestID: test.ID}).AssertSucceeded()
+	first, _ := model.Find[models.SeedTest](client.Context(), test.ID)
+	client.Attempt(jobs.CheckSeedSendingFCrDNS{SeedTestID: test.ID}).AssertSucceeded()
+	second, _ := model.Find[models.SeedTest](client.Context(), test.ID)
+	if second.Diagnostics.V.SendingIP.FCrDNS.ConfirmedPTR != first.Diagnostics.V.SendingIP.FCrDNS.ConfirmedPTR {
+		t.Fatal("confirmed ptr changed on retry")
+	}
+	raw, _ := json.Marshal(second.Diagnostics.V)
+	if count := strings.Count(string(raw), `"confirmed_ptr"`); count != 1 {
+		t.Fatalf("duplicate storage: %s", raw)
+	}
+}
+
+func TestSeedSendingIPFCrDNSJobCreatesDiagnosticsWhenMissing(t *testing.T) {
+	client := tests.New(t)
+	_, team := member(client, false)
+	address := models.SeedAddress{TeamID: team.ID, Address: "nodiag@seed.test", Active: true}
+	if err := model.Create(client.Context(), &address); err != nil {
+		t.Fatal(err)
+	}
+	test := models.SeedTest{
+		TeamID: team.ID, SeedAddressID: address.ID, MessageID: "<nodiag@example.com>",
+		FromAddress: "a@example.com", Subject: "nodiag", ReceivedAt: date.Now(client.Context()),
+		Headers: db.NewJSON(map[string][]string{}),
+		AuthenticationResults: db.NewJSON(map[string]any{"spf": map[string]any{"ip_address": "192.0.2.1"}}),
+		Status:                "complete",
+	}
+	if err := model.Create(client.Context(), &test); err != nil {
+		t.Fatal(err)
+	}
+	services.From(client.Context()).DNSRecords = seedSendingRecordLookup{
+		ptr: map[string]dnsbl.PTRAnswer{"192.0.2.1": {Names: []string{"ok.example.com"}}},
+		a:   map[string]dnsbl.AAnswer{"ok.example.com": {Addrs: []netip.Addr{netip.MustParseAddr("192.0.2.1")}}},
+	}
+	client.Attempt(jobs.CheckSeedSendingFCrDNS{SeedTestID: test.ID}).AssertSucceeded()
+	reloaded, _ := model.Find[models.SeedTest](client.Context(), test.ID)
+	if reloaded.Diagnostics == nil || reloaded.Diagnostics.V.SendingIP.FCrDNS.Status != "forward_confirmed" {
+		t.Fatalf("diagnostics %#v", reloaded.Diagnostics)
+	}
+}
+
+func TestSeedSendingIPFCrDNSJobFromAuthOnlyDiagnostics(t *testing.T) {
+	client := tests.New(t)
+	_, team := member(client, false)
+	address := models.SeedAddress{TeamID: team.ID, Address: "legacy@seed.test", Active: true}
+	if err := model.Create(client.Context(), &address); err != nil {
+		t.Fatal(err)
+	}
+	diag := actions.BuildSeedDiagnostics("a@example.com", "", "")
+	encoded := db.NewJSON(diag)
+	test := models.SeedTest{
+		TeamID: team.ID, SeedAddressID: address.ID, MessageID: "<legacy@example.com>",
+		FromAddress: "a@example.com", Subject: "legacy", ReceivedAt: date.Now(client.Context()),
+		Headers: db.NewJSON(map[string][]string{}),
+		AuthenticationResults: db.NewJSON(map[string]any{"spf": map[string]any{"ip_address": "192.0.2.1"}}),
+		Diagnostics:           &encoded,
+		Status:                "complete",
+	}
+	if err := model.Create(client.Context(), &test); err != nil {
+		t.Fatal(err)
+	}
+	services.From(client.Context()).DNSRecords = seedSendingRecordLookup{
+		ptr: map[string]dnsbl.PTRAnswer{"192.0.2.1": {Names: []string{"ok.example.com"}}},
+		a:   map[string]dnsbl.AAnswer{"ok.example.com": {Addrs: []netip.Addr{netip.MustParseAddr("192.0.2.1")}}},
+	}
+	client.Attempt(jobs.CheckSeedSendingFCrDNS{SeedTestID: test.ID}).AssertSucceeded()
+	reloaded, _ := model.Find[models.SeedTest](client.Context(), test.ID)
+	if reloaded.Diagnostics.V.SendingIP == nil || reloaded.Diagnostics.V.SendingIP.FCrDNS == nil {
+		t.Fatal("expected fcrdns persisted with sending ip from auth")
+	}
+}
+
+func TestSeedSendingIPFCrDNSJobInvalidAddressNoOp(t *testing.T) {
+	client := tests.New(t)
+	_, team := member(client, false)
+	test := seedSendingTest(t, client, team.ID, "invalid", "192.0.2.1")
+	test.Diagnostics.V.SendingIP = &models.SeedSendingIP{Address: "not-valid", Family: "ipv4"}
+	if err := model.Save(client.Context(), &test); err != nil {
+		t.Fatal(err)
+	}
+	client.Attempt(jobs.CheckSeedSendingFCrDNS{SeedTestID: test.ID}).AssertSucceeded()
+	reloaded, _ := model.Find[models.SeedTest](client.Context(), test.ID)
+	if reloaded.Diagnostics.V.SendingIP.FCrDNS != nil {
+		t.Fatal("expected no fcrdns for invalid stored address")
+	}
+}
+
+func TestSeedSendingIPFCrDNSJobUnknownIPNoOp(t *testing.T) {
+	client := tests.New(t)
+	_, team := member(client, false)
+	test := seedSendingTest(t, client, team.ID, "unknown", "")
+	test.Diagnostics.V.SendingIP = &models.SeedSendingIP{Address: "unknown"}
+	if err := model.Save(client.Context(), &test); err != nil {
+		t.Fatal(err)
+	}
+	client.Attempt(jobs.CheckSeedSendingFCrDNS{SeedTestID: test.ID}).AssertSucceeded()
+	reloaded, _ := model.Find[models.SeedTest](client.Context(), test.ID)
+	if reloaded.Diagnostics.V.SendingIP.FCrDNS != nil {
+		t.Fatal("expected no fcrdns for unknown ip")
+	}
+}
+
+func TestSeedSendingIPFCrDNSTruncatedPTRNames(t *testing.T) {
+	client := tests.New(t)
+	_, team := member(client, false)
+	names := make([]string, 12)
+	for i := range names {
+		names[i] = fmt.Sprintf("ptr%d.example.com", i)
+	}
+	a := map[string]dnsbl.AAnswer{}
+	for i := range names {
+		a[names[i]] = dnsbl.AAnswer{Addrs: []netip.Addr{netip.MustParseAddr("192.0.2.99")}}
+	}
+	lookup := seedSendingRecordLookup{
+		ptr: map[string]dnsbl.PTRAnswer{"192.0.2.10": {Names: names}},
+		a:   a,
+	}
+	services.From(client.Context()).DNSRecords = lookup
+	test := seedSendingTest(t, client, team.ID, "trunc", "192.0.2.10")
+	client.Attempt(jobs.CheckSeedSendingFCrDNS{SeedTestID: test.ID}).AssertSucceeded()
+	reloaded, _ := model.Find[models.SeedTest](client.Context(), test.ID)
+	fc := reloaded.Diagnostics.V.SendingIP.FCrDNS
+	if fc.Status != "mismatch" || fc.UncheckedPTR != 2 {
+		t.Fatalf("fcrdns %#v", fc)
+	}
+}
+
+func TestSeedSendingIPPageErrorPropsSanitized(t *testing.T) {
+	client := tests.New(t)
+	user, team := member(client, false)
+	diag := actions.BuildSeedDiagnostics("a@example.com", "", "")
+	actions.AttachSeedSendingIP(&diag, map[string]any{"spf": map[string]any{"ip_address": "192.0.2.4"}})
+	now := date.Now(client.Context())
+	diag.SendingIP.FCrDNS = &models.SeedSendingIPFCrDNS{
+		Status: "error", ErrorMessage: "DNS lookup failed.", CheckedAt: now,
+	}
+	address := models.SeedAddress{TeamID: team.ID, Address: "errpage@seed.test", Active: true}
+	if err := model.Create(client.Context(), &address); err != nil {
+		t.Fatal(err)
+	}
+	encoded := db.NewJSON(diag)
+	test := models.SeedTest{
+		TeamID: team.ID, SeedAddressID: address.ID, MessageID: "<errpage@example.com>",
+		FromAddress: "a@example.com", Subject: "err page", ReceivedAt: now,
+		Headers: db.NewJSON(map[string][]string{}),
+		AuthenticationResults: db.NewJSON(map[string]any{"spf": map[string]any{"ip_address": "192.0.2.4"}}),
+		Diagnostics:           &encoded,
+		Status:                "complete",
+	}
+	if err := model.Create(client.Context(), &test); err != nil {
+		t.Fatal(err)
+	}
+	client.ActingAs(&user).Get("/seed-tests/" + itoa(test.ID)).AssertOK().
+		AssertProp("sending_ip.fcrdns.error_message", "DNS lookup failed.").
+		AssertProp("sending_ip.fcrdns.retry_hint", "Send another seed test from this IP to check again.").
+		AssertPropMissing("sending_ip.fcrdns.ErrReason").
+		AssertDontSee("SERVFAIL")
+}
+
+func TestSeedSendingIPPageProps(t *testing.T) {
+	client := tests.New(t)
+	user, team := member(client, false)
+	services.From(client.Context()).DNSRecords = seedSendingRecordLookup{
+		ptr: map[string]dnsbl.PTRAnswer{"192.0.2.1": {Names: []string{"ok.example.com"}}},
+		a:   map[string]dnsbl.AAnswer{"ok.example.com": {Addrs: []netip.Addr{netip.MustParseAddr("192.0.2.1")}}},
+	}
+	test := seedSendingTest(t, client, team.ID, "page", "192.0.2.1")
+	client.Attempt(jobs.CheckSeedSendingFCrDNS{SeedTestID: test.ID}).AssertSucceeded()
+	client.ActingAs(&user).Get("/seed-tests/" + itoa(test.ID)).AssertOK().
+		AssertProp("sending_ip.address", "192.0.2.1").
+		AssertProp("sending_ip.family", "ipv4").
+		AssertProp("sending_ip.fcrdns.status", "forward_confirmed").
+		AssertProp("sending_ip.fcrdns.label", "Reverse DNS confirmed").
+		AssertPropMissing("sending_ip.fcrdns.ErrReason")
+}
+
+func seedSendingTest(t *testing.T, client *laraveltest.Client, teamID int64, subject, ip string) models.SeedTest {
+	t.Helper()
+	address := models.SeedAddress{TeamID: teamID, Address: subject + "@seed.test", Active: true}
+	if err := model.Create(client.Context(), &address); err != nil {
+		t.Fatal(err)
+	}
+	diag := actions.BuildSeedDiagnostics("a@example.com", "", "")
+	actions.AttachSeedSendingIP(&diag, map[string]any{"spf": map[string]any{"ip_address": ip}})
+	test := models.SeedTest{
+		TeamID: teamID, SeedAddressID: address.ID, MessageID: "<" + subject + "@example.com>",
+		FromAddress: "a@example.com", Subject: subject, ReceivedAt: date.Now(client.Context()),
+		Headers: db.NewJSON(map[string][]string{}),
+		AuthenticationResults: db.NewJSON(map[string]any{"spf": map[string]any{"ip_address": ip}}),
+		Diagnostics:           func() *db.JSON[models.SeedTestDiagnostics] { d := db.NewJSON(diag); return &d }(),
+		Status:                "complete",
+	}
+	if err := model.Create(client.Context(), &test); err != nil {
+		t.Fatal(err)
+	}
+	return test
+}

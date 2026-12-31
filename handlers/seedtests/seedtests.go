@@ -94,5 +94,6 @@ func Show(r *web.Request) *web.Response {
 		"link_hosts":             actions.PresentSeedLinkHosts(diagnostics),
 		"link_hosts_from_domain": alignment.FromDomain,
 		"link_blocklists":        actions.PresentSeedLinkBlocklists(&test, listings),
+		"sending_ip":             actions.PresentSeedSendingIP(&test),
 	})
 }
