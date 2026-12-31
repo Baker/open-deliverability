@@ -102,6 +102,31 @@ describe('recent checks', () => {
         expect(html).toContain('href="/seed-tests/3"');
     });
 
+    it('shows the empty placement message when a test has zero seed results', () => {
+        const html = renderToStaticMarkup(
+            <Dashboard
+                counts={counts}
+                listed={[]}
+                checks={[]}
+                tests={[
+                    {
+                        id: 9,
+                        subject: 'Empty',
+                        from_address: 'a@b.c',
+                        status: 'complete',
+                        received_at: '2026-12-09T21:00:01.000Z',
+                        placement_summary: {
+                            total: 0,
+                            provisional: false,
+                            counts: {},
+                        },
+                    },
+                ]}
+            />,
+        );
+        expect(html).toContain('No seed inboxes were checked for this test.');
+    });
+
     it('counts several listings and a seed that has not reported a folder', () => {
         const html = renderToStaticMarkup(
             <Dashboard
