@@ -69,11 +69,17 @@ func Show(r *web.Request) *web.Response {
 	auth := test.AuthenticationResults.V
 	headers := test.Headers.V
 	alignment := actions.DiagnoseSeedAuthAlignment(test.FromAddress, auth, headers)
+	unsubscribe := actions.DiagnoseSeedUnsubscribe(
+		test.Headers.V,
+		auth,
+		actions.SeedHeadersRecordedForUnsubscribe(auth, test.Headers.V),
+	)
 
 	return inertia.Render("Seeds/Show", inertia.Props{
 		"test":              test,
 		"placements":        cards,
 		"placement_summary": actions.SummarizePlacementRows(rows),
 		"auth_alignment":    alignment,
+		"unsubscribe_check": unsubscribe,
 	})
 }

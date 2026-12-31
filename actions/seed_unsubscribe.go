@@ -6,12 +6,12 @@ import (
 )
 
 const (
-	UnsubscribeStatusPass         = "pass"
-	UnsubscribeStatusWarning      = "warning"
-	UnsubscribeStatusNotRecorded  = "not_recorded"
-	UnsubscribeOneClickPostValue  = "List-Unsubscribe=One-Click"
-	unsubscribeBulkSenderNote     = "Gmail and Yahoo require a one-click unsubscribe (RFC 8058) for bulk senders who deliver 5,000 or more messages per day."
-	unsubscribeRFC8058Next        = "RFC 8058: add a List-Unsubscribe header with an HTTPS URL in angle brackets, and List-Unsubscribe-Post: List-Unsubscribe=One-Click, with both headers included in a passing DKIM signature."
+	UnsubscribeStatusPass        = "pass"
+	UnsubscribeStatusWarning     = "warning"
+	UnsubscribeStatusNotRecorded = "not_recorded"
+	UnsubscribeOneClickPostValue = "List-Unsubscribe=One-Click"
+	unsubscribeBulkSenderNote    = "Gmail and Yahoo require a one-click unsubscribe (RFC 8058) for bulk senders who deliver 5,000 or more messages per day."
+	unsubscribeRFC8058Next       = "RFC 8058: add a List-Unsubscribe header with an HTTPS URL in angle brackets, and List-Unsubscribe-Post: List-Unsubscribe=One-Click, with both headers included in a passing DKIM signature."
 )
 
 // SeedUnsubscribeCheck is the List-Unsubscribe / one-click diagnosis for a seed test.
@@ -23,9 +23,22 @@ type SeedUnsubscribeCheck struct {
 	NextStep    string `json:"next_step,omitempty"`
 }
 
+// SeedHeadersRecordedForUnsubscribe reports whether inbound headers were stored for this test.
+// An optional authentication_results.headers_recorded bool can mark legacy rows; otherwise a nil header map means not recorded.
+func SeedHeadersRecordedForUnsubscribe(auth map[string]any, headers map[string][]string) bool {
+	if auth != nil {
+		if raw, ok := auth["headers_recorded"]; ok {
+			if recorded, ok := raw.(bool); ok {
+				return recorded
+			}
+		}
+	}
+	return headers != nil
+}
+
 // DiagnoseSeedUnsubscribe inspects stored inbound headers and DKIM details. It never fetches URLs.
-func DiagnoseSeedUnsubscribe(headers map[string][]string, auth map[string]any) SeedUnsubscribeCheck {
-	if headers == nil {
+func DiagnoseSeedUnsubscribe(headers map[string][]string, auth map[string]any, headersRecorded bool) SeedUnsubscribeCheck {
+	if !headersRecorded {
 		return SeedUnsubscribeCheck{
 			Status: UnsubscribeStatusNotRecorded,
 			Label:  "Not recorded",

@@ -709,9 +709,11 @@ describe('pages render their main states', () => {
                     spf: { result: 'pass', domain: 'b.c', authenticated: true, aligned: 'aligned' },
                     dkim: [],
                 }}
+                unsubscribe_check={{ status: 'not_recorded', label: 'Not recorded' }}
             />,
         );
         expect(show).toContain('SPF and DKIM alignment with From');
+        expect(show).toContain('List-Unsubscribe');
         expect(show).toContain('Placement overall');
         expect(show).toContain('50%');
         expect(show).toContain('pass');
