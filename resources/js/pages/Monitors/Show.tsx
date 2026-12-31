@@ -615,7 +615,9 @@ export function DNSHealthSection({ dnsHealth, loading }: { dnsHealth: DNSHealth 
 
     const mx = dnsHealth.checks.mx;
     const spf = dnsHealth.checks.spf?.status ? dnsHealth.checks.spf : { status: 'unchecked' as const };
-    const dmarc = dnsHealth.checks.dmarc?.status ? dnsHealth.checks.dmarc : { status: 'missing' as const };
+    const dmarc = dnsHealth.checks.dmarc?.status
+        ? dnsHealth.checks.dmarc
+        : ({ status: 'unchecked' as const } satisfies DNSHealth['checks']['dmarc']);
 
     return (
         <section className="flex flex-col gap-6">
@@ -637,7 +639,7 @@ export function DNSHealthSection({ dnsHealth, loading }: { dnsHealth: DNSHealth 
             )}
             <MxCheckBlock mx={mx} stale={dnsHealth.stale} />
             <SpfCheckBlock spf={spf} stale={dnsHealth.stale} />
-            <DmarcCheckBlock dmarc={dmarc} stale={dnsHealth.stale} />
+            {dmarc.status !== 'unchecked' && <DmarcCheckBlock dmarc={dmarc} stale={dnsHealth.stale} />}
         </section>
     );
 }

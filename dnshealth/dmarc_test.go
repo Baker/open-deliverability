@@ -186,3 +186,16 @@ func TestParseDMARCRecordMissingP(t *testing.T) {
 		t.Fatalf("reason = %q", reason)
 	}
 }
+
+func TestCheckDMARCEmptyDomain(t *testing.T) {
+	got := CheckDMARC(context.Background(), dnsbl.RecordNet{}, "  ")
+	if got.Status != models.DMARCStatusError || got.Reason != models.DMARCErrorReasonLookup {
+		t.Fatalf("got %#v", got)
+	}
+}
+
+func TestOrganizationalDomainInvalid(t *testing.T) {
+	if _, ok := organizationalDomain("not a valid domain name!!!"); ok {
+		t.Fatal("expected false")
+	}
+}

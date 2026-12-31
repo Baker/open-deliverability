@@ -267,6 +267,18 @@ describe('dns health', () => {
         expect(html).toContain('check MX records');
     });
 
+    it('hides DMARC when legacy checks omit it', () => {
+        const html = domainPage(
+            domainHealth({
+                mx: { status: 'ok', records: [{ host: 'mx.example.com', priority: 10 }] },
+                spf: { status: 'ok', record: 'v=spf1 -all' },
+                dmarc: { status: 'unchecked' },
+            }),
+        );
+        expect(html).toContain('SPF record found');
+        expect(html).not.toContain('DMARC policy');
+    });
+
     it('renders spf permerror and plus_all warning badges', () => {
         const html = domainPage(
             domainHealth({

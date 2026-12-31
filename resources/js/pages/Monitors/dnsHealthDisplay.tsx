@@ -289,11 +289,11 @@ function spfLookupSummary(spf: DNSHealthSPFSnap): string | null {
     const n = spf.lookup_count;
     const macroSkipped = countMacroNodes(spf.chain);
     const macroNote =
-        macroSkipped > 0
-            ? ` (${macroSkipped} macro term${macroSkipped === 1 ? '' : 's'} not counted)`
-            : '';
+        macroSkipped > 0 ? ` (${macroSkipped} macro term${macroSkipped === 1 ? '' : 's'} not counted)` : '';
     if (n == null || n === 0) {
-        return macroSkipped > 0 ? `${macroSkipped} macro term${macroSkipped === 1 ? '' : 's'} not counted in lookup limits.` : null;
+        return macroSkipped > 0
+            ? `${macroSkipped} macro term${macroSkipped === 1 ? '' : 's'} not counted in lookup limits.`
+            : null;
     }
     if (spf.status === 'permerror' && spf.reason === 'too_many_void_lookups') {
         const v = spf.void_count ?? 0;
@@ -532,7 +532,7 @@ export function SpfChain({ chain }: { chain: DNSHealthSPFNode }) {
     );
 }
 
-function spfChainHowItWorks(chain: DNSHealthSPFNode): string {
+function spfChainHowItWorks(): string {
     return 'Each hop lists DNS lookups from that term and a running total across the whole chain. Parallel includes at the same level share the same running total.';
 }
 
@@ -541,7 +541,7 @@ export function SpfDetailBody({ spf }: { spf: DNSHealthSPFSnap }) {
         return (
             <div className="flex min-w-0 flex-col gap-3">
                 <p className="max-w-[56ch] text-sm/6 text-pretty text-stone-600 dark:text-stone-400">
-                    {spfChainHowItWorks(spf.chain)}
+                    {spfChainHowItWorks()}
                 </p>
                 <SpfChain chain={spf.chain} />
             </div>

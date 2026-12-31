@@ -23,3 +23,20 @@ func TestDMARCParseReasonVariants(t *testing.T) {
 		}
 	}
 }
+
+func TestDMARCParseReasonAllBranches(t *testing.T) {
+	for _, tc := range []struct {
+		txt    string
+		reason string
+	}{
+		{"v=DMARC1; p=none; fo=9", models.DMARCInvalidReasonBadFailureOpt},
+		{"v=DMARC1; p=none; rf=bogus", models.DMARCInvalidReasonBadReportFormat},
+		{"v=DMARC1; p=none; ri=0", models.DMARCInvalidReasonBadInterval},
+		{"v=DMARC1; p=none; pct=-1", models.DMARCInvalidReasonBadPct},
+	} {
+		_, reason := ParseDMARCRecord(tc.txt)
+		if reason != tc.reason {
+			t.Fatalf("Parse(%q) = %q want %q", tc.txt, reason, tc.reason)
+		}
+	}
+}
