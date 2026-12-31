@@ -149,6 +149,9 @@ func TestDomainDNSHealthDMARCMultiple(t *testing.T) {
 	if row.Checks.V.DMARC.Status != models.DMARCStatusMultiple || row.Checks.V.DMARC.RecordCount != 2 {
 		t.Fatalf("dmarc = %#v", row.Checks.V.DMARC)
 	}
+	if len(row.Checks.V.DMARC.Records) != 2 {
+		t.Fatalf("records = %#v", row.Checks.V.DMARC.Records)
+	}
 }
 
 func TestDomainDNSHealthDMARCInvalid(t *testing.T) {
@@ -185,6 +188,68 @@ func TestDomainDNSHealthDMARCErrorOmitsRawResolver(t *testing.T) {
 	client.ActingAs(&user).Get("/monitored-domains/"+itoa(domain.ID)).AssertOK().AssertInertia("Monitors/Show").
 		AssertProp("dns_health.checks.dmarc.status", "error").
 		AssertProp("dns_health.checks.dmarc.reason", "timeout")
+}
+
+func TestDomainDNSHealthDMARCOrgFallbackSpNone(t *testing.T) {
+	client := tests.New(t)
+	user, team := member(client, false)
+	sub := "a.b.example.co.uk"
+	domain := models.MonitoredDomain{TeamID: team.ID, Domain: sub, LastStatus: "unknown"}
+	if err := model.Create(client.Context(), &domain); err != nil {
+		t.Fatal(err)
+	}
+	stub := &recordDNSStub{}
+	useRecordNetDNS(t, client, stub)
+	stubHealthyDomainDNS(stub, sub)
+	stub.set(dmarcQname(sub), dns.TypeTXT, dnsReply{rcode: dns.RcodeNameError})
+	stubDMARC(stub, "example.co.uk", "v=DMARC1; p=reject; sp=none; rua=mailto:d@example.co.uk")
+
+	client.Attempt(jobs.CheckDNSHealth{MonitoredDomainID: &domain.ID}).AssertSucceeded()
+	client.ActingAs(&user).Get("/monitored-domains/"+itoa(domain.ID)).AssertOK().AssertInertia("Monitors/Show").
+		AssertProp("dns_health.checks.dmarc.status", models.DMARCStatusSubdomainNotEnforced).
+		AssertProp("dns_health.checks.dmarc.parsed.effective_p", "none").
+		AssertProp("dns_health.checks.dmarc.lookup_source", models.DMARCSourceOrganizational)
+}
+
+func TestDomainDNSHealthDMARCRuaOnlyImplicitNone(t *testing.T) {
+	client := tests.New(t)
+	user, team := member(client, false)
+	domain := models.MonitoredDomain{TeamID: team.ID, Domain: "dmarc-rua-only.example.com", LastStatus: "unknown"}
+	if err := model.Create(client.Context(), &domain); err != nil {
+		t.Fatal(err)
+	}
+	stub := &recordDNSStub{}
+	useRecordNetDNS(t, client, stub)
+	stubHealthyDomainDNS(stub, "dmarc-rua-only.example.com")
+	stubDMARC(stub, "dmarc-rua-only.example.com", "v=DMARC1; rua=mailto:reports@dmarc-rua-only.example.com")
+
+	client.Attempt(jobs.CheckDNSHealth{MonitoredDomainID: &domain.ID}).AssertSucceeded()
+	client.ActingAs(&user).Get("/monitored-domains/"+itoa(domain.ID)).AssertOK().AssertInertia("Monitors/Show").
+		AssertProp("dns_health.checks.dmarc.status", models.DMARCStatusNone).
+		AssertProp("dns_health.checks.dmarc.parsed.p_implicit", true)
+}
+
+func TestDomainDNSHealthLegacyMXSPFRowShowsDMARCUnchecked(t *testing.T) {
+	client := tests.New(t)
+	user, team := member(client, false)
+	domain := models.MonitoredDomain{TeamID: team.ID, Domain: "legacy-dmarc.example.com", LastStatus: "unknown"}
+	if err := model.Create(client.Context(), &domain); err != nil {
+		t.Fatal(err)
+	}
+	seed := models.DomainDNSHealth{
+		MonitoredDomainID: domain.ID,
+		CheckedAt:         time.Now().UTC(),
+		Checks: db.NewJSON(models.DNSHealthChecks{
+			MX:  models.DNSHealthMX{Status: models.MXStatusOK, Records: []models.DNSHealthMXHost{{Host: "mx.legacy.example.com", Priority: 10}}},
+			SPF: models.DNSHealthSPF{Status: models.SPFStatusOK, Record: "v=spf1 -all"},
+		}),
+	}
+	if err := model.Create(client.Context(), &seed); err != nil {
+		t.Fatal(err)
+	}
+
+	client.ActingAs(&user).Get("/monitored-domains/"+itoa(domain.ID)).AssertOK().AssertInertia("Monitors/Show").
+		AssertProp("dns_health.checks.dmarc.status", models.DMARCStatusUnchecked)
 }
 
 func TestDomainDNSHealthDMARCOrgFallback(t *testing.T) {

@@ -639,7 +639,7 @@ export function DNSHealthSection({ dnsHealth, loading }: { dnsHealth: DNSHealth 
             )}
             <MxCheckBlock mx={mx} stale={dnsHealth.stale} />
             <SpfCheckBlock spf={spf} stale={dnsHealth.stale} />
-            {dmarc.status !== 'unchecked' && <DmarcCheckBlock dmarc={dmarc} stale={dnsHealth.stale} />}
+            <DmarcCheckBlock dmarc={dmarc} stale={dnsHealth.stale} />
         </section>
     );
 }

@@ -472,7 +472,8 @@ describe('dns health display blocks', () => {
         expect(reject).toContain('DMARC policy');
         expect(reject).toContain('Receivers reject mail that fails DMARC.');
         expect(reject).toContain('Policy');
-        expect(reject).toContain('v=DMARC1; p=reject');
+        expect(reject).toContain('v=DMARC1');
+        expect(reject).toContain('p=reject');
         expect(reject).toMatch(/once|Record/);
 
         const none = renderToStaticMarkup(<DmarcCheckBlock dmarc={{ status: 'none', record: 'v=DMARC1; p=none' }} />);
@@ -532,8 +533,8 @@ describe('dns health display blocks', () => {
         );
         expect(lastGood).toContain('Last successful check');
         expect(lastGood).toContain('Stale');
-        expect(lastGood).toContain('v=DMARC1; p=quarantine');
-        expect((lastGood.match(/v=DMARC1; p=quarantine/g) ?? []).length).toBe(1);
+        expect(lastGood).toContain('p=quarantine');
+        expect((lastGood.match(/p=quarantine/g) ?? []).length).toBe(1);
 
         const noRua = renderToStaticMarkup(
             <DmarcCheckBlock
@@ -549,6 +550,72 @@ describe('dns health display blocks', () => {
         expect(dmarcBadgeLabel({ status: 'invalid', reason: 'bad_pct' })).toBe('Invalid pct value');
         expect(dmarcUnrecognized({ status: 'invalid', reason: 'future_reason' })).toBe(true);
         expect(dmarcExplanation({ status: 'multiple', record_count: 1 })).toContain('There is 1 DMARC record');
+        const multi = renderToStaticMarkup(
+            <DmarcCheckBlock
+                dmarc={{
+                    status: 'multiple',
+                    record_count: 2,
+                    records: ['v=DMARC1; p=none', 'v=DMARC1; p=reject'],
+                    record: 'v=DMARC1; p=none',
+                }}
+            />,
+        );
+        expect(multi).toContain('2 DMARC records');
+        expect(multi).toContain('Record 1');
+        expect(multi).toContain('Record 2');
+
+        const orgSpNone = renderToStaticMarkup(
+            <DmarcCheckBlock
+                dmarc={{
+                    status: 'subdomain_not_enforced',
+                    lookup_source: 'organizational',
+                    lookup_host: 'example.co.uk',
+                    record: 'v=DMARC1; p=reject; sp=none',
+                    parsed: {
+                        p: 'reject',
+                        sp: 'none',
+                        effective_p: 'none',
+                        effective_from: 'sp',
+                        applies_to_subdomain: true,
+                        pct: 100,
+                        pct_default: true,
+                        adkim: 'r',
+                        adkim_default: true,
+                        aspf: 'r',
+                        aspf_default: true,
+                    },
+                }}
+            />,
+        );
+        expect(orgSpNone).toContain('Not enforced for this subdomain');
+        expect(orgSpNone).toMatch(/block spoofed mail for this subdomain/);
+
+        expect(
+            dmarcExplanation({
+                status: 'none',
+                parsed: { p: 'none', p_implicit: true, pct: 100, adkim: 'r', aspf: 'r' },
+            }),
+        ).toContain('No policy tag');
+
+        const explicitAlign = renderToStaticMarkup(
+            <DmarcCheckBlock
+                dmarc={{
+                    status: 'ok',
+                    record: 'v=DMARC1; p=none; adkim=r; aspf=r',
+                    parsed: {
+                        p: 'none',
+                        pct: 100,
+                        adkim: 'r',
+                        adkim_default: false,
+                        aspf: 'r',
+                        aspf_default: false,
+                    },
+                }}
+            />,
+        );
+        expect(explicitAlign).toContain('relaxed');
+        expect(explicitAlign).not.toContain('(default)');
+
         expect(renderToStaticMarkup(<DmarcCheckBlock dmarc={{ status: 'missing' }} />)).toContain('No DMARC record');
 
         expect(dmarcExplanation({ status: 'unchecked' })).toContain('not been checked');

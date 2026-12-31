@@ -57,13 +57,19 @@ export type DNSHealthSPF = DNSHealthSPFSnap & {
 
 export type DNSHealthDMARCParsed = {
     p: string;
+    p_implicit?: boolean;
     sp?: string;
     sp_default?: boolean;
     pct: number;
     pct_default?: boolean;
     rua?: string[];
     adkim: string;
+    adkim_default?: boolean;
     aspf: string;
+    aspf_default?: boolean;
+    effective_p?: string;
+    effective_from?: string;
+    applies_to_subdomain?: boolean;
 };
 
 export type DNSHealthDMARCSnap = {
@@ -72,6 +78,7 @@ export type DNSHealthDMARCSnap = {
     lookup_host?: string;
     lookup_source?: string;
     record?: string;
+    records?: string[];
     record_count?: number;
     parsed?: DNSHealthDMARCParsed;
     warnings?: string[];
@@ -687,6 +694,7 @@ const dmarcStatusBadgeLabels: Record<string, string> = {
     unchecked: 'Not checked yet',
     ok: 'DMARC enforced',
     none: 'Monitor only (p=none)',
+    subdomain_not_enforced: 'Not enforced for this subdomain',
     missing: 'No DMARC record',
     multiple: 'More than one DMARC record',
     invalid: 'DMARC record problem',
@@ -703,6 +711,8 @@ const dmarcInvalidReasonLabels: Record<string, string> = {
     bad_failure_opt: 'Invalid failure option',
     bad_report_format: 'Invalid report format',
     bad_interval: 'Invalid report interval',
+    duplicate_p: 'The p tag appears more than once.',
+    duplicate_tag: 'A DMARC tag appears more than once.',
 };
 
 const dmarcErrorReasonLabels: Record<string, string> = {
@@ -710,10 +720,14 @@ const dmarcErrorReasonLabels: Record<string, string> = {
     dns_failure: 'DNS lookup failed',
 };
 
-const dmarcAlignmentLabel: Record<string, string> = {
-    r: 'relaxed (default)',
-    s: 'strict',
-};
+function dmarcAlignmentDisplay(mode: string, isDefault?: boolean): string {
+    const base = mode === 's' ? 'strict' : 'relaxed';
+    return isDefault ? `${base} (default)` : base;
+}
+
+function dmarcEffectivePolicy(parsed: DNSHealthDMARCParsed): string {
+    return parsed.effective_p ?? parsed.p;
+}
 
 function dmarcPolicyLabel(p: string): string {
     switch (p) {
@@ -798,7 +812,7 @@ export function dmarcBadgeTone(dmarc: DNSHealthDMARC): string {
     if (dmarc.status === 'invalid' || dmarc.status === 'multiple') {
         return 'permerror';
     }
-    if (dmarc.status === 'none' || dmarc.status === 'missing') {
+    if (dmarc.status === 'none' || dmarc.status === 'missing' || dmarc.status === 'subdomain_not_enforced') {
         return 'warning';
     }
     if (dmarc.status === 'ok' && dmarc.warnings && dmarc.warnings.length > 0) {
@@ -820,6 +834,10 @@ function dmarcInvalidFix(reason: string | undefined): string {
             return 'Fix the tagged values so they match the DMARC specification (RFC 7489).';
         case 'malformed':
             return 'Use semicolons between tags and name=value pairs, starting with v=DMARC1.';
+        case 'duplicate_p':
+            return 'Publish only one p= tag in the DMARC record.';
+        case 'duplicate_tag':
+            return 'Each DMARC tag name should appear at most once in the record.';
         default:
             return 'Fix the record syntax so it parses as a valid DMARC policy.';
     }
@@ -835,14 +853,24 @@ export function dmarcExplanation(dmarc: DNSHealthDMARC): string | null {
     if (dmarc.status === 'missing') {
         return 'No DMARC record. Publish a TXT record at _dmarc.<domain>, starting with v=DMARC1; p=none; rua=mailto:...';
     }
+    if (dmarc.status === 'subdomain_not_enforced' && dmarc.parsed) {
+        const spPart = dmarc.parsed.sp_default ? '' : ` sets sp=${dmarc.parsed.sp ?? 'none'}`;
+        return join([
+            `The organizational record${spPart}, so receivers don't block spoofed mail for this subdomain.`,
+            ...warns,
+        ]);
+    }
     if (dmarc.status === 'none') {
+        if (dmarc.parsed?.p_implicit) {
+            return join(['No policy tag, so receivers treat it as p=none (monitor only).', ...warns]);
+        }
         return join([
             "DMARC is set to monitor only (p=none), so receivers won't block spoofed mail. Once your reports look clean, move to p=quarantine, then p=reject.",
             ...warns,
         ]);
     }
     if (dmarc.status === 'ok' && dmarc.parsed) {
-        return join([dmarcEnforcementSummary(dmarc.parsed.p), ...warns]);
+        return join([dmarcEnforcementSummary(dmarcEffectivePolicy(dmarc.parsed)), ...warns]);
     }
     if (dmarc.status === 'multiple') {
         const n = dmarc.record_count ?? 2;
@@ -865,39 +893,63 @@ export function dmarcExplanation(dmarc: DNSHealthDMARC): string | null {
 }
 
 function DmarcRecordBlock({ record }: { record: string }) {
+    const tags = record
+        .split(';')
+        .map((part) => part.trim())
+        .filter((part) => part.length > 0);
     return (
         <div className="max-w-full rounded-md border border-stone-950/10 bg-stone-50/80 px-3 py-2 dark:border-white/10 dark:bg-stone-900/40">
-            <p className="m-0 min-w-0 font-mono text-sm break-words whitespace-pre-wrap [overflow-wrap:anywhere] text-stone-800 dark:text-stone-200">
-                {record}
+            <p className="m-0 min-w-0 font-mono text-sm text-stone-800 dark:text-stone-200">
+                {tags.map((tag, index) => (
+                    <span
+                        key={index}
+                        className="inline-block max-w-full break-words align-top [overflow-wrap:anywhere]"
+                    >
+                        {tag}
+                        {index < tags.length - 1 ? (
+                            <>
+                                ;<wbr />{' '}
+                            </>
+                        ) : null}
+                    </span>
+                ))}
             </p>
         </div>
     );
 }
 
 function DmarcParsedSummary({ parsed }: { parsed: DNSHealthDMARCParsed }) {
+    const effective = dmarcEffectivePolicy(parsed);
+    const policyForDisplay = parsed.applies_to_subdomain ? effective : parsed.p;
     const spText = parsed.sp_default ? `not set (subdomains use p=${parsed.p})` : dmarcPolicyLabel(parsed.sp ?? '');
     const pctText = parsed.pct_default ? '100 (default)' : String(parsed.pct);
+    const appliesTo =
+        parsed.applies_to_subdomain && effective !== parsed.p
+            ? `${pctText} (${dmarcPolicyLabel(effective)} for this subdomain)`
+            : pctText;
     return (
         <dl className="grid gap-2 text-sm text-stone-700 dark:text-stone-300">
             <div className="flex flex-wrap gap-x-2">
                 <dt className="text-stone-500 dark:text-stone-400">Policy</dt>
-                <dd>{dmarcPolicyLabel(parsed.p)}</dd>
+                <dd>{dmarcPolicyLabel(policyForDisplay)}</dd>
             </div>
             <div className="flex flex-wrap gap-x-2">
                 <dt className="text-stone-500 dark:text-stone-400">Subdomain policy</dt>
-                <dd>{spText}</dd>
+                <dd>
+                    {parsed.applies_to_subdomain && !parsed.sp_default ? dmarcPolicyLabel(parsed.sp ?? '') : spText}
+                </dd>
             </div>
             <div className="flex flex-wrap gap-x-2">
                 <dt className="text-stone-500 dark:text-stone-400">Applies to (percent of mail)</dt>
-                <dd>{pctText}</dd>
+                <dd>{appliesTo}</dd>
             </div>
             <div className="flex flex-wrap gap-x-2">
                 <dt className="text-stone-500 dark:text-stone-400">DKIM alignment</dt>
-                <dd>{dmarcAlignmentLabel[parsed.adkim] ?? parsed.adkim}</dd>
+                <dd>{dmarcAlignmentDisplay(parsed.adkim, parsed.adkim_default)}</dd>
             </div>
             <div className="flex flex-wrap gap-x-2">
                 <dt className="text-stone-500 dark:text-stone-400">SPF alignment</dt>
-                <dd>{dmarcAlignmentLabel[parsed.aspf] ?? parsed.aspf}</dd>
+                <dd>{dmarcAlignmentDisplay(parsed.aspf, parsed.aspf_default)}</dd>
             </div>
         </dl>
     );
@@ -906,14 +958,28 @@ function DmarcParsedSummary({ parsed }: { parsed: DNSHealthDMARCParsed }) {
 export function DmarcDetailBody({ dmarc }: { dmarc: DNSHealthDMARCSnap }) {
     const note = dmarcLookupNote(dmarc);
     const rua = dmarcRuaCopy(dmarc.parsed);
-    const showRecord = Boolean(dmarc.record && dmarc.status !== 'missing');
+    const multipleRecords = dmarc.status === 'multiple' && (dmarc.records?.length ?? 0) > 0;
+    const showSingleRecord = Boolean(dmarc.record && dmarc.status !== 'missing' && !multipleRecords);
 
     return (
         <div className="flex min-w-0 flex-col gap-3">
             {note && <p className="text-sm text-stone-600 dark:text-stone-400">{note}</p>}
             {dmarc.parsed && <DmarcParsedSummary parsed={dmarc.parsed} />}
             {rua && <p className="text-sm text-stone-600 dark:text-stone-400">{rua}</p>}
-            {showRecord && (
+            {multipleRecords && (
+                <div className="flex flex-col gap-2">
+                    <p className="text-sm text-stone-500 dark:text-stone-400">
+                        {dmarc.record_count ?? dmarc.records!.length} DMARC records
+                    </p>
+                    {dmarc.records!.map((rec, index) => (
+                        <div key={index}>
+                            <p className="text-sm text-stone-500 dark:text-stone-400">Record {index + 1}</p>
+                            <DmarcRecordBlock record={rec} />
+                        </div>
+                    ))}
+                </div>
+            )}
+            {showSingleRecord && (
                 <div>
                     <p className="text-sm text-stone-500 dark:text-stone-400">Record</p>
                     <DmarcRecordBlock record={dmarc.record!} />
@@ -928,9 +994,11 @@ export function DmarcCheckBlock({ dmarc, stale }: { dmarc: DNSHealthDMARC; stale
     const showDetail =
         snapshot &&
         (snapshot.record ||
+            (snapshot.records?.length ?? 0) > 0 ||
             snapshot.parsed ||
             snapshot.lookup_source === 'organizational' ||
-            snapshot.status === 'missing');
+            snapshot.status === 'missing' ||
+            snapshot.status === 'multiple');
     const lastGoodStale =
         dmarc.status === 'error' && dmarc.last_good_at ? dnsHealthLastGoodStale(dmarc.last_good_at) : false;
 
