@@ -207,7 +207,7 @@ func TestSeedLinkBlocklistNotCheckedWhenNoApplicableLists(t *testing.T) {
 
 	disableAllBlocklists(t, client)
 	domainDiag := db.NewJSON(models.SeedTestDiagnostics{
-		Version: 1,
+		Version:   1,
 		LinkHosts: &models.SeedLinkHosts{Hosts: []models.SeedLinkHost{{Host: "solo.example", Count: 1}}},
 	})
 	domainTest := models.SeedTest{

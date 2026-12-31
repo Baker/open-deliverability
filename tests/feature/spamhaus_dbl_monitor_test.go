@@ -29,7 +29,7 @@ func TestMonitorDBLUsesSpamhausListingDecoder(t *testing.T) {
 		hosts: map[string][]netip.Addr{host: {netip.MustParseAddr("127.0.1.2")}},
 	}
 	client.Attempt(jobs.CheckBlocklists{MonitoredDomainID: &domain.ID}).AssertSucceeded()
-	client.ActingAs(&user).Get("/monitored-domains/" + itoa(domain.ID)).AssertOK().
+	client.ActingAs(&user).Get("/monitored-domains/"+itoa(domain.ID)).AssertOK().
 		AssertProp("checks.0.status", "listed").
 		AssertProp("checks.0.return_code", "127.0.1.2").
 		AssertProp("checks.0.note", "spam domain")
