@@ -91,14 +91,14 @@ async function login(page, baseUrl) {
 }
 
 const expects = {
-    'before-parent': ['Mail servers found', 'SPF record found', 'mx.legacy.example.com'],
+    'before-parent': ['Mail servers found', 'SPF record found', 'v=spf1 -all'],
     'dmarc-ok-reject': ['DMARC enforced', 'Mail servers found', 'SPF record found', 'p=reject'],
     'dmarc-ok-quarantine': ['DMARC enforced', 'p=quarantine', 'Mail servers found'],
     'dmarc-ok-warn': ['pct is below 100', 'subdomain policy', 'Mail servers found', 'SPF record found'],
     'dmarc-none': ['Monitor only', 'p=none', 'Mail servers found'],
     'dmarc-missing': ['No DMARC record', '_dmarc', 'Mail servers found'],
     'dmarc-multiple': ['More than one DMARC record', 'Mail servers found'],
-    'dmarc-invalid': ['DMARC record problem', 'Mail servers found'],
+    'dmarc-invalid': ['Invalid pct value', 'Mail servers found'],
     'dmarc-error-last-good': ["Couldn't check DMARC", 'Last successful check', 'Mail servers found'],
     'dmarc-org-fallback': ['organizational domain', 'dmarc.test', 'Mail servers found'],
     'dmarc-stale': ['Stale', 'DMARC enforced', 'Mail servers found'],
@@ -250,11 +250,9 @@ async function shot(page, baseUrl, domainId, domainName, outPath, sceneFile) {
     await page.getByRole('heading', { name: 'DNS health' }).waitFor();
     const main = page.locator('main');
     const needles = expects[sceneFile] ?? ['DNS health'];
+    const body = await main.innerText();
     for (const needle of needles) {
-        try {
-            await main.getByText(needle, { exact: false }).first().waitFor({ timeout: 15000 });
-        } catch {
-            const body = await main.innerText();
+        if (!body.includes(needle)) {
             throw new Error(`scene ${sceneFile} missing ${JSON.stringify(needle)} in:\n${body.slice(0, 1200)}`);
         }
     }
