@@ -11,6 +11,12 @@ import (
 	"app/models"
 )
 
+func TestDNSHealthViewFromNil(t *testing.T) {
+	if models.DNSHealthViewFrom(nil) != nil {
+		t.Fatal("nil row should yield nil view")
+	}
+}
+
 func TestDNSHealthViewFromOmitsLookupErrorFields(t *testing.T) {
 	checked := time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC)
 	row := &models.DomainDNSHealth{

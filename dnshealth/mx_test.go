@@ -269,6 +269,25 @@ func TestCheckMXInvalidNullMXPriorityIsError(t *testing.T) {
 	}
 }
 
+func TestCheckMXDuplicateNullMXIsError(t *testing.T) {
+	stub := &recordDNSStub{}
+	server := startRecordDNSStub(t, stub)
+	t.Setenv("DNSBL_NAMESERVER", server)
+	zone := "two-null.example."
+	stub.set(zone, dns.TypeMX, dnsReply{
+		rcode: dns.RcodeSuccess,
+		answers: []dns.RR{
+			&dns.MX{Hdr: dns.RR_Header{Name: zone, Rrtype: dns.TypeMX, Class: dns.ClassINET}, Preference: 0, Mx: "."},
+			&dns.MX{Hdr: dns.RR_Header{Name: zone, Rrtype: dns.TypeMX, Class: dns.ClassINET}, Preference: 0, Mx: "."},
+		},
+	})
+
+	got := CheckMX(context.Background(), dnsbl.RecordNet{}, "two-null.example")
+	if got.Status != models.MXStatusError || got.Reason != models.MXErrorReasonInvalidNullMX {
+		t.Fatalf("got = %+v", got)
+	}
+}
+
 func TestCheckMXNullMX(t *testing.T) {
 	stub := &recordDNSStub{}
 	server := startRecordDNSStub(t, stub)
