@@ -7,6 +7,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
+import { spawnSync } from 'node:child_process';
 
 const repo = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const require = createRequire(import.meta.url);
@@ -19,100 +20,16 @@ const { chromium } = require(
 const outDir = path.join(repo, '_docs/pr-assets/m4');
 const runsRoot = '/tmp/open-deliverability-verify';
 
-const states = [
-    {
-        file: 'before',
-        ip: { kind: 'ipv4', address: '198.18.0.10', label: 'M4 before' },
-        row: null,
-    },
-    {
-        file: 'forward-confirmed',
-        ip: { kind: 'ipv4', address: '198.18.0.11', label: 'M4 confirmed' },
-        row: {
-            status: 'forward_confirmed',
-            names: ['mail.example.com'],
-            confirmed: 'mail.example.com',
-            forwards: [{ name: 'mail.example.com', addrs: ['198.18.0.11'] }],
-            address: '198.18.0.11',
-        },
-    },
-    {
-        file: 'missing',
-        ip: { kind: 'ipv4', address: '198.18.0.12', label: 'M4 missing' },
-        row: { status: 'missing', address: '198.18.0.12' },
-    },
-    {
-        file: 'mismatch',
-        ip: { kind: 'ipv4', address: '198.18.0.13', label: 'M4 mismatch' },
-        row: {
-            status: 'mismatch',
-            names: ['mail.example.com'],
-            forwards: [{ name: 'mail.example.com', addrs: ['198.18.0.99'] }],
-            address: '198.18.0.13',
-        },
-    },
-    {
-        file: 'error',
-        ip: { kind: 'ipv4', address: '198.18.0.14', label: 'M4 error' },
-        row: { status: 'error', error: 'DNS lookup timed out', address: '198.18.0.14' },
-    },
-    {
-        file: 'partial-truncated',
-        ip: { kind: 'ipv4', address: '198.18.0.15', label: 'M4 partial' },
-        row: {
-            status: 'error',
-            error: 'Only the first 10 PTR names were checked',
-            truncated: true,
-            names: Array.from({ length: 12 }, (_, i) => `ptr${i}.example.com`),
-            forwards: Array.from({ length: 10 }, (_, i) => ({
-                name: `ptr${i}.example.com`,
-                addrs: ['198.18.0.99'],
-            })),
-            address: '198.18.0.15',
-        },
-    },
-    {
-        file: 'skipped-private',
-        ip: { kind: 'ipv4', address: '10.0.0.5', label: 'M4 private' },
-        row: { status: 'skipped', skip_kind: 'private', address: '10.0.0.5' },
-    },
-    {
-        file: 'forward-confirmed-ipv6',
-        ip: { kind: 'ipv6', address: '2606:4700::11', label: 'M4 v6 confirmed' },
-        row: {
-            status: 'forward_confirmed',
-            names: ['v6.example.com'],
-            confirmed: 'v6.example.com',
-            forwards: [{ name: 'v6.example.com', addrs: ['2606:4700::11'] }],
-            address: '2606:4700::11',
-        },
-    },
-    {
-        file: 'missing-ipv6',
-        ip: { kind: 'ipv6', address: '2606:4700::12', label: 'M4 v6 missing' },
-        row: { status: 'missing', address: '2606:4700::12' },
-    },
-    {
-        file: 'mismatch-ipv6',
-        ip: { kind: 'ipv6', address: '2606:4700::13', label: 'M4 v6 mismatch' },
-        row: {
-            status: 'mismatch',
-            names: ['v6.example.com'],
-            forwards: [{ name: 'v6.example.com', addrs: ['2606:4700::99'] }],
-            address: '2606:4700::13',
-        },
-    },
-    {
-        file: 'error-ipv6',
-        ip: { kind: 'ipv6', address: '2606:4700::14', label: 'M4 v6 error' },
-        row: { status: 'error', error: 'DNS lookup failed', address: '2606:4700::14' },
-    },
-    {
-        file: 'skipped-loopback-ipv6',
-        ip: { kind: 'ipv6', address: '::1', label: 'M4 loopback' },
-        row: { status: 'skipped', skip_kind: 'loopback', address: '::1' },
-    },
-];
+function loadScenes() {
+    const r = spawnSync('go', ['run', path.join(repo, 'scripts/m4-reverse-dns-seeds.go')], {
+        encoding: 'utf8',
+        cwd: repo,
+    });
+    if (r.status !== 0) {
+        throw new Error(r.stderr || r.stdout || 'go run m4-reverse-dns-seeds.go failed');
+    }
+    return JSON.parse(r.stdout);
+}
 
 function readLatest() {
     const latestFile = path.join(runsRoot, 'latest');
@@ -125,7 +42,6 @@ function readLatest() {
 }
 
 async function execSql(dbPath, sql) {
-    const { spawnSync } = await import('node:child_process');
     const r = spawnSync('sqlite3', [dbPath, sql], { encoding: 'utf8' });
     if (r.status !== 0) {
         throw new Error(r.stderr || r.stdout || 'sqlite3 failed');
@@ -175,13 +91,45 @@ async function login(page, baseUrl) {
     await page.getByRole('heading', { name: 'Dashboard' }).waitFor();
 }
 
-async function shot(page, baseUrl, ipId, outPath) {
-    await page.goto(`${baseUrl}/monitored-ips/${ipId}`);
+const expects = {
+    'never-checked': ['No reverse DNS check yet. Choose Check now to run one.'],
+    mismatch: ['does not match this IP'],
+    'mismatch-ipv6': ['does not match this IP'],
+    'partial-truncated-error': [
+        "Couldn't check reverse DNS",
+        'We checked these PTR names',
+        'ptr10.example.com',
+        "We'll retry on the next check",
+    ],
+    'partial-truncated-confirmed': ['Reverse DNS confirmed', 'We checked these PTR names', 'resolves to'],
+    'partial-truncated-error-ipv6': [
+        "Couldn't check reverse DNS",
+        'We checked these PTR names',
+        "We'll retry on the next check",
+    ],
+    'partial-truncated-confirmed-ipv6': ['Reverse DNS confirmed', 'We checked these PTR names'],
+    'root-ptr-mismatch': ['DNS root'],
+    'skipped-broadcast': ['limited-broadcast'],
+    'skipped-ula-ipv6': ['private address'],
+    'ipv4-mapped': ['198.18.0.20', 'mail.example.com'],
+    error: ["We'll retry on the next check"],
+    'error-ipv6': ["We'll retry on the next check"],
+};
+
+async function shot(page, baseUrl, ipId, outPath, sceneFile, expectHeading) {
+    await page.goto(`${baseUrl}/monitored-ips/${ipId}`, { waitUntil: 'networkidle' });
     await page.getByRole('heading', { name: 'Reverse DNS' }).waitFor();
+    if (expectHeading) {
+        await page.getByRole('heading', { name: expectHeading, level: 1 }).waitFor();
+    }
+    for (const needle of expects[sceneFile] ?? []) {
+        await page.waitForFunction((n) => document.body.innerText.includes(n), needle, { timeout: 15000 });
+    }
     await page.screenshot({ path: outPath, fullPage: true });
 }
 
 async function main() {
+    const scenes = loadScenes();
     const latest = readLatest();
     const dbPath = latest.database;
     const baseUrl = latest.url;
@@ -205,10 +153,18 @@ async function main() {
                 });
             }
 
-            for (const state of states) {
-                const ipId = await ensureIp(dbPath, state.ip);
-                await seedRow(dbPath, ipId, state.row);
-                await shot(page, baseUrl, ipId, path.join(outDir, `${state.file}${suffix}.png`));
+            for (const scene of scenes) {
+                const ipId = await ensureIp(dbPath, scene.ip);
+                await seedRow(dbPath, ipId, scene.row ?? null);
+                const expectHeading = scene.file === 'ipv4-mapped' ? '198.18.0.20' : undefined;
+                await shot(
+                    page,
+                    baseUrl,
+                    ipId,
+                    path.join(outDir, `${scene.file}${suffix}.png`),
+                    scene.file,
+                    expectHeading,
+                );
             }
             await context.close();
         }

@@ -2,6 +2,7 @@ package models_test
 
 import (
 	"encoding/json"
+	"fmt"
 	"net/netip"
 	"strings"
 	"testing"
@@ -120,8 +121,42 @@ func TestReverseDNSViewFromStatusBranches(t *testing.T) {
 			Truncated: true,
 		})
 		view := models.ReverseDNSViewFrom(&models.IPReverseDNS{Result: db.NewJSON(stored)})
-		if view.Detail != dnsbl.FCrDNSTruncatedReason()+"." {
+		if !strings.Contains(view.Detail, dnsbl.FCrDNSTruncatedReason()) {
 			t.Fatalf("detail = %q", view.Detail)
+		}
+		if !strings.Contains(view.Detail, "Check now") {
+			t.Fatalf("detail = %q", view.Detail)
+		}
+	})
+
+	t.Run("truncated_confirmed_partial_note", func(t *testing.T) {
+		names := make([]string, 12)
+		for i := range names {
+			names[i] = fmt.Sprintf("ptr%d.example.com", i)
+		}
+		forwards := make([]dnsbl.FCrDNSForwardLookup, 10)
+		for i := range forwards {
+			forwards[i] = dnsbl.FCrDNSForwardLookup{
+				Name:  names[i],
+				Addrs: []netip.Addr{addr},
+			}
+		}
+		stored := models.IPReverseDNSResultFrom(addr, dnsbl.FCrDNSResult{
+			Status:    dnsbl.FCrDNSForwardConfirmed,
+			Names:     names,
+			Forwards:  forwards,
+			Confirmed: names[0],
+			Truncated: true,
+		})
+		view := models.ReverseDNSViewFrom(&models.IPReverseDNS{Result: db.NewJSON(stored)})
+		if view.Label != "Reverse DNS confirmed" {
+			t.Fatalf("label = %q", view.Label)
+		}
+		if !strings.Contains(view.PartialNote, "ptr9.example.com") || !strings.Contains(view.PartialNote, "ptr10.example.com") {
+			t.Fatalf("partial_note = %q", view.PartialNote)
+		}
+		if len(view.PtrLines) != 10 {
+			t.Fatalf("ptr_lines len = %d", len(view.PtrLines))
 		}
 	})
 

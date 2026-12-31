@@ -2,6 +2,7 @@ package feature_test
 
 import (
 	"net"
+	"net/netip"
 	"strings"
 	"testing"
 	"time"
@@ -11,6 +12,7 @@ import (
 	"go.laravel.com/model"
 	"go.laravel.com/queuetest"
 
+	"app/dnsbl"
 	"app/jobs"
 	"app/models"
 	"app/tests"
@@ -112,6 +114,40 @@ func TestIPReverseDNSMissingIPv4AndIPv6(t *testing.T) {
 			AssertProp("reverse_dns.label", "No reverse DNS (PTR) record").
 			AssertProp("reverse_dns.status", "missing")
 	}
+}
+
+func TestIPMonitorShowUnmapsIPv4MappedAddress(t *testing.T) {
+	client := tests.New(t)
+	user, team := member(client, false)
+	ip := models.MonitoredIP{TeamID: team.ID, Kind: "ipv6", Address: "::ffff:198.18.0.20", LastStatus: "unknown"}
+	if err := model.Create(client.Context(), &ip); err != nil {
+		t.Fatal(err)
+	}
+	client.ActingAs(&user).Get("/monitored-ips/"+itoa(ip.ID)).AssertOK().
+		AssertProp("monitor.address", "198.18.0.20")
+}
+
+func TestIPReverseDNSMismatchShowsPtrLines(t *testing.T) {
+	client := tests.New(t)
+	user, team := member(client, false)
+	ip := models.MonitoredIP{TeamID: team.ID, Kind: "ipv4", Address: "198.18.0.13", LastStatus: "unknown"}
+	if err := model.Create(client.Context(), &ip); err != nil {
+		t.Fatal(err)
+	}
+	got := models.IPReverseDNSResultFrom(netip.MustParseAddr(ip.Address), dnsbl.FCrDNSResult{
+		Status: dnsbl.FCrDNSMismatch,
+		Names:  []string{"mail.example.com"},
+		Forwards: []dnsbl.FCrDNSForwardLookup{{
+			Name: "mail.example.com", Addrs: []netip.Addr{netip.MustParseAddr("198.18.0.99")},
+		}},
+	})
+	row := models.IPReverseDNS{MonitoredIPID: ip.ID, Result: db.NewJSON(got)}
+	if err := model.Create(client.Context(), &row); err != nil {
+		t.Fatal(err)
+	}
+	view := models.ReverseDNSViewFrom(&row)
+	client.ActingAs(&user).Get("/monitored-ips/"+itoa(ip.ID)).AssertOK().
+		AssertProp("reverse_dns.ptr_lines", view.PtrLines)
 }
 
 func TestIPReverseDNSMismatchIPv4AndIPv6(t *testing.T) {
@@ -268,7 +304,8 @@ func TestIPReverseDNSTruncatedPTRNames(t *testing.T) {
 	}
 	client.ActingAs(&user).Get("/monitored-ips/"+itoa(ip.ID)).AssertOK().
 		AssertProp("reverse_dns.status", "error").
-		AssertProp("reverse_dns.detail", "Only the first 10 PTR names were checked.").
+		AssertProp("reverse_dns.detail", view.Detail).
+		AssertProp("reverse_dns.partial_note", view.PartialNote).
 		AssertPropMissing("reverse_dns.error")
 }
 

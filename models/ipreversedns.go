@@ -147,7 +147,7 @@ func reverseDNSDetail(r IPReverseDNSResult, addr netip.Addr) string {
 	case string(dnsbl.FCrDNSError):
 		msg := r.Error
 		if msg == dnsbl.FCrDNSTruncatedReason() {
-			return ensurePeriod(msg)
+			return ensurePeriod(msg) + reverseDNSRetryAdvice
 		}
 		if msg == "" {
 			msg = "DNS lookup failed"
