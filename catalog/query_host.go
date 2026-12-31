@@ -51,24 +51,6 @@ func QueryHost(kind, zone, target string) (string, error) {
 	}
 }
 
-// ValidateTestTarget reports whether a saved test target fits the list kind.
-func ValidateTestTarget(kind, target string) error {
-	target = strings.TrimSpace(target)
-	switch kind {
-	case "ipv4", "ipv6":
-		if _, err := QueryHost(kind, "example.com", target); err != nil {
-			return fmt.Errorf("The :attribute must be a valid %s address for this list.", kind)
-		}
-	case "domain":
-		if !domainTestHostname(target) {
-			return fmt.Errorf("The :attribute must be a valid DNS name.")
-		}
-	default:
-		return fmt.Errorf("The :attribute must match the list kind.")
-	}
-	return nil
-}
-
 func domainTestHostname(value string) bool {
 	value = strings.ToLower(strings.TrimSpace(value))
 	if value == "" || len(value) > 253 || !strings.Contains(value, ".") || strings.Contains(value, "..") {

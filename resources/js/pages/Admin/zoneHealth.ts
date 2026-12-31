@@ -3,9 +3,22 @@ export type ZoneHealthList = {
     zone_health_reason?: string;
     zone_health_tested_at?: string | null;
     zone_health_skipped?: boolean;
+    zone_health_key_required?: boolean;
+    test_target: string;
     enabled: boolean;
     has_query_zone?: boolean;
+    zone?: string;
 };
+
+/** Two missed hourly runs (~2 hours). */
+export const ZONE_HEALTH_STALE_MS = 2 * 60 * 60 * 1000;
+
+export function zoneHealthIsStale(list: ZoneHealthList, now = Date.now()): boolean {
+    if (list.zone_health_skipped || !list.zone_health_tested_at) {
+        return false;
+    }
+    return now - Date.parse(list.zone_health_tested_at) > ZONE_HEALTH_STALE_MS;
+}
 
 export function zoneHealthSummary(
     list: ZoneHealthList,
@@ -19,43 +32,86 @@ export function zoneHealthSummary(
         return 'Zone health checks skip keyed lists until a query zone is saved.';
     }
     if (list.zone_health_status === 'unknown' || !list.zone_health_tested_at) {
-        return 'Not tested yet';
+        return 'Not tested yet. Zone health checks run hourly.';
     }
+    const target = displayTarget(list.test_target);
     const when = formatWhen(now - Date.parse(list.zone_health_tested_at));
     if (list.zone_health_status === 'healthy') {
-        return `Healthy: answered its test entry ${when}`;
+        return `Healthy: ${target} answered listed ${when}`;
     }
     if (list.zone_health_status === 'unhealthy') {
-        return `Unhealthy: ${unhealthyDetail(list.zone_health_reason)} · last checked ${when}`;
+        if (list.zone_health_reason === 'wildcard') {
+            return 'Unhealthy: answers listed for everything';
+        }
+        return `Unhealthy: ${target} ${unhealthyOutcome(list.zone_health_reason)} · ${when}`;
     }
-    return 'Not tested yet';
+    return 'Not tested yet. Zone health checks run hourly.';
 }
 
-export function unhealthyDetail(reason?: string): string {
+function unhealthyOutcome(reason?: string): string {
     switch (reason) {
         case 'clean':
-            return 'test entry came back clean';
+            return 'came back clean';
         case 'timeout':
-            return 'test lookup timed out';
+            return 'timed out';
         case 'error':
-            return 'test lookup errored';
+            return 'errored';
         case 'policy':
-            return 'test lookup was refused';
-        case 'wildcard':
-            return 'answers listed for everything';
+            return 'was refused';
         default:
-            return 'test entry did not come back listed';
+            return 'did not come back listed';
     }
+}
+
+export function zoneHealthStaleHelp(list: ZoneHealthList, now = Date.now()): string | null {
+    if (!zoneHealthIsStale(list, now)) {
+        return null;
+    }
+    return 'This result is more than 2 hours old. Wait for the next hourly check, or confirm the zone still answers correctly.';
 }
 
 export function zoneHealthHelp(list: ZoneHealthList): string | null {
-    if (list.zone_health_status !== 'unhealthy' || list.zone_health_skipped) {
+    if (list.zone_health_skipped) {
         return null;
     }
-    if (list.zone_health_reason === 'wildcard') {
-        return 'This zone is listing every probe, including addresses that should stay clean. Treat its hit as unreliable until the operator fixes the list.';
+    if (list.zone_health_status === 'healthy') {
+        return null;
     }
-    return 'This list’s monitor results show list trouble, not a clean IP or domain. Check the API key or query access, try another resolver, or turn the list off until the operator fixes the zone.';
+    if (list.zone_health_status !== 'unhealthy') {
+        return null;
+    }
+    const keyed = Boolean(list.zone_health_key_required);
+    switch (list.zone_health_reason) {
+        case 'wildcard':
+            return 'Every monitor on this list will read as listed until the list is fixed or turned off.';
+        case 'clean':
+            return 'The test target is not listed on this zone. Confirm the target with the list operator or choose a documented test entry.';
+        case 'timeout':
+            if (keyed) {
+                return 'The lookup timed out. Confirm the query zone and API key, then try another resolver if DNS to the zone is slow.';
+            }
+            return 'The lookup timed out. Try another resolver or check that DNS can reach this zone.';
+        case 'error':
+            if (keyed) {
+                return 'The lookup failed. Check the public zone, query zone, and API key, then try again.';
+            }
+            return 'The lookup failed. Check the zone name and try again.';
+        case 'policy':
+            if (keyed) {
+                return 'The zone refused the lookup. Confirm the query zone and API key match what the operator documents.';
+            }
+            return 'The zone refused the lookup. The list may be blocking your resolver or query pattern.';
+        default:
+            if (keyed) {
+                return 'The test probe did not behave as expected. Check the query zone and API key, or turn the list off until the operator fixes the zone.';
+            }
+            return 'The test probe did not behave as expected. Try another resolver or turn the list off until the operator fixes the zone.';
+    }
+}
+
+function displayTarget(target: string): string {
+    const trimmed = target.trim();
+    return trimmed || 'test entry';
 }
 
 function formatRelativeTime(ms: number): string {

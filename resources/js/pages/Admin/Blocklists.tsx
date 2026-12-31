@@ -12,7 +12,7 @@ import {
 } from 'react';
 
 import ConfirmDelete from '../../components/ConfirmDelete';
-import { zoneHealthHelp, zoneHealthSummary } from './zoneHealth';
+import { zoneHealthHelp, zoneHealthStaleHelp, zoneHealthSummary } from './zoneHealth';
 import ConfirmSubmit from '../../components/ConfirmSubmit';
 import { pageLayout } from '../../components/Layout';
 import TimeCell from '../../components/TimeCell';
@@ -29,6 +29,7 @@ type List = {
     zone_health_reason: string;
     zone_health_tested_at: string | null;
     zone_health_skipped: boolean;
+    zone_health_key_required?: boolean;
     has_query_zone: boolean;
     query_label: string;
     delist_url: string;
@@ -1135,6 +1136,7 @@ function ListGroup({
 function ZoneHealthLine({ list }: { list: List }) {
     const summary = zoneHealthSummary(list);
     const help = zoneHealthHelp(list);
+    const stale = zoneHealthStaleHelp(list);
     const tone =
         list.zone_health_status === 'healthy'
             ? 'text-emerald-800 dark:text-emerald-300'
@@ -1144,6 +1146,9 @@ function ZoneHealthLine({ list }: { list: List }) {
     return (
         <div className="mt-2 flex max-w-[56ch] flex-col gap-1">
             <p className={`text-base text-pretty sm:text-sm ${tone}`}>{summary}</p>
+            {stale ? (
+                <p className="text-base text-pretty text-amber-800 sm:text-sm dark:text-amber-300">{stale}</p>
+            ) : null}
             {help ? (
                 <p className="text-base text-pretty text-stone-600 sm:text-sm dark:text-stone-400">{help}</p>
             ) : null}

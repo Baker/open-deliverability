@@ -256,6 +256,72 @@ func TestZoneHealthJobRecordsCleanTimeoutAndPolicy(t *testing.T) {
 	}
 }
 
+func TestBlocklistTestTargetValidationRejectsNegativeProbes(t *testing.T) {
+	client := tests.New(t)
+	admin, _ := member(client, true)
+	psbl, err := model.Query[models.Blocklist]().WhereEq("zone", "psbl.surriel.com").WhereEq("kind", "ipv4").First(client.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, target := range []string{"127.0.0.1", "::ffff:7f00:1", "INVALID"} {
+		kind := psbl.Kind
+		if target == "INVALID" {
+			surbl, err := model.Query[models.Blocklist]().WhereEq("zone", "multi.surbl.org").WhereEq("kind", "domain").First(client.Context())
+			if err != nil {
+				t.Fatal(err)
+			}
+			psbl = surbl
+			kind = surbl.Kind
+		}
+		values := url.Values{
+			"name":        {psbl.Name},
+			"zone":        {psbl.Zone},
+			"kind":        {kind},
+			"test_target": {target},
+		}
+		client.ActingAs(&admin).Post("/admin/blocklists/"+itoa(psbl.ID)+"/edit", values).
+			AssertInvalidIn("edit-"+itoa(psbl.ID), "test_target")
+	}
+}
+
+func TestChangingTestTargetReprobesZoneHealth(t *testing.T) {
+	client := tests.New(t)
+	psbl, err := model.Query[models.Blocklist]().WhereEq("zone", "psbl.surriel.com").WhereEq("kind", "ipv4").First(client.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	reason := models.ZoneHealthReasonClean
+	if err := model.Update(client.Context(), &psbl, db.Values{
+		"zone_health_status":    models.ZoneHealthUnhealthy,
+		"zone_health_reason":    reason,
+		"zone_health_tested_at": date.Now(client.Context()),
+	}); err != nil {
+		t.Fatal(err)
+	}
+	host, err := catalog.QueryHost(psbl.Kind, psbl.Zone, "127.0.0.2")
+	if err != nil {
+		t.Fatal(err)
+	}
+	negative, err := catalog.QueryHost(psbl.Kind, psbl.Zone, catalog.NegativeTestTarget(psbl.Zone, psbl.Kind))
+	if err != nil {
+		t.Fatal(err)
+	}
+	services.From(client.Context()).DNS = mapDNS{hosts: map[string][]netip.Addr{
+		host:     {netip.MustParseAddr("127.0.0.2")},
+		negative: {},
+	}}
+	if err := model.Update(client.Context(), &psbl, db.Values{"test_target": "127.0.0.2"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := actions.ProbeZoneHealth(client.Context(), &psbl); err != nil {
+		t.Fatal(err)
+	}
+	stored, err := model.Find[models.Blocklist](client.Context(), psbl.ID)
+	if err != nil || stored.ZoneHealthStatus != models.ZoneHealthHealthy || stored.ZoneHealthTestedAt == nil {
+		t.Fatalf("reprobed = %#v err=%v", stored, err)
+	}
+}
+
 func TestBlocklistTestTargetValidationRejectsWrongAddressFamily(t *testing.T) {
 	client := tests.New(t)
 	admin, _ := member(client, true)

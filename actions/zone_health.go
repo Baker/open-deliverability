@@ -73,33 +73,45 @@ func policyReturnCode(code string) bool {
 	return b[0] == 127 && b[1] == 255 && b[2] == 255
 }
 
+// ProbeZoneHealth runs the positive and negative probes for one list and stores the result.
+func ProbeZoneHealth(ctx context.Context, list *models.Blocklist) error {
+	if SkipsZoneHealth(*list) {
+		return model.Update(ctx, list, db.Values{
+			"zone_health_status":    models.ZoneHealthUnknown,
+			"zone_health_reason":    nil,
+			"zone_health_tested_at": nil,
+		})
+	}
+	target := strings.TrimSpace(list.TestTarget)
+	if target == "" {
+		target = catalog.DefaultTestTarget(list.Zone, list.Kind)
+	}
+	positive := QueryList(ctx, *list, target)
+	negative := QueryList(ctx, *list, catalog.NegativeTestTarget(list.Zone, list.Kind))
+	status, reason := ClassifyZoneHealthProbes(list.Zone, positive, negative)
+	now := date.Now(ctx)
+	values := db.Values{
+		"zone_health_status":    status,
+		"zone_health_reason":    reason,
+		"zone_health_tested_at": now,
+	}
+	if list.TestTarget == "" {
+		values["test_target"] = target
+	}
+	return model.Update(ctx, list, values)
+}
+
 // CheckZoneHealth probes every enabled list and stores zone-health status.
 func CheckZoneHealth(ctx context.Context) error {
 	lists, err := model.Query[models.Blocklist]().Get(ctx)
 	if err != nil {
 		return err
 	}
-	now := date.Now(ctx)
 	for _, list := range lists {
 		if SkipsZoneHealth(list) {
 			continue
 		}
-		target := strings.TrimSpace(list.TestTarget)
-		if target == "" {
-			target = catalog.DefaultTestTarget(list.Zone, list.Kind)
-		}
-		positive := QueryList(ctx, list, target)
-		negative := QueryList(ctx, list, catalog.NegativeTestTarget(list.Zone, list.Kind))
-		status, reason := ClassifyZoneHealthProbes(list.Zone, positive, negative)
-		values := db.Values{
-			"zone_health_status":    status,
-			"zone_health_reason":    reason,
-			"zone_health_tested_at": now,
-		}
-		if list.TestTarget == "" {
-			values["test_target"] = target
-		}
-		if err := model.Update(ctx, &list, values); err != nil {
+		if err := ProbeZoneHealth(ctx, &list); err != nil {
 			return err
 		}
 	}

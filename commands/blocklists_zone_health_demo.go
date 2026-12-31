@@ -3,6 +3,7 @@ package commands
 import (
 	"context"
 	"fmt"
+	"time"
 
 	"go.laravel.com/config"
 	"go.laravel.com/console"
@@ -26,13 +27,15 @@ func (*BlocklistsZoneHealthDemo) Run(ctx context.Context, c *console.Console) er
 		return fmt.Errorf("blocklists:zone-health-demo only runs when APP_ENV is local")
 	}
 	now := date.Now(ctx)
+	stale := now.Add(-3 * time.Hour)
 	type row struct {
-		zone   string
-		kind   string
-		status string
-		reason *string
-		skip   bool
-		off    bool
+		zone      string
+		kind      string
+		status    string
+		reason    *string
+		skip      bool
+		off       bool
+		testedAt  *time.Time
 	}
 	clean := models.ZoneHealthReasonClean
 	timeout := models.ZoneHealthReasonTimeout
@@ -44,7 +47,7 @@ func (*BlocklistsZoneHealthDemo) Run(ctx context.Context, c *console.Console) er
 		{zone: "zen.spamhaus.org", kind: "ipv6", status: models.ZoneHealthHealthy},
 		{zone: "dnsbl.dronebl.org", kind: "ipv4", status: models.ZoneHealthUnhealthy, reason: &wildcard},
 		{zone: "bl.spamcop.net", kind: "ipv4", status: models.ZoneHealthUnhealthy, reason: &clean},
-		{zone: "b.barracudacentral.org", kind: "ipv4", status: models.ZoneHealthUnhealthy, reason: &timeout},
+		{zone: "b.barracudacentral.org", kind: "ipv4", status: models.ZoneHealthUnhealthy, reason: &timeout, testedAt: &stale},
 		{zone: "psbl.surriel.com", kind: "ipv4", status: models.ZoneHealthUnhealthy, reason: &errReason},
 		{zone: "multi.uribl.com", kind: "domain", status: models.ZoneHealthUnhealthy, reason: &policy},
 		{zone: "multi.surbl.org", kind: "domain", status: models.ZoneHealthUnknown},
@@ -62,7 +65,11 @@ func (*BlocklistsZoneHealthDemo) Run(ctx context.Context, c *console.Console) er
 			"zone_health_tested_at": nil,
 		}
 		if scenario.status != models.ZoneHealthUnknown && !scenario.skip {
-			values["zone_health_tested_at"] = now
+			tested := now
+			if scenario.testedAt != nil {
+				tested = *scenario.testedAt
+			}
+			values["zone_health_tested_at"] = tested
 		}
 		if scenario.off {
 			values["enabled"] = false

@@ -201,22 +201,23 @@ func httpLink(text string) bool {
 }
 
 type listRow struct {
-	ID                 int64      `json:"id"`
-	Name               string     `json:"name"`
-	Zone               string     `json:"zone"`
-	Kind               string     `json:"kind"`
-	Enabled            bool       `json:"enabled"`
-	TestTarget         string     `json:"test_target"`
-	ZoneHealthStatus   string     `json:"zone_health_status"`
-	ZoneHealthReason   string     `json:"zone_health_reason"`
-	ZoneHealthTestedAt *time.Time `json:"zone_health_tested_at"`
-	ZoneHealthSkipped  bool       `json:"zone_health_skipped"`
-	HasQueryZone       bool       `json:"has_query_zone"`
-	QueryLabel         string     `json:"query_label"`
-	DelistURL          string     `json:"delist_url"`
-	Queries            int        `json:"queries"`
-	Errors             int        `json:"errors"`
-	AverageMS          int        `json:"average_ms"`
+	ID                    int64      `json:"id"`
+	Name                  string     `json:"name"`
+	Zone                  string     `json:"zone"`
+	Kind                  string     `json:"kind"`
+	Enabled               bool       `json:"enabled"`
+	TestTarget            string     `json:"test_target"`
+	ZoneHealthStatus      string     `json:"zone_health_status"`
+	ZoneHealthReason      string     `json:"zone_health_reason"`
+	ZoneHealthTestedAt    *time.Time `json:"zone_health_tested_at"`
+	ZoneHealthSkipped     bool       `json:"zone_health_skipped"`
+	ZoneHealthKeyRequired bool       `json:"zone_health_key_required"`
+	HasQueryZone          bool       `json:"has_query_zone"`
+	QueryLabel            string     `json:"query_label"`
+	DelistURL             string     `json:"delist_url"`
+	Queries               int        `json:"queries"`
+	Errors                int        `json:"errors"`
+	AverageMS             int        `json:"average_ms"`
 }
 
 type problemRow struct {
@@ -258,7 +259,8 @@ func Index(r *web.Request) *web.Response {
 			ID: list.ID, Name: list.Name, Zone: list.Zone, Kind: list.Kind, Enabled: list.Enabled,
 			TestTarget: list.TestTarget, ZoneHealthStatus: list.ZoneHealthStatus, ZoneHealthTestedAt: list.ZoneHealthTestedAt,
 			HasQueryZone: hasQueryZone(list.QueryZone), QueryLabel: queryLabel(list.Zone, list.QueryZone), DelistURL: textOf(list.DelistURL),
-			ZoneHealthSkipped: actions.SkipsZoneHealth(list),
+			ZoneHealthSkipped:     actions.SkipsZoneHealth(list),
+			ZoneHealthKeyRequired: catalog.KeyRequired(list.Zone),
 		}
 		if list.ZoneHealthReason != nil {
 			row.ZoneHealthReason = *list.ZoneHealthReason
@@ -366,8 +368,18 @@ func Edit(r *web.Request) *web.Response {
 	} else if form.ClearQueryZone {
 		values["query_zone"] = nil
 	}
+	testTargetChanged := form.TestTarget != list.TestTarget
 	if err := model.Update(r, &list, values); err != nil {
 		return web.Fail(err)
+	}
+	if testTargetChanged {
+		stored, err := model.Find[models.Blocklist](r, list.ID)
+		if err != nil {
+			return web.Fail(err)
+		}
+		if err := actions.ProbeZoneHealth(r, &stored); err != nil {
+			return web.Fail(err)
+		}
 	}
 	if err := actions.RefreshLastStatus(r); err != nil {
 		return web.Fail(err)

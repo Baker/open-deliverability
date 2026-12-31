@@ -57,6 +57,7 @@ const list = {
     zone_health_reason: '',
     zone_health_tested_at: null,
     zone_health_skipped: false,
+    zone_health_key_required: false,
     has_query_zone: false,
     query_label: '',
     delist_url: '',

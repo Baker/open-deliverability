@@ -15,6 +15,7 @@ const quiet = {
     zone_health_reason: '',
     zone_health_tested_at: null as string | null,
     zone_health_skipped: false,
+    zone_health_key_required: false,
     has_query_zone: false,
     query_label: '',
     delist_url: '',
@@ -37,6 +38,7 @@ function page(overrides: Partial<ListFixture> = {}, extra: Partial<ListFixture> 
         zone_health_reason: '',
         zone_health_tested_at: null as string | null,
         zone_health_skipped: false,
+        zone_health_key_required: false,
         has_query_zone: false,
         query_label: '',
         delist_url: '',
@@ -76,6 +78,7 @@ describe('blocklist admin', () => {
             zone_health_reason: '',
             zone_health_tested_at: null as string | null,
             zone_health_skipped: false,
+            zone_health_key_required: false,
             has_query_zone: false,
             query_label: '',
             delist_url: '',
@@ -119,8 +122,8 @@ describe('blocklist admin', () => {
             zone_health_reason: 'clean',
             zone_health_tested_at: '2026-01-01T11:00:00Z',
         });
-        expect(bad).toContain('Unhealthy: test entry came back clean');
-        expect(bad).toContain('monitor results show list trouble');
+        expect(bad).toContain('Unhealthy: 127.0.0.2 came back clean');
+        expect(bad).toContain('not listed on this zone');
         expect(page({ zone_health_skipped: true, enabled: false })).toContain('turned off');
     });
 

@@ -1,15 +1,23 @@
 import { describe, expect, it } from 'vitest';
 
-import { unhealthyDetail, zoneHealthHelp, zoneHealthSummary } from './zoneHealth';
+import {
+    ZONE_HEALTH_STALE_MS,
+    zoneHealthHelp,
+    zoneHealthIsStale,
+    zoneHealthStaleHelp,
+    zoneHealthSummary,
+} from './zoneHealth';
 
 const base = {
     enabled: true,
+    test_target: '127.0.0.2',
     zone_health_status: 'unknown',
-    zone_health_tested_at: null,
+    zone_health_tested_at: null as string | null,
+    zone_health_key_required: false,
 };
 
 describe('zone health copy', () => {
-    it('describes healthy, unhealthy, unknown, and skipped states', () => {
+    it('describes healthy, unhealthy, unknown, skipped, wildcard, and stale states', () => {
         const now = Date.parse('2026-01-01T12:00:00Z');
         expect(
             zoneHealthSummary(
@@ -17,7 +25,15 @@ describe('zone health copy', () => {
                 now,
                 () => '12 minutes ago',
             ),
-        ).toBe('Healthy: answered its test entry 12 minutes ago');
+        ).toBe('Healthy: 127.0.0.2 answered listed 12 minutes ago');
+        expect(
+            zoneHealthSummary({
+                ...base,
+                zone_health_status: 'unhealthy',
+                zone_health_reason: 'wildcard',
+                zone_health_tested_at: '2026-01-01T11:00:00Z',
+            }),
+        ).toBe('Unhealthy: answers listed for everything');
         expect(
             zoneHealthSummary(
                 {
@@ -29,27 +45,33 @@ describe('zone health copy', () => {
                 now,
                 () => 'an hour ago',
             ),
-        ).toBe('Unhealthy: test entry came back clean · last checked an hour ago');
-        expect(zoneHealthSummary({ ...base })).toBe('Not tested yet');
+        ).toBe('Unhealthy: 127.0.0.2 came back clean · an hour ago');
+        expect(zoneHealthSummary({ ...base })).toContain('Not tested yet');
+        expect(zoneHealthSummary({ ...base })).toContain('hourly');
         expect(zoneHealthSummary({ ...base, zone_health_skipped: true, enabled: false })).toContain('turned off');
-        expect(zoneHealthSummary({ ...base, zone_health_skipped: true, enabled: true })).toContain('query zone');
+        const staleAt = new Date(now - ZONE_HEALTH_STALE_MS - 60_000).toISOString();
+        expect(zoneHealthIsStale({ ...base, zone_health_tested_at: staleAt }, now)).toBe(true);
+        expect(zoneHealthStaleHelp({ ...base, zone_health_tested_at: staleAt }, now)).toMatch(/more than 2 hours old/);
     });
 
-    it('maps each unhealthy reason', () => {
-        expect(unhealthyDetail('clean')).toBe('test entry came back clean');
-        expect(unhealthyDetail('timeout')).toBe('test lookup timed out');
-        expect(unhealthyDetail('error')).toBe('test lookup errored');
-        expect(unhealthyDetail('policy')).toBe('test lookup was refused');
-        expect(unhealthyDetail('wildcard')).toBe('answers listed for everything');
-    });
-
-    it('explains unhealthy zones to operators', () => {
-        expect(zoneHealthHelp({ ...base, zone_health_status: 'healthy' })).toBeNull();
-        expect(zoneHealthHelp({ ...base, zone_health_status: 'unhealthy', zone_health_reason: 'timeout' })).toMatch(
-            /monitor results show list trouble/,
-        );
+    it('tailors unhealthy guidance by reason and keyed lists', () => {
         expect(zoneHealthHelp({ ...base, zone_health_status: 'unhealthy', zone_health_reason: 'wildcard' })).toMatch(
-            /listing every probe/,
+            /Every monitor on this list/,
         );
+        expect(zoneHealthHelp({ ...base, zone_health_status: 'unhealthy', zone_health_reason: 'clean' })).toMatch(
+            /not listed on this zone/,
+        );
+        expect(zoneHealthHelp({ ...base, zone_health_status: 'unhealthy', zone_health_reason: 'timeout' })).toMatch(
+            /timed out/,
+        );
+        expect(
+            zoneHealthHelp({
+                ...base,
+                zone_health_status: 'unhealthy',
+                zone_health_reason: 'timeout',
+                zone_health_key_required: true,
+            }),
+        ).toMatch(/API key/);
+        expect(zoneHealthHelp({ ...base, zone_health_status: 'healthy' })).toBeNull();
     });
 });

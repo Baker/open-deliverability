@@ -24,6 +24,22 @@ async function openCatalog(page, baseURL) {
     await page.getByRole('heading', { name: 'Blocklists' }).waitFor();
 }
 
+async function scrollListsIntoView(page) {
+    const lists = page.locator('#blocklists');
+    await lists.scrollIntoViewIfNeeded();
+    await page.evaluate(() => {
+        const el = document.getElementById('blocklists');
+        if (el) {
+            el.scrollIntoView({ block: 'start' });
+        }
+        window.scrollTo(0, document.body.scrollHeight);
+        if (el) {
+            el.scrollIntoView({ block: 'start' });
+        }
+    });
+    await page.waitForTimeout(300);
+}
+
 async function filterTo(page, query) {
     const box = page.getByRole('searchbox', { name: 'Filter lists' });
     await box.fill('');
@@ -43,30 +59,46 @@ async function rowShot(page, fileName, rowLabel, width) {
 
 async function fullShot(page, name, width) {
     const file = path.join(outDir, `${name}-${width}.png`);
+    await scrollListsIntoView(page);
     const main = page.locator('main').first();
     await main.waitFor({ state: 'visible' });
     await main.screenshot({ path: file });
     return file;
 }
 
-async function captureSet(browser, { baseURL, shots, fullPages = [] }) {
+async function captureRowShots(browser, { baseURL, shots }) {
     const page = await browser.newPage();
-    await page.setViewportSize({ width: shots[0]?.width ?? 1280, height: 900 });
     await login(page, baseURL);
     for (const width of [1280, 390]) {
         await page.setViewportSize({ width, height: 900 });
-        await openCatalog(page, baseURL);
-        for (const full of fullPages) {
-            await filterTo(page, '');
-            const file = await fullShot(page, full, width);
-            console.log('wrote', file);
-        }
         for (const { fileName, rowLabel, query } of shots) {
             await openCatalog(page, baseURL);
             await filterTo(page, query);
             const file = await rowShot(page, fileName, rowLabel, width);
             console.log('wrote', file);
         }
+    }
+    await page.close();
+}
+
+async function captureEditValidation(browser, baseURL) {
+    const page = await browser.newPage();
+    await login(page, baseURL);
+    for (const width of [1280, 390]) {
+        await page.setViewportSize({ width, height: 900 });
+        await openCatalog(page, baseURL);
+        await page.getByRole('button', { name: 'Add a list' }).click();
+        const dialog = page.locator('dialog[open]').last();
+        await dialog.locator('input[name="name"]').fill('Validation screenshot list');
+        await dialog.locator('select[name="kind"]').selectOption('ipv4');
+        await dialog.locator('input[name="zone"]').fill('screenshot.invalid.example');
+        await dialog.locator('input[name="test_target"]').fill('127.0.0.1');
+        await dialog.getByRole('button', { name: 'Add list' }).click();
+        await dialog.getByText(/must-not-be-listed/i).waitFor({ state: 'visible', timeout: 15_000 });
+        const file = path.join(outDir, `edit-test-target-validation-error-${width}.png`);
+        await dialog.screenshot({ path: file });
+        console.log('wrote', file);
+        await dialog.getByRole('button', { name: 'Cancel' }).click();
     }
     await page.close();
 }
@@ -79,10 +111,10 @@ async function main() {
 
     const rowShots = [
         { fileName: 'healthy-zen-ipv6', rowLabel: 'Spamhaus ZEN IPv6', query: 'Spamhaus ZEN IPv6' },
-        { fileName: 'unhealthy-wildcard-dronebl', rowLabel: 'DroneBL', query: 'DroneBL' },
+        { fileName: 'unhealthy-wildcard-dronebl', rowLabel: 'DroneBL', query: 'dnsbl.dronebl.org' },
         { fileName: 'healthy-zen', rowLabel: 'Spamhaus ZEN', query: 'Spamhaus ZEN' },
+        { fileName: 'stale-timeout-barracuda', rowLabel: 'Barracuda', query: 'Barracuda' },
         { fileName: 'unhealthy-clean-spamcop', rowLabel: 'SpamCop', query: 'SpamCop' },
-        { fileName: 'unhealthy-timeout-barracuda', rowLabel: 'Barracuda', query: 'Barracuda' },
         { fileName: 'unhealthy-error-psbl', rowLabel: 'PSBL', query: 'PSBL' },
         { fileName: 'unhealthy-policy-uribl', rowLabel: 'URIBL', query: 'multi.uribl.com' },
         { fileName: 'unknown-surbl', rowLabel: 'SURBL', query: 'SURBL' },
@@ -95,16 +127,25 @@ async function main() {
         await page.setViewportSize({ width, height: 900 });
         await login(page, beforeURL);
         await openCatalog(page, beforeURL);
-        await openCatalog(page, beforeURL);
+        await scrollListsIntoView(page);
         console.log('wrote', await fullShot(page, 'before', width));
         await page.close();
     }
 
-    await captureSet(browser, {
-        baseURL: afterURL,
-        shots: rowShots,
-        fullPages: ['zone-health-states'],
-    });
+    {
+        const page = await browser.newPage();
+        await login(page, afterURL);
+        for (const width of [1280, 390]) {
+            await page.setViewportSize({ width, height: 900 });
+            await openCatalog(page, afterURL);
+            await scrollListsIntoView(page);
+            console.log('wrote', await fullShot(page, 'zone-health-states', width));
+        }
+        await page.close();
+    }
+
+    await captureRowShots(browser, { baseURL: afterURL, shots: rowShots });
+    await captureEditValidation(browser, afterURL);
 
     await browser.close();
 }
