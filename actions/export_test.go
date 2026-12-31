@@ -23,6 +23,14 @@ func MarkSuppressedForTest(ctx context.Context, events []models.ListingEvent, no
 	return markSuppressed(ctx, events, now)
 }
 
+func ListingScopeIncludesForTest(ctx context.Context, team models.Team, event models.ListingEvent) (bool, error) {
+	scope, err := loadListingAlertScope(ctx, team)
+	if err != nil {
+		return false, err
+	}
+	return scope.includes(event), nil
+}
+
 func ReleaseListingEventClaimsForTest(ctx context.Context, ids []int64) error {
 	return releaseListingEventClaims(ctx, ids)
 }

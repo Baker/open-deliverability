@@ -39,6 +39,17 @@ func TestListingAlertScopeIncludes(t *testing.T) {
 	if ipScope.includes(models.ListingEvent{TargetType: "other", TargetID: 1}) {
 		t.Fatal("unknown target type")
 	}
+
+	domainOnly := listingAlertScope{
+		mode:      models.ListingAlertScopeSelected,
+		domainIDs: map[int64]struct{}{9: {}},
+	}
+	if domainOnly.includes(models.ListingEvent{TargetType: models.MonitoredIP{}.MorphName(), TargetID: 9}) {
+		t.Fatal("ip id should not match domain-only scope")
+	}
+	if !domainOnly.includes(models.ListingEvent{TargetType: models.MonitoredDomain{}.MorphName(), TargetID: 9}) {
+		t.Fatal("domain in domain-only scope")
+	}
 }
 
 func TestPartitionListingEventsByScope(t *testing.T) {
