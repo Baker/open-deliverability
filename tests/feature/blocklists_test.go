@@ -540,9 +540,10 @@ func TestACreatedListIsQueried(t *testing.T) {
 	client := tests.New(t)
 	admin, team := member(client, true)
 	client.ActingAs(&admin).Post("/admin/blocklists", url.Values{
-		"name": {"Example"},
-		"kind": {"ipv4"},
-		"zone": {"bl.example.test"},
+		"name":        {"Example"},
+		"kind":        {"ipv4"},
+		"zone":        {"bl.example.test"},
+		"test_target": {"127.0.0.2"},
 	}).AssertRedirect("/admin/blocklists")
 
 	list, err := model.Query[models.Blocklist]().WhereEq("zone", "bl.example.test").First(client.Context())
@@ -642,11 +643,12 @@ func TestAnAdminCanEditAndDeleteABlockList(t *testing.T) {
 		t.Fatal(err)
 	}
 	client.ActingAs(&admin).Post("/admin/blocklists/"+itoa(psbl.ID)+"/edit", url.Values{
-		"name":       {"PSBL renamed"},
-		"kind":       {"ipv4"},
-		"zone":       {"psbl.surriel.com"},
-		"query_zone": {"paid.psbl.surriel.com"},
-		"delist_url": {"https://psbl.org/remove?ip={target}"},
+		"name":        {"PSBL renamed"},
+		"kind":        {"ipv4"},
+		"zone":        {"psbl.surriel.com"},
+		"test_target": {"127.0.0.2"},
+		"query_zone":  {"paid.psbl.surriel.com"},
+		"delist_url":  {"https://psbl.org/remove?ip={target}"},
 	}).AssertRedirect("/admin/blocklists")
 	stored, err := model.Find[models.Blocklist](client.Context(), psbl.ID)
 	if err != nil || stored.Name != "PSBL renamed" || stored.QueryZone == nil || stored.QueryZone.Value != "paid.psbl.surriel.com" {
@@ -661,26 +663,29 @@ func TestAnAdminCanEditAndDeleteABlockList(t *testing.T) {
 		AssertDontSee("Uses a query zone").
 		AssertInertia("Admin/Blocklists")
 	client.ActingAs(&admin).Post("/admin/blocklists/"+itoa(psbl.ID)+"/edit", url.Values{
-		"name":       {"PSBL renamed"},
-		"kind":       {"ipv4"},
-		"zone":       {"psbl.surriel.com"},
-		"delist_url": {"https://psbl.org/remove?ip={target}"},
+		"name":        {"PSBL renamed"},
+		"kind":        {"ipv4"},
+		"zone":        {"psbl.surriel.com"},
+		"test_target": {"127.0.0.2"},
+		"delist_url":  {"https://psbl.org/remove?ip={target}"},
 	}).AssertRedirect("/admin/blocklists")
 	kept, err := model.Find[models.Blocklist](client.Context(), psbl.ID)
 	if err != nil || kept.QueryZone == nil || kept.QueryZone.Value != "paid.psbl.surriel.com" {
 		t.Fatalf("blank edit = %+v err=%v", kept, err)
 	}
 	client.From("/admin/blocklists").ActingAs(&admin).Post("/admin/blocklists/"+itoa(psbl.ID)+"/edit", url.Values{
-		"name":       {"PSBL renamed"},
-		"kind":       {"ipv4"},
-		"zone":       {"psbl.surriel.com"},
-		"query_zone": {"not a zone"},
+		"name":        {"PSBL renamed"},
+		"kind":        {"ipv4"},
+		"zone":        {"psbl.surriel.com"},
+		"test_target": {"127.0.0.2"},
+		"query_zone":  {"not a zone"},
 	}).AssertInvalidIn("edit-"+itoa(psbl.ID), "query_zone").
 		AssertSessionMissingInput("query_zone")
 	client.ActingAs(&admin).Post("/admin/blocklists/"+itoa(psbl.ID)+"/edit", url.Values{
 		"name":             {"PSBL renamed"},
 		"kind":             {"ipv4"},
 		"zone":             {"psbl.surriel.com"},
+		"test_target":      {"127.0.0.2"},
 		"clear_query_zone": {"on"},
 		"delist_url":       {""},
 	}).AssertRedirect("/admin/blocklists")
@@ -713,16 +718,18 @@ func TestADuplicateZoneAndKindIsRejected(t *testing.T) {
 	client := tests.New(t)
 	admin, _ := member(client, true)
 	client.ActingAs(&admin).Post("/admin/blocklists", url.Values{
-		"name": {"Again"},
-		"kind": {"ipv4"},
-		"zone": {"zen.spamhaus.org"},
+		"name":        {"Again"},
+		"kind":        {"ipv4"},
+		"zone":        {"zen.spamhaus.org"},
+		"test_target": {"127.0.0.2"},
 	}).AssertInvalidIn("create", "zone")
 	client.ActingAs(&admin).Post("/admin/blocklists", url.Values{
-		"name":       {"Bad"},
-		"kind":       {"ipv4"},
-		"zone":       {"bl.bad.test"},
-		"delist_url": {"javascript:alert(1)"},
-		"query_zone": {"not a zone"},
+		"name":        {"Bad"},
+		"kind":        {"ipv4"},
+		"zone":        {"bl.bad.test"},
+		"test_target": {"127.0.0.2"},
+		"delist_url":  {"javascript:alert(1)"},
+		"query_zone":  {"not a zone"},
 	}).AssertInvalidIn("create", "delist_url", "query_zone")
 
 	spamcop, err := model.Query[models.Blocklist]().WhereEq("zone", "bl.spamcop.net").First(client.Context())
@@ -730,9 +737,10 @@ func TestADuplicateZoneAndKindIsRejected(t *testing.T) {
 		t.Fatal(err)
 	}
 	client.ActingAs(&admin).Post("/admin/blocklists/"+itoa(spamcop.ID)+"/edit", url.Values{
-		"name": {"SpamCop"},
-		"kind": {"ipv4"},
-		"zone": {"zen.spamhaus.org"},
+		"name":        {"SpamCop"},
+		"kind":        {"ipv4"},
+		"zone":        {"zen.spamhaus.org"},
+		"test_target": {"127.0.0.2"},
 	}).AssertInvalidIn("edit-"+itoa(spamcop.ID), "zone")
 }
 
@@ -743,7 +751,7 @@ func TestARegularUserCannotChangeTheCatalog(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	fields := url.Values{"name": {"Nope"}, "kind": {"ipv4"}, "zone": {"bl.nope.test"}}
+	fields := url.Values{"name": {"Nope"}, "kind": {"ipv4"}, "zone": {"bl.nope.test"}, "test_target": {"127.0.0.2"}}
 	client.ActingAs(&user).Post("/admin/blocklists", fields).AssertForbidden()
 	client.ActingAs(&user).Post("/admin/blocklists/"+itoa(list.ID)+"/edit", fields).AssertForbidden()
 	client.ActingAs(&user).Delete("/admin/blocklists/" + itoa(list.ID)).AssertForbidden()

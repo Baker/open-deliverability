@@ -12,6 +12,7 @@ import {
 } from 'react';
 
 import ConfirmDelete from '../../components/ConfirmDelete';
+import { zoneHealthHelp, zoneHealthStaleHelp, zoneHealthSummaryParts } from './zoneHealth';
 import ConfirmSubmit from '../../components/ConfirmSubmit';
 import { pageLayout } from '../../components/Layout';
 import TimeCell from '../../components/TimeCell';
@@ -23,6 +24,12 @@ type List = {
     zone: string;
     kind: string;
     enabled: boolean;
+    test_target: string;
+    zone_health_status: string;
+    zone_health_reason: string;
+    zone_health_tested_at: string | null;
+    zone_health_skipped: boolean;
+    zone_health_key_required?: boolean;
     has_query_zone: boolean;
     query_label: string;
     delist_url: string;
@@ -916,13 +923,29 @@ function AddBody({
     );
 }
 
+export function testTargetFieldHelp(kind: string): string {
+    switch (kind) {
+        case 'ipv6':
+            return 'Use ::ffff:7f00:2 (RFC 5782 test entry).';
+        case 'domain':
+            return "Use the list operator's documented test domain, or TEST.";
+        default:
+            return 'Use 127.0.0.2 (RFC 5782 test entry).';
+    }
+}
+
 function ListFields({
     list,
     errors,
 }: {
     list?: List;
-    errors: Partial<Record<'name' | 'kind' | 'zone' | 'query_zone' | 'delist_url', string>>;
+    errors: Partial<Record<'name' | 'kind' | 'zone' | 'test_target' | 'query_zone' | 'delist_url', string>>;
 }) {
+    const [kind, setKind] = useState(list?.kind ?? 'ipv4');
+    useEffect(() => {
+        setKind(list?.kind ?? 'ipv4');
+    }, [list?.id, list?.kind]);
+
     return (
         <>
             <label className="grid gap-1 text-base sm:text-sm">
@@ -936,6 +959,7 @@ function ListFields({
                     <select
                         name="kind"
                         defaultValue={list?.kind ?? 'ipv4'}
+                        onChange={(event) => setKind(event.currentTarget.value)}
                         className={`${fieldClass} col-span-full row-start-1 appearance-none pr-8`}
                     >
                         <option value="ipv4">IPv4</option>
@@ -959,6 +983,14 @@ function ListFields({
                 Public zone
                 <input name="zone" type="text" defaultValue={list?.zone} className={fieldClass} />
                 {errors.zone && <p className="text-red-700 dark:text-red-300">{errors.zone}</p>}
+            </label>
+            <label className="grid gap-1 text-base sm:text-sm">
+                Zone health test target
+                <input name="test_target" type="text" defaultValue={list?.test_target} className={fieldClass} />
+                <p className="text-base text-pretty text-stone-500 sm:text-sm dark:text-stone-400">
+                    {testTargetFieldHelp(kind)}
+                </p>
+                {errors.test_target && <p className="text-red-700 dark:text-red-300">{errors.test_target}</p>}
             </label>
             <label className="grid gap-1 text-base sm:text-sm">
                 Query zone
@@ -1084,6 +1116,7 @@ function ListGroup({
                             >
                                 {list.query_label || list.zone}
                             </p>
+                            <ZoneHealthLine list={list} />
                         </div>
                         <div className="flex flex-col gap-4 @min-[36rem]:flex-row @min-[36rem]:items-center">
                             <ListMetrics list={list} />
@@ -1114,6 +1147,37 @@ function ListGroup({
                 ))}
             </ul>
         </section>
+    );
+}
+
+function ZoneHealthLine({ list }: { list: List }) {
+    const { body, when, whenSeparator } = zoneHealthSummaryParts(list);
+    const help = zoneHealthHelp(list);
+    const stale = zoneHealthStaleHelp(list);
+    const tone =
+        list.zone_health_status === 'healthy'
+            ? 'text-emerald-800 dark:text-emerald-300'
+            : list.zone_health_status === 'unhealthy'
+              ? 'text-red-800 dark:text-red-300'
+              : 'text-stone-600 dark:text-stone-400';
+    return (
+        <div className="mt-2 flex max-w-[56ch] flex-col gap-1">
+            <p className={`text-base text-pretty sm:text-sm ${tone}`}>
+                <span>{body}</span>
+                {when ? (
+                    <span>
+                        {whenSeparator}
+                        {when}
+                    </span>
+                ) : null}
+            </p>
+            {stale ? (
+                <p className="text-base text-pretty text-amber-800 sm:text-sm dark:text-amber-300">{stale}</p>
+            ) : null}
+            {help ? (
+                <p className="text-base text-pretty text-stone-600 sm:text-sm dark:text-stone-400">{help}</p>
+            ) : null}
+        </div>
     );
 }
 
@@ -1235,7 +1299,7 @@ function EditBody({
     formId,
 }: {
     list: List;
-    errors: Partial<Record<'name' | 'kind' | 'zone' | 'query_zone' | 'delist_url', string>>;
+    errors: Partial<Record<'name' | 'kind' | 'zone' | 'test_target' | 'query_zone' | 'delist_url', string>>;
     processing: boolean;
     dialog: RefObject<HTMLDialogElement | null>;
     formId: string;

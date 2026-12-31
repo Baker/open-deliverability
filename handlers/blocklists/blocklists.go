@@ -20,6 +20,7 @@ import (
 	"go.laravel.com/web"
 
 	"app/actions"
+	"app/catalog"
 	"app/dnsbl"
 	"app/models"
 )
@@ -36,6 +37,7 @@ type ListForm struct {
 	Name           string  `json:"name"`
 	Zone           string  `json:"zone"`
 	Kind           string  `json:"kind"`
+	TestTarget     string  `json:"test_target"`
 	QueryZone      *string `json:"query_zone"`
 	ClearQueryZone bool    `json:"clear_query_zone"`
 	DelistURL      *string `json:"delist_url"`
@@ -51,6 +53,7 @@ func (f *ListForm) Rules(r *web.Request) (validation.Rules, error) {
 		rule.Field(&f.Name, rule.Required, rule.Max(255)),
 		rule.Field(&f.Kind, rule.Required, rule.In("ipv4", "ipv6", "domain")),
 		rule.Field(&f.Zone, rule.Required, rule.Max(255), unique),
+		rule.Field(&f.TestTarget, rule.Required, rule.Max(255), testTarget{kind: f.Kind}),
 		rule.Field(&f.QueryZone, rule.Max(255), dnsZone{}),
 		rule.Field(&f.DelistURL, rule.Max(2000), delistURL{}),
 	), nil
@@ -60,6 +63,10 @@ func (f *ListForm) normalize() {
 	f.Name = strings.TrimSpace(f.Name)
 	f.Zone = strings.Trim(strings.ToLower(strings.TrimSpace(f.Zone)), ".")
 	f.Kind = strings.ToLower(strings.TrimSpace(f.Kind))
+	f.TestTarget = strings.TrimSpace(f.TestTarget)
+	if f.TestTarget == "" && f.Zone != "" && f.Kind != "" {
+		f.TestTarget = catalog.DefaultTestTarget(f.Zone, f.Kind)
+	}
 	f.QueryZone = normalizeZone(f.QueryZone)
 	if f.DelistURL != nil {
 		link := strings.TrimSpace(*f.DelistURL)
@@ -80,6 +87,34 @@ func normalizeZone(value *string) *string {
 		return nil
 	}
 	return &zone
+}
+
+type testTarget struct {
+	kind string
+}
+
+func (v testTarget) Validate(_ context.Context, field validation.Field) error {
+	target := strings.TrimSpace(fieldText(field))
+	if catalog.IsNegativeProbeTarget(target) {
+		return field.Fail("The test target must not be a must-not-be-listed probe (for example 127.0.0.1, ::ffff:7f00:1, or INVALID).")
+	}
+	if err := catalog.ValidateTestTarget(v.kind, target); err != nil {
+		return field.Fail(testTargetValidationMessage(v.kind))
+	}
+	return nil
+}
+
+func testTargetValidationMessage(kind string) string {
+	switch kind {
+	case "ipv4":
+		return "The test target must be an IPv4 address for this list."
+	case "ipv6":
+		return "The test target must be an IPv6 address for this list."
+	case "domain":
+		return "The test target must be a domain name for this list."
+	default:
+		return "The test target must match the list kind."
+	}
 }
 
 type dnsZone struct{}
@@ -186,17 +221,23 @@ func httpLink(text string) bool {
 }
 
 type listRow struct {
-	ID           int64  `json:"id"`
-	Name         string `json:"name"`
-	Zone         string `json:"zone"`
-	Kind         string `json:"kind"`
-	Enabled      bool   `json:"enabled"`
-	HasQueryZone bool   `json:"has_query_zone"`
-	QueryLabel   string `json:"query_label"`
-	DelistURL    string `json:"delist_url"`
-	Queries      int    `json:"queries"`
-	Errors       int    `json:"errors"`
-	AverageMS    int    `json:"average_ms"`
+	ID                    int64      `json:"id"`
+	Name                  string     `json:"name"`
+	Zone                  string     `json:"zone"`
+	Kind                  string     `json:"kind"`
+	Enabled               bool       `json:"enabled"`
+	TestTarget            string     `json:"test_target"`
+	ZoneHealthStatus      string     `json:"zone_health_status"`
+	ZoneHealthReason      string     `json:"zone_health_reason"`
+	ZoneHealthTestedAt    *time.Time `json:"zone_health_tested_at"`
+	ZoneHealthSkipped     bool       `json:"zone_health_skipped"`
+	ZoneHealthKeyRequired bool       `json:"zone_health_key_required"`
+	HasQueryZone          bool       `json:"has_query_zone"`
+	QueryLabel            string     `json:"query_label"`
+	DelistURL             string     `json:"delist_url"`
+	Queries               int        `json:"queries"`
+	Errors                int        `json:"errors"`
+	AverageMS             int        `json:"average_ms"`
 }
 
 type problemRow struct {
@@ -236,7 +277,13 @@ func Index(r *web.Request) *web.Response {
 	for _, list := range lists {
 		row := listRow{
 			ID: list.ID, Name: list.Name, Zone: list.Zone, Kind: list.Kind, Enabled: list.Enabled,
+			TestTarget: list.TestTarget, ZoneHealthStatus: list.ZoneHealthStatus, ZoneHealthTestedAt: list.ZoneHealthTestedAt,
 			HasQueryZone: hasQueryZone(list.QueryZone), QueryLabel: queryLabel(list.Zone, list.QueryZone), DelistURL: textOf(list.DelistURL),
+			ZoneHealthSkipped:     actions.SkipsZoneHealth(list),
+			ZoneHealthKeyRequired: catalog.KeyRequired(list.Zone),
+		}
+		if list.ZoneHealthReason != nil {
+			row.ZoneHealthReason = *list.ZoneHealthReason
 		}
 		if stats, ok := activity["day"][list.ID]; ok {
 			row.Queries = stats.Queries
@@ -295,12 +342,17 @@ func Store(r *web.Request) *web.Response {
 		return web.Fail(err)
 	}
 	list := models.Blocklist{
-		Name:      form.Name,
-		Zone:      form.Zone,
-		Kind:      form.Kind,
-		Enabled:   true,
-		QueryZone: encryptedZone(form.QueryZone),
-		DelistURL: form.DelistURL,
+		Name:             form.Name,
+		Zone:             form.Zone,
+		Kind:             form.Kind,
+		Enabled:          true,
+		TestTarget:       form.TestTarget,
+		ZoneHealthStatus: models.ZoneHealthUnknown,
+		QueryZone:        encryptedZone(form.QueryZone),
+		DelistURL:        form.DelistURL,
+	}
+	if list.TestTarget == "" {
+		list.TestTarget = catalog.DefaultTestTarget(form.Zone, form.Kind)
 	}
 	if err := model.Create(r, &list); err != nil {
 		return web.Fail(err)
@@ -325,18 +377,29 @@ func Edit(r *web.Request) *web.Response {
 		return web.Fail(err)
 	}
 	values := db.Values{
-		"name":       form.Name,
-		"zone":       form.Zone,
-		"kind":       form.Kind,
-		"delist_url": form.DelistURL,
+		"name":        form.Name,
+		"zone":        form.Zone,
+		"kind":        form.Kind,
+		"test_target": form.TestTarget,
+		"delist_url":  form.DelistURL,
 	}
 	if form.QueryZone != nil {
 		values["query_zone"] = *form.QueryZone
 	} else if form.ClearQueryZone {
 		values["query_zone"] = nil
 	}
+	shouldReprobe := form.TestTarget != list.TestTarget || form.Zone != list.Zone || form.Kind != list.Kind
 	if err := model.Update(r, &list, values); err != nil {
 		return web.Fail(err)
+	}
+	if shouldReprobe {
+		stored, err := model.Find[models.Blocklist](r, list.ID)
+		if err != nil {
+			return web.Fail(err)
+		}
+		if err := actions.ProbeZoneHealth(r, &stored); err != nil {
+			return web.Fail(err)
+		}
 	}
 	if err := actions.RefreshLastStatus(r); err != nil {
 		return web.Fail(err)

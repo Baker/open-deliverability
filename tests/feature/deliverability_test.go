@@ -7,6 +7,7 @@ import (
 	"net/netip"
 	"net/url"
 	"strconv"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -1056,11 +1057,13 @@ func TestDomainPageShowsListingHistory(t *testing.T) {
 }
 
 type scriptedDNS struct {
-	hosts map[string][]netip.Addr
-	fail  map[string]error
+	hosts   map[string][]netip.Addr
+	fail    map[string]error
+	lookups atomic.Int32
 }
 
 func (s *scriptedDNS) Lookup(_ context.Context, host string) ([]netip.Addr, error) {
+	s.lookups.Add(1)
 	if err, ok := s.fail[host]; ok {
 		return nil, err
 	}

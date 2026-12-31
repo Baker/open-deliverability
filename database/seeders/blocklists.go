@@ -8,6 +8,7 @@ import (
 	"go.laravel.com/model"
 	"go.laravel.com/schema"
 
+	"app/catalog"
 	"app/models"
 )
 
@@ -129,6 +130,27 @@ func Blocklists(ctx context.Context) error {
 			return err
 		}
 		if exists {
+			if linked {
+				hasTestTarget, err := schema.HasColumn(ctx, "blocklists", "test_target")
+				if err != nil {
+					return err
+				}
+				if hasTestTarget {
+					stored, err := model.Query[models.Blocklist]().
+						WhereEq("zone", list.Zone).
+						WhereEq("kind", list.Kind).
+						First(ctx)
+					if err != nil {
+						return err
+					}
+					want := catalog.RepairTestTarget(stored.Zone, stored.Kind, stored.TestTarget)
+					if want != stored.TestTarget {
+						if err := model.Update(ctx, &stored, db.Values{"test_target": want}); err != nil {
+							return err
+						}
+					}
+				}
+			}
 			continue
 		}
 		// The catalog migration inserts rows before delist_url and query_zone exist.
@@ -148,6 +170,7 @@ func Blocklists(ctx context.Context) error {
 			continue
 		}
 		row := list
+		row.TestTarget = catalog.DefaultTestTarget(list.Zone, list.Kind)
 		if err := model.Create(ctx, &row); err != nil {
 			return err
 		}

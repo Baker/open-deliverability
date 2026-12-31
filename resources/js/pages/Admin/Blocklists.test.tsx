@@ -1,7 +1,8 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 
-import Blocklists, { listMatches } from './Blocklists';
+import Blocklists, { listMatches, testTargetFieldHelp } from './Blocklists';
+import { zoneHealthSummary, zoneHealthSummaryParts } from './zoneHealth';
 
 const quiet = {
     id: 1,
@@ -9,6 +10,12 @@ const quiet = {
     zone: 'zen.spamhaus.org',
     kind: 'ipv4',
     enabled: true,
+    test_target: '127.0.0.2',
+    zone_health_status: 'unknown',
+    zone_health_reason: '',
+    zone_health_tested_at: null as string | null,
+    zone_health_skipped: false,
+    zone_health_key_required: false,
     has_query_zone: false,
     query_label: '',
     delist_url: '',
@@ -17,29 +24,31 @@ const quiet = {
     average_ms: 20,
 };
 
-function page(overrides: Partial<typeof quiet>, extra: Partial<typeof quiet> = {}) {
+type ListFixture = typeof quiet;
+
+function page(overrides: Partial<ListFixture> = {}, extra: Partial<ListFixture> = {}) {
+    const domain: ListFixture = {
+        id: 2,
+        name: 'Spamhaus DBL',
+        zone: 'dbl.spamhaus.org',
+        kind: 'domain',
+        enabled: false,
+        test_target: 'dbltest.com',
+        zone_health_status: 'unknown',
+        zone_health_reason: '',
+        zone_health_tested_at: null as string | null,
+        zone_health_skipped: false,
+        zone_health_key_required: false,
+        has_query_zone: false,
+        query_label: '',
+        delist_url: '',
+        queries: 0,
+        errors: 0,
+        average_ms: 0,
+        ...extra,
+    };
     return renderToStaticMarkup(
-        <Blocklists
-            ipv4={[{ ...quiet, ...overrides }]}
-            ipv6={[]}
-            domains={[
-                {
-                    id: 2,
-                    name: 'Spamhaus DBL',
-                    zone: 'dbl.spamhaus.org',
-                    kind: 'domain',
-                    enabled: false,
-                    has_query_zone: false,
-                    query_label: '',
-                    delist_url: '',
-                    queries: 0,
-                    errors: 0,
-                    average_ms: 0,
-                    ...extra,
-                },
-            ]}
-            problems={[]}
-        />,
+        <Blocklists ipv4={[{ ...quiet, ...overrides }]} ipv6={[]} domains={[domain]} problems={[]} />,
     );
 }
 
@@ -64,6 +73,12 @@ describe('blocklist admin', () => {
             zone: `${name}.example`,
             kind: 'ipv4',
             enabled,
+            test_target: '127.0.0.2',
+            zone_health_status: 'unknown',
+            zone_health_reason: '',
+            zone_health_tested_at: null as string | null,
+            zone_health_skipped: false,
+            zone_health_key_required: false,
             has_query_zone: false,
             query_label: '',
             delist_url: '',
@@ -88,6 +103,30 @@ describe('blocklist admin', () => {
         const order = ['Alpha', 'Zebra', 'Middle', 'Aaron', 'Beta'].map((name) => html.indexOf(`>${name}<`));
         expect(order.every((index) => index >= 0)).toBe(true);
         expect([...order].sort((a, b) => a - b)).toEqual(order);
+    });
+
+    it('renders zone health copy for healthy and unhealthy lists', () => {
+        const html = page({
+            zone_health_status: 'healthy',
+            zone_health_tested_at: '2026-01-01T11:48:00Z',
+        });
+        const list = {
+            ...quiet,
+            zone_health_status: 'healthy',
+            zone_health_tested_at: '2026-01-01T11:48:00Z',
+        };
+        const { body, when } = zoneHealthSummaryParts(list);
+        expect(html).toContain(body);
+        expect(html).toContain(when);
+        expect(zoneHealthSummary(list)).toContain(body);
+        const bad = page({
+            zone_health_status: 'unhealthy',
+            zone_health_reason: 'clean',
+            zone_health_tested_at: '2026-01-01T11:00:00Z',
+        });
+        expect(bad).toContain('Unhealthy: 127.0.0.2 came back clean');
+        expect(bad).toContain('not listed on this zone');
+        expect(page({ zone_health_skipped: true, enabled: false })).toContain('turned off');
     });
 
     it('colors a zone by its error rate', () => {
@@ -245,6 +284,12 @@ describe('blocklist admin', () => {
         expect(html).not.toContain('SpamRATS');
         expect(html).not.toContain('3800 ms');
         expect(html).not.toContain('50+ ms');
+    });
+
+    it('shows kind-specific test target helper copy', () => {
+        expect(testTargetFieldHelp('ipv4')).toContain('127.0.0.2');
+        expect(testTargetFieldHelp('ipv6')).toContain('::ffff:7f00:2');
+        expect(testTargetFieldHelp('domain')).toContain('TEST');
     });
 
     it('matches a list by name, zone, and status', () => {
