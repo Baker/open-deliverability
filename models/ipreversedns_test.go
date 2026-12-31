@@ -46,17 +46,18 @@ func TestReverseDNSViewFromSkipKinds(t *testing.T) {
 		kind   string
 		needle string
 	}{
-		{netip.MustParseAddr("10.0.0.1"), "private", "RFC 1918"},
+		{netip.MustParseAddr("10.0.0.1"), "private", "private address"},
 		{v6ULA, "private", "private address"},
 		{netip.MustParseAddr("127.0.0.1"), "loopback", "loopback"},
 		{netip.MustParseAddr("fe80::1"), "link-local", "link-local"},
 		{netip.MustParseAddr("100.64.0.1"), "cgnat", "carrier-grade NAT"},
 		{netip.MustParseAddr("224.0.0.1"), "multicast", "multicast"},
 		{netip.MustParseAddr("0.0.0.0"), "unspecified", "unspecified"},
-		{netip.MustParseAddr("0.1.2.3"), "this-network", "this-network"},
+		{netip.MustParseAddr("0.1.2.3"), "this-network", `means "this network"`},
 		{netip.MustParseAddr("250.0.0.1"), "reserved", "reserved"},
 		{netip.MustParseAddr("255.255.255.255"), "broadcast", "broadcast"},
 		{netip.MustParseAddr("203.0.113.5"), "documentation", "documentation"},
+		{netip.MustParseAddr("198.18.0.10"), "benchmarking", "benchmarking"},
 	} {
 		t.Run(tc.kind, func(t *testing.T) {
 			stored := models.IPReverseDNSResultFrom(tc.addr, dnsbl.FCrDNSResult{
@@ -90,7 +91,7 @@ func TestReverseDNSViewFromStatusBranches(t *testing.T) {
 			}},
 		})
 		view := models.ReverseDNSViewFrom(&models.IPReverseDNS{Result: db.NewJSON(stored)})
-		if len(view.PtrLines) != 1 || !strings.Contains(view.PtrLines[0].Detail, "does not resolve") {
+		if len(view.PtrLines) != 1 || !strings.Contains(view.PtrLines[0].Detail, "has no IPv4 (A) address") {
 			t.Fatalf("ptr_lines = %#v", view.PtrLines)
 		}
 	})
@@ -112,9 +113,20 @@ func TestReverseDNSViewFromStatusBranches(t *testing.T) {
 		if !strings.Contains(view.Detail, "Check now") {
 			t.Fatalf("detail = %q", view.Detail)
 		}
+		if strings.Contains(view.Detail, "You can also update") {
+			t.Fatalf("missing should not suggest A/AAAA update: %q", view.Detail)
+		}
 	})
 
-	t.Run("truncated_error_detail", func(t *testing.T) {
+	t.Run("mismatch_has_alternate_sentence", func(t *testing.T) {
+		stored := models.IPReverseDNSResultFrom(addr, dnsbl.FCrDNSResult{Status: dnsbl.FCrDNSMismatch})
+		view := models.ReverseDNSViewFrom(&models.IPReverseDNS{Result: db.NewJSON(stored)})
+		if !strings.Contains(view.Detail, "You can also update that hostname's A/AAAA record") {
+			t.Fatalf("detail = %q", view.Detail)
+		}
+	})
+
+	t.Run("truncated_lookup_error_detail", func(t *testing.T) {
 		stored := models.IPReverseDNSResultFrom(addr, dnsbl.FCrDNSResult{
 			Status:    dnsbl.FCrDNSError,
 			ErrReason: dnsbl.FCrDNSTruncatedReason(),
@@ -124,8 +136,25 @@ func TestReverseDNSViewFromStatusBranches(t *testing.T) {
 		if !strings.Contains(view.Detail, dnsbl.FCrDNSTruncatedReason()) {
 			t.Fatalf("detail = %q", view.Detail)
 		}
-		if !strings.Contains(view.Detail, "Check now") {
-			t.Fatalf("detail = %q", view.Detail)
+		if strings.Contains(view.Detail, "Check again after removing") {
+			t.Fatalf("footer belongs in partial footer, not detail: %q", view.Detail)
+		}
+	})
+
+	t.Run("truncated_mismatch_uses_mismatch_detail", func(t *testing.T) {
+		names := make([]string, 12)
+		for i := range names {
+			names[i] = fmt.Sprintf("ptr%d.example.com", i)
+		}
+		stored := models.IPReverseDNSResultFrom(addr, dnsbl.FCrDNSResult{
+			Status: dnsbl.FCrDNSMismatch, Names: names, Truncated: true,
+		})
+		view := models.ReverseDNSViewFrom(&models.IPReverseDNS{Result: db.NewJSON(stored)})
+		if view.Label != "Reverse DNS does not match this IP" {
+			t.Fatalf("label = %q", view.Label)
+		}
+		if len(view.PartialUncheckedNames) != 2 || view.PartialFooter == "" {
+			t.Fatalf("partial = %#v %#v %q", view.PartialCheckedNames, view.PartialUncheckedNames, view.PartialFooter)
 		}
 	})
 
@@ -180,7 +209,10 @@ func TestReverseDNSViewRootPTRMismatch(t *testing.T) {
 		}},
 	})
 	view := models.ReverseDNSViewFrom(&models.IPReverseDNS{Result: db.NewJSON(stored)})
-	if !strings.Contains(view.Detail, `DNS root`) {
+	if !strings.Contains(view.Detail, `DNS root`) || !strings.Contains(view.Detail, "mailbox providers") {
+		t.Fatalf("detail = %q", view.Detail)
+	}
+	if !strings.Contains(view.Detail, "Ask your hosting or IP provider") {
 		t.Fatalf("detail = %q", view.Detail)
 	}
 	if len(view.PtrLines) != 1 || view.PtrLines[0].Name != `"."` {

@@ -3,6 +3,7 @@ package dnsbl
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net"
 	"net/netip"
@@ -80,6 +81,12 @@ func (s *recordDNSStub) serveDNS(w dns.ResponseWriter, req *dns.Msg) {
 	m.Rcode = reply.rcode
 	m.Answer = reply.answers
 	net := w.RemoteAddr().Network()
+	if !truncateUDP && len(reply.answers) >= 8 && net == "udp" {
+		m.Truncated = true
+		m.Answer = nil
+		_ = w.WriteMsg(m)
+		return
+	}
 	if truncateUDP && net == "udp" {
 		m.Truncated = true
 		m.Truncate(512)
@@ -345,19 +352,81 @@ func TestOutcomeFromExchange(t *testing.T) {
 
 func TestForwardConfirmedReverseDNSRootPTRMismatch(t *testing.T) {
 	ctx := context.Background()
-	ip := netip.MustParseAddr("198.18.0.10")
+	ip := netip.MustParseAddr("93.184.216.10")
 	script := &scriptedRecordLookup{
 		ptr: map[string]PTRAnswer{ip.String(): {lookupMeta: lookupMeta{Outcome: OutcomeOK}, Names: []string{"."}}},
 	}
 	got := ForwardConfirmedReverseDNS(ctx, script, ip)
-	if got.Status != FCrDNSMismatch || got.ErrReason != "root_ptr" {
+	if got.Status != FCrDNSMismatch || len(got.Forwards) != 1 || got.Forwards[0].Name != "." {
 		t.Fatalf("root ptr = %+v", got)
+	}
+}
+
+func TestForwardConfirmedReverseDNSForwardLookupFailureModes(t *testing.T) {
+	ctx := context.Background()
+	ip := netip.MustParseAddr("93.184.216.10")
+	good := "good.example.com."
+	bad := "bad.example.com."
+	tests := []struct {
+		name   string
+		fwd    map[string]AAnswer
+		alone  bool
+		reason string
+	}{
+		{"servfail alone", map[string]AAnswer{bad: {lookupMeta: lookupMeta{Outcome: OutcomeError, Err: errors.New("dns: rcode SERVFAIL")}}}, true, "DNS server failed"},
+		{"refused beside confirm", map[string]AAnswer{
+			bad:  {lookupMeta: lookupMeta{Outcome: OutcomeError, Err: errors.New("dns: rcode REFUSED")}},
+			good: {lookupMeta: lookupMeta{Outcome: OutcomeOK}, Addrs: []netip.Addr{ip}},
+		}, false, "DNS lookup failed"},
+		{"timeout alone", map[string]AAnswer{bad: {lookupMeta: lookupMeta{Outcome: OutcomeTimeout, Err: context.DeadlineExceeded}}}, true, "DNS lookup timed out"},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			names := []string{bad}
+			if !tc.alone {
+				names = []string{bad, good}
+			}
+			script := &scriptedRecordLookup{
+				ptr: map[string]PTRAnswer{ip.String(): {lookupMeta: lookupMeta{Outcome: OutcomeOK}, Names: names}},
+				a:   tc.fwd,
+			}
+			got := ForwardConfirmedReverseDNS(ctx, script, ip)
+			if tc.alone {
+				if got.Status != FCrDNSError || got.FailedStage != "forward" {
+					t.Fatalf("got %+v", got)
+				}
+				if got.Forwards[0].ErrReason == "" || ClientDNSReasonString(got.Forwards[0].ErrReason) == "" {
+					t.Fatalf("forward reason %+v", got.Forwards[0])
+				}
+				return
+			}
+			if got.Status != FCrDNSForwardConfirmed || !got.AnyForwardErrors {
+				t.Fatalf("got %+v", got)
+			}
+		})
+	}
+}
+
+func TestForwardConfirmedReverseDNSRootPTRWithConfirmingName(t *testing.T) {
+	ctx := context.Background()
+	ip := netip.MustParseAddr("93.184.216.10")
+	good := "mail.example.com."
+	script := &scriptedRecordLookup{
+		ptr: map[string]PTRAnswer{ip.String(): {lookupMeta: lookupMeta{Outcome: OutcomeOK}, Names: []string{".", good}}},
+		a:   map[string]AAnswer{good: {lookupMeta: lookupMeta{Outcome: OutcomeOK}, Addrs: []netip.Addr{ip}}},
+	}
+	got := ForwardConfirmedReverseDNS(ctx, script, ip)
+	if got.Status != FCrDNSForwardConfirmed || got.Confirmed != good {
+		t.Fatalf("confirm = %+v", got)
+	}
+	if len(got.Forwards) != 2 {
+		t.Fatalf("forwards = %+v", got.Forwards)
 	}
 }
 
 func TestForwardConfirmedContinuesAfterForwardError(t *testing.T) {
 	ctx := context.Background()
-	ip := netip.MustParseAddr("198.18.0.10")
+	ip := netip.MustParseAddr("93.184.216.10")
 	good := "good.example.com."
 	bad := "bad.example.com."
 	script := &scriptedRecordLookup{
@@ -379,8 +448,8 @@ func TestForwardConfirmedContinuesAfterForwardError(t *testing.T) {
 func TestFCrDNSMismatchCarriesForwardAddrs(t *testing.T) {
 	ctx := context.Background()
 	t.Run("ipv4", func(t *testing.T) {
-		ip := netip.MustParseAddr("198.18.0.10")
-		other := netip.MustParseAddr("198.18.0.99")
+		ip := netip.MustParseAddr("93.184.216.10")
+		other := netip.MustParseAddr("93.184.216.99")
 		host := "mail.example.com."
 		script := &scriptedRecordLookup{
 			ptr: map[string]PTRAnswer{ip.String(): {lookupMeta: lookupMeta{Outcome: OutcomeOK}, Names: []string{host}}},
@@ -456,7 +525,7 @@ func TestForwardConfirmedReverseDNSSkippedAddresses(t *testing.T) {
 func TestForwardConfirmedReverseDNSMissingPTR(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
-	ip4 := netip.MustParseAddr("198.18.0.10")
+	ip4 := netip.MustParseAddr("93.184.216.10")
 	script4 := &scriptedRecordLookup{
 		ptr: map[string]PTRAnswer{ip4.String(): {lookupMeta: lookupMeta{Outcome: OutcomeNoData}}},
 	}
@@ -478,7 +547,7 @@ func TestForwardConfirmedReverseDNSMissingPTR(t *testing.T) {
 func TestForwardConfirmedReverseDNSForwardConfirmed(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
-	ip4 := netip.MustParseAddr("198.18.0.10")
+	ip4 := netip.MustParseAddr("93.184.216.10")
 	host4 := "mail.example.com."
 	script4 := &scriptedRecordLookup{
 		ptr: map[string]PTRAnswer{ip4.String(): {lookupMeta: lookupMeta{Outcome: OutcomeOK}, Names: []string{host4}}},
@@ -520,7 +589,7 @@ func TestFCrDNSStatusConstants(t *testing.T) {
 func TestForwardConfirmedReverseDNSErrorStages(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
-	ip4 := netip.MustParseAddr("198.18.0.10")
+	ip4 := netip.MustParseAddr("93.184.216.10")
 	ptrFail := &scriptedRecordLookup{
 		ptr: map[string]PTRAnswer{ip4.String(): {lookupMeta: lookupMeta{Outcome: OutcomeTimeout, Err: context.DeadlineExceeded}}},
 	}
@@ -657,14 +726,14 @@ func TestPtrQNameIPv4MappedUsesInAddr(t *testing.T) {
 
 func TestFCrDNSPTRForwardLookupCap(t *testing.T) {
 	ctx := context.Background()
-	ip := netip.MustParseAddr("198.18.0.10")
+	ip := netip.MustParseAddr("93.184.216.10")
 	var names []string
 	for i := range MaxFCrDNSPTRForwardLookups + 2 {
 		names = append(names, fmt.Sprintf("ptr%d.example.com.", i))
 	}
 	a := make(map[string]AAnswer, len(names))
 	for _, name := range names {
-		a[name] = AAnswer{lookupMeta: lookupMeta{Outcome: OutcomeOK}, Addrs: []netip.Addr{netip.MustParseAddr("198.18.0.99")}}
+		a[name] = AAnswer{lookupMeta: lookupMeta{Outcome: OutcomeOK}, Addrs: []netip.Addr{netip.MustParseAddr("93.184.216.99")}}
 	}
 	script := &scriptedRecordLookup{
 		ptr: map[string]PTRAnswer{ip.String(): {lookupMeta: lookupMeta{Outcome: OutcomeOK}, Names: names}},
@@ -677,7 +746,7 @@ func TestFCrDNSPTRForwardLookupCap(t *testing.T) {
 	if len(got.Forwards) != MaxFCrDNSPTRForwardLookups {
 		t.Fatalf("forwards = %d want %d", len(got.Forwards), MaxFCrDNSPTRForwardLookups)
 	}
-	if got.Status != FCrDNSError || !got.Truncated || got.ErrReason != fcrdnsTruncatedReason {
+	if got.Status != FCrDNSMismatch || !got.Truncated || got.ErrReason != "" {
 		t.Fatalf("status = %+v", got)
 	}
 }

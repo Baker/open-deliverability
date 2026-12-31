@@ -41,8 +41,8 @@ func TestM4ScreenshotSeedRowsRenderView(t *testing.T) {
 		}
 		view := models.ReverseDNSViewFrom(&models.IPReverseDNS{Result: db.NewJSON(stored)})
 		if strings.Contains(want, "partial") {
-			if view.PartialNote == "" || !stored.Truncated {
-				t.Fatalf("%s partial_note=%q truncated=%v", want, view.PartialNote, stored.Truncated)
+			if len(view.PartialCheckedNames) == 0 || !stored.Truncated {
+				t.Fatalf("%s partial_checked=%#v truncated=%v", want, view.PartialCheckedNames, stored.Truncated)
 			}
 		}
 		if len(view.PtrLines) == 0 {

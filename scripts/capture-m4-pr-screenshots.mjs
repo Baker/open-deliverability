@@ -96,22 +96,34 @@ const expects = {
     mismatch: ['does not match this IP'],
     'mismatch-ipv6': ['does not match this IP'],
     'partial-truncated-error': [
-        "Couldn't check reverse DNS",
+        'does not match this IP',
         'We checked these PTR names',
-        'ptr10.example.com',
-        "We'll retry on the next check",
+        'ptr-v4-10.example.com',
+        'Check again after removing unused PTR records',
     ],
     'partial-truncated-confirmed': ['Reverse DNS confirmed', 'We checked these PTR names', 'resolves to'],
     'partial-truncated-error-ipv6': [
-        "Couldn't check reverse DNS",
+        'does not match this IP',
         'We checked these PTR names',
-        "We'll retry on the next check",
+        'Check again after removing unused PTR records',
     ],
     'partial-truncated-confirmed-ipv6': ['Reverse DNS confirmed', 'We checked these PTR names'],
-    'root-ptr-mismatch': ['DNS root'],
-    'skipped-broadcast': ['limited-broadcast'],
+    'root-ptr-mismatch': ['DNS root', 'mailbox providers'],
+    'root-ptr-with-confirm': ['Reverse DNS confirmed', 'DNS root', 'mail-root-ok.example.com'],
+    'skipped-broadcast': ["broadcast address, which can't send mail"],
+    'skipped-private': ['This is a private address.'],
     'skipped-ula-ipv6': ['private address'],
-    'ipv4-mapped': ['198.18.0.20', 'mail.example.com'],
+    'forward-confirmed': ['mail-confirmed.example.com', 'HELO/EHLO'],
+    'forward-fail-alone': ["Couldn't look up mail-servfail.example.com", 'DNS server failed'],
+    'forward-fail-with-confirm': [
+        'Reverse DNS confirmed',
+        "One or more PTR names couldn't be checked",
+        "Couldn't look up mail-bad-fwd.example.com",
+        'mail-good-fwd.example.com',
+    ],
+    'aaaa-only-ipv4': ['has no IPv4 (A) address', 'aaaa-only.example.com'],
+    'a-only-ipv6': ['has no IPv6 (AAAA) address', 'a-only.example.com'],
+    'ipv4-mapped': ['93.184.216.20', 'mail-mapped.example.com'],
     error: ["We'll retry on the next check"],
     'error-ipv6': ["We'll retry on the next check"],
 };
@@ -145,18 +157,10 @@ async function main() {
             const page = await context.newPage();
             await login(page, baseUrl);
 
-            if (width === 1280) {
-                await page.goto(`${baseUrl}/monitored-ips`);
-                await page.screenshot({
-                    path: path.join(outDir, `before-parent${suffix}.png`),
-                    fullPage: true,
-                });
-            }
-
             for (const scene of scenes) {
                 const ipId = await ensureIp(dbPath, scene.ip);
                 await seedRow(dbPath, ipId, scene.row ?? null);
-                const expectHeading = scene.file === 'ipv4-mapped' ? '198.18.0.20' : undefined;
+                const expectHeading = scene.file === 'ipv4-mapped' ? '93.184.216.20' : undefined;
                 await shot(
                     page,
                     baseUrl,
