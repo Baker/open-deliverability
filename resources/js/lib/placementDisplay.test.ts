@@ -12,10 +12,20 @@ import {
 describe('placementDisplay', () => {
     it('uses one displayBuckets path for dashboard and panel main buckets', () => {
         const counts = { inbox: 1, missing: 1, error: 1 };
+        const total = 3;
+        const rows = displayBuckets(counts, total);
+        for (const row of rows) {
+            expect(shareForMainBucket(counts, total, row.key)).toBe(formatShareTenths(row.rateTenths, row.count));
+        }
         expect(shareForMainBucket(counts, 3, 'inbox')).toBe('33.4%');
         expect(shareForMainBucket(counts, 3, 'missing')).toBe('33.3%');
         expect(shareForMainBucket(counts, 3, 'error')).toBe('33.3%');
         expect(placementDashboardText(counts, 3)).toBe('1 inbox (33.4%), 1 missing (33.3%), 1 error (33.3%)');
+    });
+
+    it('sums display tenths to 100.0% for inbox plus Gmail tab folders', () => {
+        const counts = { inbox: 1, promotions: 1, social: 1 };
+        expect(sumDisplayTenths(counts, 3)).toBe(1000);
     });
 
     it('assigns the extra tenth to Gmail tabs with integer remainders', () => {

@@ -203,28 +203,41 @@ export default function Dashboard({ counts, listed, checks, tests }: Props) {
                             const emptyPlacement = placementEmptyMessage(test.placement_summary);
                             const showStatus = !(test.placement_summary?.provisional && test.status === 'complete');
                             return (
-                                <li key={test.id} className="flex flex-col gap-2 py-3">
-                                    <div className="min-w-0">
+                                <li
+                                    key={test.id}
+                                    className="flex flex-col gap-2 py-3 sm:flex-row sm:items-center sm:justify-between sm:gap-4 sm:py-2.5"
+                                >
+                                    <div className="min-w-0 flex-1">
                                         <p className="text-base font-medium sm:text-sm">
                                             <Link href={`/seed-tests/${test.id}`} className={linkClass}>
                                                 {test.subject || '(no subject)'}
                                             </Link>
                                         </p>
-                                        <p className="mt-1 text-base text-pretty text-stone-500 sm:text-sm dark:text-stone-400">
-                                            {test.from_address}
-                                        </p>
+                                        <div className="mt-1 flex flex-col gap-1 text-base sm:flex-row sm:flex-wrap sm:items-baseline sm:gap-x-2 sm:text-sm">
+                                            <span className="text-pretty text-stone-500 dark:text-stone-400">
+                                                {test.from_address}
+                                            </span>
+                                            {test.received_at && (
+                                                <>
+                                                    <span
+                                                        aria-hidden
+                                                        className="hidden text-stone-400 sm:inline dark:text-stone-500"
+                                                    >
+                                                        ·
+                                                    </span>
+                                                    <span className="text-stone-500 dark:text-stone-400">
+                                                        <Time value={test.received_at} />
+                                                    </span>
+                                                </>
+                                            )}
+                                        </div>
                                         {(meta || emptyPlacement) && (
                                             <p className="mt-1 text-base text-pretty text-stone-600 sm:text-sm dark:text-stone-300">
                                                 {emptyPlacement || meta}
                                             </p>
                                         )}
-                                        {test.received_at && (
-                                            <p className="mt-1 text-base text-stone-500 sm:text-sm dark:text-stone-400">
-                                                <Time value={test.received_at} />
-                                            </p>
-                                        )}
                                     </div>
-                                    <span className="flex flex-wrap items-center gap-2">
+                                    <span className="flex shrink-0 flex-wrap items-center gap-2 sm:justify-end">
                                         {test.placement_summary?.provisional && (
                                             <ProvisionalBadge
                                                 compact

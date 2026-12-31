@@ -155,7 +155,9 @@ export function ProviderPlacementTable({ byProvider }: { byProvider: Record<stri
                                                         </span>
                                                     </>
                                                 ) : (
-                                                    <span className="text-stone-600 dark:text-stone-400">0%</span>
+                                                    <span className="font-medium text-stone-800 dark:text-stone-200">
+                                                        0%
+                                                    </span>
                                                 )}
                                             </td>
                                         );
@@ -166,9 +168,7 @@ export function ProviderPlacementTable({ byProvider }: { byProvider: Record<stri
                     </tbody>
                 </table>
             </div>
-            <p className="mt-3 text-xs text-stone-500 dark:text-stone-400">
-                Gmail tabs combines promotions, social, and updates. Rounded so each row adds up to 100%.
-            </p>
+            <p className="mt-3 text-xs text-stone-500 dark:text-stone-400">Rounded so each row adds up to 100%.</p>
         </section>
     );
 }
@@ -255,9 +255,5 @@ function overallRows(summary: PlacementSummaryData): OverallRow[] {
 }
 
 function RateFootnote() {
-    return (
-        <p className="mt-4 text-xs text-stone-500 dark:text-stone-400">
-            Rounded so each row adds up to 100%. Gmail tab folders are rounded within the Gmail tabs share.
-        </p>
-    );
+    return <p className="mt-4 text-xs text-stone-500 dark:text-stone-400">Rounded so each row adds up to 100%.</p>;
 }

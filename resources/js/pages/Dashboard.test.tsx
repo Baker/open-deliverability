@@ -100,6 +100,33 @@ describe('recent checks', () => {
         expect(html).toContain('2 inbox (66.7%)');
         expect(html).toContain('1 spam (33.3%)');
         expect(html).toContain('href="/seed-tests/3"');
+        expect(html).toContain('sm:flex-row');
+    });
+
+    it('uses Gmail tabs on the dashboard placement line', () => {
+        const html = renderToStaticMarkup(
+            <Dashboard
+                counts={counts}
+                listed={[]}
+                checks={[]}
+                tests={[
+                    {
+                        id: 5,
+                        subject: 'Tabs',
+                        from_address: 'a@b.c',
+                        status: 'complete',
+                        received_at: '2026-12-09T21:00:01.000Z',
+                        placement_summary: {
+                            total: 3,
+                            provisional: false,
+                            counts: { inbox: 1, promotions: 1, social: 1 },
+                        },
+                    },
+                ]}
+            />,
+        );
+        expect(html).toContain('2 Gmail tabs');
+        expect(html).toMatch(/ago|yesterday/);
     });
 
     it('shows the empty placement message when a test has zero seed results', () => {
