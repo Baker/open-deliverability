@@ -52,6 +52,18 @@ func TestListingAlertNoteEmptyWhenNoData(t *testing.T) {
 	}
 }
 
+func TestDelistDurationUsesOccurredAtNotSendTime(t *testing.T) {
+	from := time.Date(2026, 3, 1, 15, 0, 0, 0, time.UTC)
+	delist := from.Add(time.Hour)
+	send := delist.Add(6 * time.Hour)
+	if got := formatListingDuration(from, delist, false); got != "Listed for 1 hour" {
+		t.Fatalf("delist span: %q", got)
+	}
+	if got := formatListingDuration(from, send, false); got != "Listed for 7 hours" {
+		t.Fatalf("send-time span would be: %q", got)
+	}
+}
+
 func TestFormatListingDuration(t *testing.T) {
 	from := time.Date(2026, 1, 1, 10, 0, 0, 0, time.UTC)
 	until := from.Add(2 * time.Hour)

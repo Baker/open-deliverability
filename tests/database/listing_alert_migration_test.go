@@ -21,6 +21,9 @@ func TestMigration027DeployReplaySQL(t *testing.T) {
 	if _, err := db.Table("listing_alert_deliveries").Count(ctx); err != nil {
 		t.Fatalf("listing_alert_deliveries: %v", err)
 	}
+	if _, err := db.Table("listing_alert_recipient_deliveries").Count(ctx); err != nil {
+		t.Fatalf("listing_alert_recipient_deliveries: %v", err)
+	}
 	cols, err := db.From(ctx).QueryContext(ctx, "PRAGMA table_info(listing_events)")
 	if err != nil {
 		t.Fatal(err)

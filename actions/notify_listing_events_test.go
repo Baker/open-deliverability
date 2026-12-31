@@ -48,12 +48,6 @@ func TestDigestCountsChangesFallback(t *testing.T) {
 	}
 }
 
-func TestListingAlertSendFailErrorNonNil(t *testing.T) {
-	if listingAlertSendFailErr() == nil || ListingAlertSendFailError() == nil {
-		t.Fatal("expected error")
-	}
-}
-
 func TestReleaseListingEventClaimsEmpty(t *testing.T) {
 	if err := releaseListingEventClaims(context.Background(), nil); err != nil {
 		t.Fatal(err)

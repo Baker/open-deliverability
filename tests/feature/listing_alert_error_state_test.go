@@ -91,9 +91,11 @@ func TestListingAlertErrorAwareCurrentState(t *testing.T) {
 		if !email.HasTo(user.Email) {
 			return false
 		}
-		return strings.Contains(body, "listing changes") &&
-			!strings.Contains(body, "currently clear") &&
-			!strings.Contains(body, "now clear:")
+		lower := strings.ToLower(body)
+		return strings.Contains(lower, "listing changes") &&
+			strings.Contains(lower, "latest check failed") &&
+			strings.Contains(lower, "currently listed") &&
+			!strings.Contains(lower, "currently clear")
 	})
 
 	delivery, err := model.Query[models.ListingAlertDelivery]().

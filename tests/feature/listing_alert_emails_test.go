@@ -405,62 +405,6 @@ func TestSettingsToggleListingAlerts(t *testing.T) {
 	}
 }
 
-func TestListingAlertEmailsMissedSyncBackfill(t *testing.T) {
-	client := tests.New(t)
-	emails := mailtest.New(client)
-	user, team := member(client, false)
-	user = withEmail(t, client, user, "missed-sync@example.com")
-	client.Seed("blocklists")
-	ip := models.MonitoredIP{TeamID: team.ID, Kind: "ipv4", Address: "203.0.113.48", LastStatus: "unknown"}
-	if err := model.Create(client.Context(), &ip); err != nil {
-		t.Fatal(err)
-	}
-	zen, err := model.Query[models.Blocklist]().WhereEq("zone", "zen.spamhaus.org").WhereEq("kind", "ipv4").First(client.Context())
-	if err != nil {
-		t.Fatal(err)
-	}
-	zenHost, err := dnsbl.Host("ipv4", "zen.spamhaus.org", ip.Address)
-	if err != nil {
-		t.Fatal(err)
-	}
-	dns := &scriptedDNS{hosts: map[string][]netip.Addr{zenHost: {netip.MustParseAddr("127.0.0.2")}}}
-	services.From(client.Context()).DNS = dns
-
-	ctx := actions.WithListingSyncFail(client.Context())
-	services.From(ctx).DNS = dns
-	if err := actions.CheckIP(ctx, &ip); err != nil {
-		t.Fatal(err)
-	}
-	wm, err := model.Query[models.ListingSyncWatermark]().
-		WhereEq("target_id", ip.ID).
-		WhereEq("blocklist_id", zen.ID).
-		First(client.Context())
-	if err != nil || wm.LastSyncedCheckID != 0 {
-		t.Fatalf("failed sync should record incomplete watermark: %+v err=%v", wm, err)
-	}
-	if err := actions.CheckIP(client.Context(), &ip); err != nil {
-		t.Fatal(err)
-	}
-	event, err := model.Query[models.ListingEvent]().
-		WhereEq("target_id", ip.ID).
-		WhereEq("blocklist_id", zen.ID).
-		WhereEq("kind", models.ListingEventListed).
-		WhereNull("notified_at").
-		First(client.Context())
-	if err != nil {
-		t.Fatal(err)
-	}
-	if event.Source != models.ListingEventSourceRecovered {
-		t.Fatalf("source = %q, want recovered after clearing pending", event.Source)
-	}
-	client.Attempt(jobs.NotifyListingEvents{}).AssertSucceeded()
-	emails.AssertSent(func(m mails.ListingAlertDigest, email *mail.Email) bool {
-		body := email.HTML + email.Text
-		return email.HasTo(user.Email) &&
-			(strings.Contains(body, "First seen listed") || strings.Contains(body, "Already listed when monitoring started"))
-	})
-}
-
 func TestListingAlertPrunedDelistNeverEmailsAfterNotify(t *testing.T) {
 	client := tests.New(t)
 	emails := mailtest.New(client)

@@ -43,7 +43,12 @@
     <li>
         <strong>{{.Headline}}</strong>
         <br>{{.EntryLead}}
+        {{if .ReturnCode}}<br>Return code {{.ReturnCode}}{{end}}
+        {{if .Note}}<br>Reason: {{.Note}}{{end}}
+        {{if .Duration}}<br>{{.Duration}}{{end}}
+        {{if .FirstSeenClear}}<br>First seen clear: {{.FirstSeenClear}}{{end}}
         {{if .MonitorURL}}<br><a href="{{.MonitorURL}}">View monitor</a>{{end}}
+        {{if .ConfirmedLabel}}<br>Confirmed at {{.ConfirmedLabel}}{{end}}
     </li>
     {{end}}
 </ul>

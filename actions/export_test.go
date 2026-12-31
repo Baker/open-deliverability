@@ -4,8 +4,45 @@ import (
 	"context"
 	"time"
 
+	"app/mails"
 	"app/models"
 )
+
+type syncListingEventsFunc func(ctx context.Context, targetType string, targetID int64, newChecks map[int64]int64) error
+
+type sendListingAlertDigestFunc func(ctx context.Context, user models.User, digest mails.ListingAlertDigest) error
+
+func SetSyncListingEventsForTest(fn syncListingEventsFunc) func() {
+	prev := syncListingEventsHook
+	if fn == nil {
+		syncListingEventsHook = defaultSyncListingEvents
+	} else {
+		syncListingEventsHook = fn
+	}
+	return func() { syncListingEventsHook = prev }
+}
+
+func InvokeSyncListingEventsForTest(ctx context.Context, targetType string, targetID int64, newChecks map[int64]int64) error {
+	return defaultSyncListingEvents(ctx, targetType, targetID, newChecks)
+}
+
+func NoteListingSyncFailedForTest(ctx context.Context, targetType string, targetID, blocklistID, newCheckID int64) error {
+	return noteListingSyncFailed(ctx, targetType, targetID, blocklistID, newCheckID)
+}
+
+func SetSendListingAlertDigestForTest(fn sendListingAlertDigestFunc) func() {
+	prev := sendListingAlertDigest
+	if fn == nil {
+		sendListingAlertDigest = defaultSendListingAlertDigest
+	} else {
+		sendListingAlertDigest = fn
+	}
+	return func() { sendListingAlertDigest = prev }
+}
+
+func InvokeSendListingAlertDigestForTest(ctx context.Context, user models.User, digest mails.ListingAlertDigest) error {
+	return defaultSendListingAlertDigest(ctx, user, digest)
+}
 
 func ReclaimStaleListingClaimsForTest(ctx context.Context, now time.Time) error {
 	return reclaimStaleListingClaims(ctx, now)
@@ -33,6 +70,14 @@ func ListingScopeIncludesForTest(ctx context.Context, team models.Team, event mo
 
 func ReleaseListingEventClaimsForTest(ctx context.Context, ids []int64) error {
 	return releaseListingEventClaims(ctx, ids)
+}
+
+func ListingAlertAllRecipientsDeliveredForTest(ctx context.Context, eventIDs []int64, users []models.User) (bool, error) {
+	return listingAlertAllRecipientsDelivered(ctx, eventIDs, users)
+}
+
+func ListingAlertPendingRecipientsForTest(ctx context.Context, eventIDs []int64, users []models.User) ([]models.User, error) {
+	return listingAlertPendingRecipients(ctx, eventIDs, users)
 }
 
 func UpsertListingAlertDeliveryForTest(ctx context.Context, targetType string, targetID, blocklistID int64, state string, deliveredAt time.Time) error {
