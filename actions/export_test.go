@@ -2,22 +2,46 @@ package actions
 
 import (
 	"context"
-	"errors"
 	"time"
 
+	"app/mails"
 	"app/models"
 )
 
-func WithListingSyncFail(ctx context.Context) context.Context {
-	return context.WithValue(ctx, listingSyncFailKey{}, true)
+type syncListingEventsFunc func(ctx context.Context, targetType string, targetID int64, newChecks map[int64]int64) error
+
+type sendListingAlertDigestFunc func(ctx context.Context, user models.User, digest mails.ListingAlertDigest) error
+
+func SetSyncListingEventsForTest(fn syncListingEventsFunc) func() {
+	prev := syncListingEventsHook
+	if fn == nil {
+		syncListingEventsHook = defaultSyncListingEvents
+	} else {
+		syncListingEventsHook = fn
+	}
+	return func() { syncListingEventsHook = prev }
 }
 
-func WithListingAlertSendFail(ctx context.Context) context.Context {
-	return context.WithValue(ctx, listingAlertSendFailKey{}, true)
+func InvokeSyncListingEventsForTest(ctx context.Context, targetType string, targetID int64, newChecks map[int64]int64) error {
+	return defaultSyncListingEvents(ctx, targetType, targetID, newChecks)
 }
 
-func ListingAlertSendFailError() error {
-	return errors.New("listing alert send failed (test)")
+func NoteListingSyncFailedForTest(ctx context.Context, targetType string, targetID, blocklistID, newCheckID int64) error {
+	return noteListingSyncFailed(ctx, targetType, targetID, blocklistID, newCheckID)
+}
+
+func SetSendListingAlertDigestForTest(fn sendListingAlertDigestFunc) func() {
+	prev := sendListingAlertDigest
+	if fn == nil {
+		sendListingAlertDigest = defaultSendListingAlertDigest
+	} else {
+		sendListingAlertDigest = fn
+	}
+	return func() { sendListingAlertDigest = prev }
+}
+
+func InvokeSendListingAlertDigestForTest(ctx context.Context, user models.User, digest mails.ListingAlertDigest) error {
+	return defaultSendListingAlertDigest(ctx, user, digest)
 }
 
 func ReclaimStaleListingClaimsForTest(ctx context.Context, now time.Time) error {

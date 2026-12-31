@@ -10,7 +10,6 @@ import (
 	"go.laravel.com/config"
 	"go.laravel.com/date"
 	"go.laravel.com/db"
-	"go.laravel.com/mail"
 	"go.laravel.com/model"
 
 	"app/mails"
@@ -147,20 +146,9 @@ func notifyTeam(ctx context.Context, team models.Team, events []models.ListingEv
 		return err
 	}
 
-	if listingAlertSendShouldFail(ctx) {
-		if relErr := releaseListingEventClaims(ctx, claimed); relErr != nil {
-			return relErr
-		}
-		return listingAlertSendFailErr()
-	}
-
 	var lastErr error
 	for _, user := range pendingUsers {
-		if listingAlertRecipientShouldFail(ctx, user.Email) {
-			lastErr = listingAlertRecipientFailErr()
-			continue
-		}
-		if err := mail.To(user).Send(ctx, digest); err != nil {
+		if err := sendListingAlertDigest(ctx, user, digest); err != nil {
 			lastErr = err
 			continue
 		}

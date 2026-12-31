@@ -2,7 +2,6 @@ package actions
 
 import (
 	"context"
-	"errors"
 	"time"
 
 	"go.laravel.com/date"
@@ -16,16 +15,7 @@ import (
 // SyncListingEvents writes listed and delisted events for the blocklists that
 // were just checked. newChecks maps each blocklist ID to the check row created
 // on this sync.
-func SyncListingEvents(ctx context.Context, targetType string, targetID int64, newChecks map[int64]int64) error {
-	if listingSyncShouldFail(ctx) {
-		err := errors.New("listing event sync failed (test)")
-		for blocklistID, newCheckID := range newChecks {
-			if noteErr := noteListingSyncFailed(ctx, targetType, targetID, blocklistID, newCheckID); noteErr != nil {
-				return noteErr
-			}
-		}
-		return err
-	}
+func defaultSyncListingEvents(ctx context.Context, targetType string, targetID int64, newChecks map[int64]int64) error {
 	if len(newChecks) == 0 {
 		return nil
 	}
@@ -39,6 +29,12 @@ func SyncListingEvents(ctx context.Context, targetType string, targetID int64, n
 		}
 	}
 	return nil
+}
+
+var syncListingEventsHook = defaultSyncListingEvents
+
+func SyncListingEvents(ctx context.Context, targetType string, targetID int64, newChecks map[int64]int64) error {
+	return syncListingEventsHook(ctx, targetType, targetID, newChecks)
 }
 
 func syncBlocklistEvents(ctx context.Context, targetType string, targetID, blocklistID, newCheckID int64, detectedAt time.Time) error {
