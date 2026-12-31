@@ -70,28 +70,14 @@ func CheckSeedLinkBlocklists(ctx context.Context, test *models.SeedTest) error {
 		}
 	}
 
-	cache := map[string][]listResult{}
+	cache := map[string][]seedLinkListResult{}
 	for key, lookup := range unique {
 		lists := listsForKind(domainLists, ipv4Lists, ipv6Lists, lookup.kind)
 		if len(lists) == 0 {
 			cache[key] = nil
 			continue
 		}
-		raw := QueryLists(ctx, lookup.kind, lookup.target, lists)
-		var zenAddrs []netip.Addr
-		var zenAddrsLoaded bool
-		for i := range raw {
-			if isZenBlocklistZone(lists[i].Zone) {
-				if !zenAddrsLoaded {
-					zenAddrs = seedZenLookupAddrs(ctx, lookup.kind, lists[i].Zone, lookup.target)
-					zenAddrsLoaded = true
-				}
-				raw[i].outcome, raw[i].seedNote = seedPrepareZenFromAddrs(raw[i].outcome, zenAddrs)
-				continue
-			}
-			raw[i].outcome = normalizeSeedLinkListOutcome(lists[i].Zone, raw[i].outcome)
-		}
-		cache[key] = raw
+		cache[key] = querySeedLinkLists(ctx, lookup.kind, lookup.target, lists)
 	}
 
 	for host, lookups := range plans {
@@ -106,7 +92,7 @@ func CheckSeedLinkBlocklists(ctx context.Context, test *models.SeedTest) error {
 				return fmt.Errorf("seed link blocklist: result count mismatch for %s", host)
 			}
 			for i, result := range results {
-				if err := upsertSeedLinkListing(ctx, test.ID, host, lookup.kind, lookup.target, &lists[i], result); err != nil {
+				if err := upsertSeedLinkListing(ctx, test.ID, host, lookup.target, &lists[i], result); err != nil {
 					return err
 				}
 			}
@@ -178,7 +164,7 @@ func listsForKind(domain, ipv4, ipv6 []models.Blocklist, kind string) []models.B
 	}
 }
 
-func upsertSeedLinkListing(ctx context.Context, testID int64, host string, _ string, lookupTarget string, list *models.Blocklist, result listResult) error {
+func upsertSeedLinkListing(ctx context.Context, testID int64, host, lookupTarget string, list *models.Blocklist, result seedLinkListResult) error {
 	outcome := result.outcome
 	zenNote := result.seedNote
 	if !isZenBlocklistZone(list.Zone) {
