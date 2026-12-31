@@ -4,7 +4,9 @@ import { describe, expect, it } from 'vitest';
 import {
     DmarcCheckBlock,
     MxCheckBlock,
+    SpfChain,
     SpfCheckBlock,
+    type DNSHealthSPFNode,
     dmarcBadgeLabel,
     dmarcBadgeTone,
     dmarcExplanation,
@@ -280,6 +282,17 @@ describe('dns health display blocks', () => {
         );
         expect(twoLookups).toContain('1 lookup (total 2)');
         expect(twoLookups).toContain('running total across the whole chain');
+
+        let deepChain: DNSHealthSPFNode = { domain: 'root' };
+        let node = deepChain;
+        for (let i = 0; i < 4; i++) {
+            const child: DNSHealthSPFNode = { domain: `hop${i}.example` };
+            node.children = [child];
+            node = child;
+        }
+        const nested = renderToStaticMarkup(<SpfChain chain={deepChain} />);
+        expect(nested).toContain('pl-1.5');
+        expect(nested).toContain('sm:pl-9');
 
         expect(
             spfExplanation({
