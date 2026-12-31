@@ -143,6 +143,54 @@ func TestDashboardKeepsTheEightNewestScans(t *testing.T) {
 		AssertPropMissing("checks.8")
 }
 
+func TestDashboardKeepsRawPlacementsAndNormalizesSummary(t *testing.T) {
+	client := tests.New(t)
+	user, team := member(client, false)
+	address := models.SeedAddress{TeamID: team.ID, Address: "trigger-unrecognized@seed.test", Active: true}
+	if err := model.Create(client.Context(), &address); err != nil {
+		t.Fatal(err)
+	}
+	test := models.SeedTest{
+		TeamID: team.ID, SeedAddressID: address.ID, MessageID: "<unrecognized@example.com>",
+		FromAddress: "news@example.com", Subject: "Odd folder", ReceivedAt: date.Now(client.Context()),
+		Headers: db.NewJSON(map[string][]string{}), AuthenticationResults: db.NewJSON(map[string]any{}), Status: "complete",
+	}
+	if err := model.Create(client.Context(), &test); err != nil {
+		t.Fatal(err)
+	}
+	inbox := newInbox()
+	inbox.Address = "inbox-unrecognized@gmail.com"
+	inbox.Username = inbox.Address
+	if err := model.Create(client.Context(), &inbox); err != nil {
+		t.Fatal(err)
+	}
+	odd := newInbox()
+	odd.Address = "odd@gmail.com"
+	odd.Username = odd.Address
+	if err := model.Create(client.Context(), &odd); err != nil {
+		t.Fatal(err)
+	}
+	if err := model.Create(client.Context(), &models.SeedPlacement{
+		SeedTestID: test.ID, SeedInboxID: inbox.ID, Status: "inbox",
+		Metadata: db.NewJSON(models.PlacementMetadata{}), Headers: db.NewJSON(map[string][]string{}),
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := model.Create(client.Context(), &models.SeedPlacement{
+		SeedTestID: test.ID, SeedInboxID: odd.ID, Status: "weird-folder",
+		Metadata: db.NewJSON(models.PlacementMetadata{}), Headers: db.NewJSON(map[string][]string{}),
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	client.ActingAs(&user).Get("/dashboard").AssertOK().
+		AssertProp("tests.0.placements.inbox", 1).
+		AssertProp("tests.0.placements.weird-folder", 1).
+		AssertProp("tests.0.placement_summary.counts.unrecognized", 1).
+		AssertProp("tests.0.placement_summary.counts.inbox", 1).
+		AssertPropMissing("tests.0.placement_summary.counts.error")
+}
+
 func TestDashboardCountsWhereSeedMailLanded(t *testing.T) {
 	client := tests.New(t)
 	user, team := member(client, false)
