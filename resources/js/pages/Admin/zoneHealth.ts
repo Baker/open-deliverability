@@ -20,35 +20,66 @@ export function zoneHealthIsStale(list: ZoneHealthList, now = Date.now()): boole
     return now - Date.parse(list.zone_health_tested_at) > ZONE_HEALTH_STALE_MS;
 }
 
-export function zoneHealthSummary(
+export type ZoneHealthSummaryParts = {
+    body: string;
+    when: string | null;
+    /** Separator before relative time in the UI (plain healthy uses a space). */
+    whenSeparator: ' ' | ' · ';
+};
+
+export function zoneHealthSummaryParts(
     list: ZoneHealthList,
     now = Date.now(),
     formatWhen: (ms: number) => string = formatRelativeTime,
-): string {
+): ZoneHealthSummaryParts {
     if (list.zone_health_skipped) {
         if (!list.enabled) {
-            return 'Zone health checks skip lists that are turned off.';
+            return { body: 'Zone health checks skip lists that are turned off.', when: null, whenSeparator: ' ' };
         }
-        return 'Zone health checks skip keyed lists until a query zone is saved.';
+        return {
+            body: 'Zone health checks skip keyed lists until a query zone is saved.',
+            when: null,
+            whenSeparator: ' ',
+        };
     }
     if (list.zone_health_status === 'unknown' || !list.zone_health_tested_at) {
-        return 'Not tested yet. Zone health checks run hourly.';
+        return { body: 'Not tested yet. Zone health checks run hourly.', when: null, whenSeparator: ' ' };
     }
     const target = displayTarget(list.test_target);
     const when = formatWhen(now - Date.parse(list.zone_health_tested_at));
     if (list.zone_health_status === 'healthy') {
         if (list.zone_health_reason === 'wildcard_uncheck') {
-            return `Couldn't check for a wildcard (negative test didn't answer) · ${when}`;
+            return {
+                body: "Couldn't check for a wildcard (negative test didn't answer)",
+                when,
+                whenSeparator: ' · ',
+            };
         }
-        return `Healthy: ${target} answered listed ${when}`;
+        return { body: `Healthy: ${target} answered listed`, when, whenSeparator: ' ' };
     }
     if (list.zone_health_status === 'unhealthy') {
         if (list.zone_health_reason === 'wildcard') {
-            return `Unhealthy: answers listed for everything · ${when}`;
+            return { body: 'Unhealthy: answers listed for everything', when, whenSeparator: ' · ' };
         }
-        return `Unhealthy: ${target} ${unhealthyOutcome(list.zone_health_reason)} · ${when}`;
+        return {
+            body: `Unhealthy: ${target} ${unhealthyOutcome(list.zone_health_reason)}`,
+            when,
+            whenSeparator: ' · ',
+        };
     }
-    return 'Not tested yet. Zone health checks run hourly.';
+    return { body: 'Not tested yet. Zone health checks run hourly.', when: null, whenSeparator: ' ' };
+}
+
+export function zoneHealthSummary(
+    list: ZoneHealthList,
+    now = Date.now(),
+    formatWhen: (ms: number) => string = formatRelativeTime,
+): string {
+    const { body, when, whenSeparator } = zoneHealthSummaryParts(list, now, formatWhen);
+    if (!when) {
+        return body;
+    }
+    return `${body}${whenSeparator}${when}`;
 }
 
 function unhealthyOutcome(reason?: string): string {

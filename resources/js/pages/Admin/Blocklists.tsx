@@ -12,7 +12,7 @@ import {
 } from 'react';
 
 import ConfirmDelete from '../../components/ConfirmDelete';
-import { zoneHealthHelp, zoneHealthStaleHelp, zoneHealthSummary } from './zoneHealth';
+import { zoneHealthHelp, zoneHealthStaleHelp, zoneHealthSummaryParts } from './zoneHealth';
 import ConfirmSubmit from '../../components/ConfirmSubmit';
 import { pageLayout } from '../../components/Layout';
 import TimeCell from '../../components/TimeCell';
@@ -1151,7 +1151,7 @@ function ListGroup({
 }
 
 function ZoneHealthLine({ list }: { list: List }) {
-    const summary = zoneHealthSummary(list);
+    const { body, when, whenSeparator } = zoneHealthSummaryParts(list);
     const help = zoneHealthHelp(list);
     const stale = zoneHealthStaleHelp(list);
     const tone =
@@ -1162,7 +1162,15 @@ function ZoneHealthLine({ list }: { list: List }) {
               : 'text-stone-600 dark:text-stone-400';
     return (
         <div className="mt-2 flex max-w-[56ch] flex-col gap-1">
-            <p className={`text-base text-pretty sm:text-sm ${tone}`}>{summary}</p>
+            <p className={`text-base text-pretty sm:text-sm ${tone}`}>
+                <span>{body}</span>
+                {when ? (
+                    <span>
+                        {whenSeparator}
+                        {when}
+                    </span>
+                ) : null}
+            </p>
             {stale ? (
                 <p className="text-base text-pretty text-amber-800 sm:text-sm dark:text-amber-300">{stale}</p>
             ) : null}

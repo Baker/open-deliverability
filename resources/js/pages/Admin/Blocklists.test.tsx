@@ -2,7 +2,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 
 import Blocklists, { listMatches, testTargetFieldHelp } from './Blocklists';
-import { zoneHealthSummary } from './zoneHealth';
+import { zoneHealthSummary, zoneHealthSummaryParts } from './zoneHealth';
 
 const quiet = {
     id: 1,
@@ -110,13 +110,15 @@ describe('blocklist admin', () => {
             zone_health_status: 'healthy',
             zone_health_tested_at: '2026-01-01T11:48:00Z',
         });
-        expect(html).toContain(
-            zoneHealthSummary({
-                ...quiet,
-                zone_health_status: 'healthy',
-                zone_health_tested_at: '2026-01-01T11:48:00Z',
-            }),
-        );
+        const list = {
+            ...quiet,
+            zone_health_status: 'healthy',
+            zone_health_tested_at: '2026-01-01T11:48:00Z',
+        };
+        const { body, when } = zoneHealthSummaryParts(list);
+        expect(html).toContain(body);
+        expect(html).toContain(when);
+        expect(zoneHealthSummary(list)).toContain(body);
         const bad = page({
             zone_health_status: 'unhealthy',
             zone_health_reason: 'clean',
