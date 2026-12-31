@@ -727,6 +727,18 @@ func TestListingAlertScopeWithCooldownAndSkipsDelivery(t *testing.T) {
 	if err != nil || ignoredDelivery != 0 {
 		t.Fatalf("out-of-scope delivery rows = %d, want 0", ignoredDelivery)
 	}
+	ignoredEvents, err := model.Query[models.ListingEvent]().WhereEq("target_id", ignored.ID).Get(client.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, event := range ignoredEvents {
+		recipientDeliveries, err := model.Query[models.ListingAlertRecipientDelivery]().
+			WhereEq("listing_event_id", event.ID).
+			Count(client.Context())
+		if err != nil || recipientDeliveries != 0 {
+			t.Fatalf("out-of-scope recipient delivery rows for event %d = %d, want 0", event.ID, recipientDeliveries)
+		}
+	}
 	watchedDelivery, err := model.Query[models.ListingAlertDelivery]().
 		WhereEq("target_id", watched.ID).
 		WhereEq("blocklist_id", zen.ID).
