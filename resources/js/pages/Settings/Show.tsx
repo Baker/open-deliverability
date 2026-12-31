@@ -1,4 +1,4 @@
-import { Form, Link, usePage } from '@inertiajs/react';
+import { Form, Link } from '@inertiajs/react';
 import type { ReactNode } from 'react';
 
 import { pageLayout } from '../../components/Layout';
@@ -8,20 +8,9 @@ type Props = {
     can_manage: boolean;
 };
 
-type PageFlash = { toast?: string };
-
 export default function Show({ listing_alert_emails, can_manage }: Props) {
-    const flash = usePage().flash as PageFlash | undefined;
-    const toast = typeof flash?.toast === 'string' ? flash.toast : null;
-
     return (
         <div className="space-y-8">
-            {toast && (
-                <p role="status" className="sr-only">
-                    {toast}
-                </p>
-            )}
-
             <div>
                 <p className="text-sm">
                     <Link
@@ -57,8 +46,8 @@ export default function Show({ listing_alert_emails, can_manage }: Props) {
                                             {saveError}
                                         </p>
                                     )}
+                                    <input type="hidden" name="listing_alert_emails" value="false" />
                                     <label className="flex items-start gap-3 text-sm">
-                                        <input type="hidden" name="listing_alert_emails" value="false" />
                                         <input
                                             type="checkbox"
                                             name="listing_alert_emails"
