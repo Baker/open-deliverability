@@ -63,7 +63,6 @@ func (*BlocklistsZoneHealthDemo) Run(ctx context.Context, c *console.Console) er
 		kind    string
 		setup   func(*demoDNS, models.Blocklist) error
 		after   func(context.Context, *models.Blocklist) error
-		skip    bool
 		disable bool
 		noKey   bool
 		unknown bool
