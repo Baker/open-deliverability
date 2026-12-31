@@ -29,23 +29,19 @@ func IsNegativeProbeTarget(target string) bool {
 func ValidateTestTarget(kind, target string) error {
 	target = strings.TrimSpace(target)
 	if IsNegativeProbeTarget(target) {
-		return fmt.Errorf("The test target must not be a must-not-be-listed probe (for example 127.0.0.1, ::ffff:7f00:1, or INVALID).")
+		return fmt.Errorf("negative probe target")
 	}
 	switch kind {
-	case "ipv4":
+	case "ipv4", "ipv6":
 		if _, err := QueryHost(kind, "example.com", target); err != nil {
-			return fmt.Errorf("The test target must be an IPv4 address for this list.")
-		}
-	case "ipv6":
-		if _, err := QueryHost(kind, "example.com", target); err != nil {
-			return fmt.Errorf("The test target must be an IPv6 address for this list.")
+			return fmt.Errorf("invalid address for kind %s", kind)
 		}
 	case "domain":
 		if !domainTestHostname(target) {
-			return fmt.Errorf("The test target must be a domain name for this list.")
+			return fmt.Errorf("invalid domain name")
 		}
 	default:
-		return fmt.Errorf("The test target must match the list kind.")
+		return fmt.Errorf("invalid kind")
 	}
 	return nil
 }

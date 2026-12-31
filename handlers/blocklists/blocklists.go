@@ -94,10 +94,27 @@ type testTarget struct {
 }
 
 func (v testTarget) Validate(_ context.Context, field validation.Field) error {
-	if err := catalog.ValidateTestTarget(v.kind, fieldText(field)); err != nil {
-		return field.Fail(err.Error())
+	target := strings.TrimSpace(fieldText(field))
+	if catalog.IsNegativeProbeTarget(target) {
+		return field.Fail("The test target must not be a must-not-be-listed probe (for example 127.0.0.1, ::ffff:7f00:1, or INVALID).")
+	}
+	if err := catalog.ValidateTestTarget(v.kind, target); err != nil {
+		return field.Fail(testTargetValidationMessage(v.kind))
 	}
 	return nil
+}
+
+func testTargetValidationMessage(kind string) string {
+	switch kind {
+	case "ipv4":
+		return "The test target must be an IPv4 address for this list."
+	case "ipv6":
+		return "The test target must be an IPv6 address for this list."
+	case "domain":
+		return "The test target must be a domain name for this list."
+	default:
+		return "The test target must match the list kind."
+	}
 }
 
 type dnsZone struct{}
