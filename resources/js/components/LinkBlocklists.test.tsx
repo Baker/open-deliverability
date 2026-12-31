@@ -102,4 +102,83 @@ describe('LinkBlocklistsPanel', () => {
         expect(stacked).toContain('Timed out');
         expect(stacked).toContain('Clean on 3 lists');
     });
+
+    it('renders pending stale and error host rollups', () => {
+        const stale = renderToStaticMarkup(
+            <LinkBlocklistsPanel
+                linkBlocklists={{
+                    recorded: true,
+                    state: 'pending_stale',
+                    reload_hint: true,
+                    section_next_steps: ['Send a new test to check link blocklists again.'],
+                    hosts: [],
+                }}
+            />,
+        );
+        expect(stale).toContain('did not finish');
+
+        const incomplete = renderToStaticMarkup(
+            <LinkBlocklistsPanel
+                linkBlocklists={{
+                    recorded: true,
+                    state: 'ready',
+                    hosts: [
+                        {
+                            host: 'mix.example',
+                            status: 'incomplete',
+                            issues: [{ list_name: 'URIBL', category: 'Query refused or blocked' }],
+                            next_steps: [
+                                'This host may still be listed. Send a new test to check again.',
+                                'The DNS resolver refused this list query. Public resolvers are often blocked.',
+                            ],
+                        },
+                        {
+                            host: 'down.example',
+                            status: 'error',
+                            issues: [{ list_name: 'Spamhaus DBL', category: 'Lookup failed' }],
+                        },
+                    ],
+                }}
+            />,
+        );
+        expect(incomplete).toContain('Incomplete scan');
+        expect(incomplete).toContain('Scan error');
+        expect(incomplete).toContain('Public resolvers are often blocked');
+    });
+
+    it('renders listing codes and scope hints', () => {
+        const html = renderToStaticMarkup(
+            <LinkBlocklistsPanel
+                linkBlocklists={{
+                    recorded: true,
+                    state: 'ready',
+                    hosts: [
+                        {
+                            host: 'u.example',
+                            status: 'listed',
+                            listings: [
+                                {
+                                    list_name: 'UCEPROTECT Level 2',
+                                    zone: 'dnsbl-2.uceprotect.net',
+                                    return_code: '127.0.0.2',
+                                    meaning: '127.0.0.2',
+                                    scope_hint:
+                                        'Broader network listing; treat as lower confidence than a single-IP list.',
+                                    lookup_target: 'org.example',
+                                },
+                                {
+                                    list_name: 'ZEN',
+                                    zone: 'zen.spamhaus.org',
+                                    return_code: '127.0.0.99',
+                                },
+                            ],
+                        },
+                    ],
+                }}
+            />,
+        );
+        expect(html).toContain('Via registrable domain org.example');
+        expect(html).toContain('127.0.0.99');
+        expect(html).toContain('lower confidence');
+    });
 });
