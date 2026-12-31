@@ -97,12 +97,8 @@ type SeedSendingIP struct {
 
 // SeedSendingIPFCrDNS stores forward-confirmed reverse DNS for the sending IP.
 type SeedSendingIPFCrDNS struct {
-	Status       string    `json:"status"`
-	PTRNames     []string  `json:"ptr_names,omitempty"`
-	ConfirmedPTR string    `json:"confirmed_ptr,omitempty"`
-	UncheckedPTR int       `json:"unchecked_ptr,omitempty"`
-	ErrorMessage string    `json:"error_message,omitempty"`
-	CheckedAt    time.Time `json:"checked_at"`
+	CheckedAt time.Time          `json:"checked_at"`
+	Result    IPReverseDNSResult `json:"result"`
 }
 
 // SeedLinkHosts lists normalized link hosts derived at ingest from text and HTML bodies.

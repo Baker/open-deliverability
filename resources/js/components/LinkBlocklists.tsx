@@ -14,7 +14,7 @@ function HostLabel({ host }: { host: string }) {
     }
     const parts = host.split(/([.-])/);
     return (
-        <span className="[overflow-wrap:anywhere] break-normal">
+        <span className="inline-block min-w-[min(max-content,28rem)] [overflow-wrap:anywhere] break-normal">
             {parts.map((part, index) => (
                 <Fragment key={`${index}-${part}`}>
                     {part}
@@ -114,7 +114,7 @@ function hostStatusBadge(status: string) {
                   ? 'bg-emerald-100 text-emerald-900 dark:bg-emerald-950 dark:text-emerald-200'
                   : 'bg-stone-200 text-stone-700 dark:bg-stone-800 dark:text-stone-300';
     return (
-        <span className={`rounded px-2 py-0.5 text-xs font-medium ${tone}`} data-status={status}>
+        <span className={`whitespace-nowrap rounded px-2 py-0.5 text-xs font-medium ${tone}`} data-status={status}>
             {label}
         </span>
     );
@@ -307,7 +307,7 @@ export function LinkBlocklistsPanel({ linkBlocklists }: Props) {
                     <thead className="text-xs uppercase tracking-wide text-stone-500 dark:text-stone-400">
                         <tr>
                             <th className="w-max max-w-[min(100%,28rem)] pb-2 pr-3 font-medium">Host</th>
-                            <th className="pb-2 pr-3 font-medium">Result</th>
+                            <th className="min-w-[10rem] pb-2 pr-3 font-medium">Result</th>
                             <th className="pb-2 font-medium">Listings</th>
                         </tr>
                     </thead>
@@ -317,7 +317,7 @@ export function LinkBlocklistsPanel({ linkBlocklists }: Props) {
                                 <td className="w-max max-w-[min(100%,28rem)] py-2 pr-3 align-top font-mono text-stone-800 dark:text-stone-200">
                                     <HostLabel host={row.host} />
                                 </td>
-                                <td className="py-2 pr-3 align-top">
+                                <td className="min-w-[10rem] py-2 pr-3 align-top">
                                     {hostStatusBadge(row.status)}
                                     {hostExtra(row)}
                                 </td>

@@ -46,7 +46,7 @@ func TestDevSendingIPS5DemoSeedsFixtures(t *testing.T) {
 	client.Command("dev:sending-ip-s5-demo").
 		AssertSuccessful().
 		AssertOutputContains("confirmed=").
-		AssertOutputContains("truncated=")
+		AssertOutputContains("partial=")
 	client.Command("dev:sending-ip-s5-demo").AssertSuccessful()
 
 	user, err := model.Query[models.User]().WhereEq("email", "user@example.com").First(client.Context())

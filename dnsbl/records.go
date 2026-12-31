@@ -67,6 +67,14 @@ type PTRAnswer struct {
 	Names []string
 }
 
+// PTRAnswerTimeout returns a PTR lookup answer that failed with a timeout (tests and dev fixtures).
+func PTRAnswerTimeout(err error) PTRAnswer {
+	if err == nil {
+		err = context.DeadlineExceeded
+	}
+	return PTRAnswer{lookupMeta: lookupMetaFrom(OutcomeTimeout, err)}
+}
+
 type AAnswer struct {
 	lookupMeta
 	Addrs []netip.Addr

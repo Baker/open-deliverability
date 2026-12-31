@@ -54,7 +54,8 @@ function readVerifyState(home) {
 
 function parseS5Ids(stdout) {
     const ids = {};
-    const keys = 'before|confirmed|missing|mismatch|error|skipped|unknown|ipv6|truncated';
+    const keys =
+        'before|confirmed|missing|mismatch|error|skipped|mapped_skip|mapped_pub|unknown|ipv6|partial|singular|translated';
     for (const line of stdout.split('\n')) {
         const match = line.trim().match(new RegExp(`^(${keys})=(\\d+)`));
         if (match) ids[match[1]] = Number(match[2]);
@@ -210,11 +211,15 @@ const shots = [
     ['confirmed', 'confirmed.png', 'Reverse DNS confirmed'],
     ['missing', 'missing.png', 'No reverse DNS (PTR) record'],
     ['mismatch', 'mismatch.png', 'Reverse DNS does not match this IP'],
+    ['partial', 'partial-no-match.png', 'No match in the first 10 PTR names'],
+    ['singular', 'singular-unchecked-ptr.png', '1 more name was not checked'],
     ['error', 'error.png', "Couldn't check reverse DNS"],
-    ['skipped', 'skipped-private.png', 'Not checked: private or local IP'],
+    ['skipped', 'skipped-private.png', 'This is a private address'],
+    ['mapped_skip', 'skipped-mapped-private.png', 'This is a private address'],
+    ['mapped_pub', 'mapped-public-checked.png', 'Reverse DNS confirmed'],
+    ['translated', 'skipped-translated.png', "isn't a public sending IP"],
     ['unknown', 'unknown-ip.png', 'unknown'],
-    ['ipv6', 'ipv6.png', '2001:db8::1'],
-    ['truncated', 'truncated-ptr.png', 'not checked'],
+    ['ipv6', 'ipv6.png', '2620:0:862:ed1a::1'],
 ];
 
 for (const [key, file, wait] of shots) {

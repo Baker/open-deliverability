@@ -149,19 +149,24 @@ func seedPrepareZenFromAddrs(addrs []netip.Addr, duration time.Duration) (dnsbl.
 
 	listing, hasPBL, unknown, refusal := seedZenAnalyzeAddrs(addrs)
 
-	if listing == "" && !hasPBL && unknown == "" && refusal != "" {
+	if listing != "" {
+		note := seedZenListingStoredNote(listing, hasPBL)
+		return dnsbl.Result{Status: dnsbl.Listed, ReturnCode: listing, Duration: duration}, &note
+	}
+	if refusal != "" {
 		return dnsbl.Result{
 			Status:     dnsbl.Error,
 			ReturnCode: refusal,
 			Duration:   duration,
 		}, nil
 	}
-	if listing != "" {
-		note := seedZenListingStoredNote(listing, hasPBL)
-		return dnsbl.Result{Status: dnsbl.Listed, ReturnCode: listing, Duration: duration}, &note
-	}
 	if unknown != "" {
-		return dnsbl.Result{Status: dnsbl.Listed, ReturnCode: unknown, Duration: duration}, nil
+		var note *string
+		if hasPBL {
+			n := "zen:pbl"
+			note = &n
+		}
+		return dnsbl.Result{Status: dnsbl.Listed, ReturnCode: unknown, Duration: duration}, note
 	}
 	if hasPBL {
 		pblCode := "127.0.0.10"

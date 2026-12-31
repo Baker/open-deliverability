@@ -157,6 +157,98 @@ describe('LinkBlocklistsPanel', () => {
         expect(incomplete).toContain('Public resolvers are often blocked');
     });
 
+    it('renders pending host status labels on ready scans', () => {
+        const html = renderToStaticMarkup(
+            <LinkBlocklistsPanel
+                linkBlocklists={{
+                    recorded: true,
+                    state: 'ready',
+                    hosts: [{ host: 'waiting.example', status: 'pending' }],
+                }}
+            />,
+        );
+        expect(html).toContain('Scan pending');
+    });
+
+    it('renders pending_stale host status as scan error', () => {
+        const html = renderToStaticMarkup(
+            <LinkBlocklistsPanel
+                linkBlocklists={{
+                    recorded: true,
+                    state: 'ready',
+                    hosts: [{ host: 'stale-host.example', status: 'pending_stale' }],
+                }}
+            />,
+        );
+        expect(html).toContain('Scan error');
+    });
+
+    it('renders duplicate meaning and code without doubling', () => {
+        const html = renderToStaticMarkup(
+            <LinkBlocklistsPanel
+                linkBlocklists={{
+                    recorded: true,
+                    state: 'ready',
+                    hosts: [
+                        {
+                            host: 'dup-meaning.example',
+                            status: 'listed',
+                            listings: [
+                                {
+                                    list_name: 'URIBL',
+                                    zone: 'multi.uribl.com',
+                                    return_code: '127.0.0.2',
+                                    meaning: '127.0.0.2',
+                                },
+                            ],
+                        },
+                    ],
+                }}
+            />,
+        );
+        expect(html).toContain('127.0.0.2');
+        expect(html).not.toContain('— 127.0.0.2 (127.0.0.2)');
+    });
+
+    it('renders code-only listing lines', () => {
+        const html = renderToStaticMarkup(
+            <LinkBlocklistsPanel
+                linkBlocklists={{
+                    recorded: true,
+                    state: 'ready',
+                    hosts: [
+                        {
+                            host: 'code-only.example',
+                            status: 'listed',
+                            listings: [{ list_name: 'URIBL', zone: 'multi.uribl.com', return_code: '127.0.0.2' }],
+                        },
+                    ],
+                }}
+            />,
+        );
+        expect(html).toContain('(127.0.0.2)');
+    });
+
+    it('renders meaning-only listing lines', () => {
+        const html = renderToStaticMarkup(
+            <LinkBlocklistsPanel
+                linkBlocklists={{
+                    recorded: true,
+                    state: 'ready',
+                    hosts: [
+                        {
+                            host: 'meaning.example',
+                            status: 'listed',
+                            listings: [{ list_name: 'URIBL', zone: 'multi.uribl.com', meaning: 'blacklist' }],
+                        },
+                    ],
+                }}
+            />,
+        );
+        expect(html).toContain('— blacklist');
+        expect(html).not.toContain('(blacklist)');
+    });
+
     it('renders listing codes and scope hints', () => {
         const html = renderToStaticMarkup(
             <LinkBlocklistsPanel
@@ -220,6 +312,35 @@ describe('LinkBlocklistsPanel', () => {
         expect(html).toContain('Policy list (residential or dynamic IP)');
         expect(html).not.toContain('Delist');
         expect(html).toContain('Clean on 1 list.');
+    });
+
+    it('keeps listed-bad.example host sizing and status badge on one line', () => {
+        const html = renderToStaticMarkup(
+            <LinkBlocklistsPanel
+                linkBlocklists={{
+                    recorded: true,
+                    state: 'ready',
+                    hosts: [
+                        {
+                            host: 'listed-bad.example',
+                            status: 'listed',
+                            listings: [{ list_name: 'URIBL', zone: 'multi.uribl.com', return_code: '127.0.0.2' }],
+                        },
+                        {
+                            host: 'very-long-tracking.sub-domain.example.co.uk',
+                            status: 'listed',
+                        },
+                    ],
+                }}
+            />,
+        );
+        expect(html).toContain('listed-');
+        expect(html).toContain('bad.');
+        expect(html).toContain('example');
+        expect(html).toContain('min-w-[min(max-content,28rem)]');
+        expect(html).toContain('min-w-[10rem]');
+        expect(html).toContain('whitespace-nowrap');
+        expect(html).toContain('<wbr');
     });
 
     it('keeps IPv4 hosts on one line in the desktop table', () => {

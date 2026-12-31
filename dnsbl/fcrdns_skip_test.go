@@ -41,7 +41,7 @@ func TestForwardConfirmedReverseDNSSkipsAdditionalSpecialRanges(t *testing.T) {
 		{"3fff::1", "documentation"},
 		{"100::1", "reserved"},
 		{"fec0::1", "non-public"},
-		{"::ffff:0:93.184.216.20", "reserved"},
+		{"::ffff:0:93.184.216.20", "non-public"},
 		{"64:ff9b:1::1", "reserved"},
 		{"2001:10::1", "reserved"},
 		{"5f00::1", "reserved"},
@@ -123,6 +123,13 @@ func TestForwardConfirmedReverseDNSChecksAnycast192000910(t *testing.T) {
 	}
 }
 
+func TestPTRAnswerTimeout(t *testing.T) {
+	ans := PTRAnswerTimeout(context.DeadlineExceeded)
+	if ans.Outcome != OutcomeTimeout || !ptrOutcomeFailed(ans) {
+		t.Fatalf("got %+v", ans)
+	}
+}
+
 func TestForwardConfirmedReverseDNSIPv4MappedUnmapped(t *testing.T) {
 	ctx := context.Background()
 	public := netip.MustParseAddr("93.184.216.20")
@@ -148,7 +155,7 @@ func TestForwardConfirmedReverseDNSIPv4MappedUnmapped(t *testing.T) {
 
 	translated := netip.MustParseAddr("::ffff:0:93.184.216.20")
 	got = ForwardConfirmedReverseDNS(ctx, script, translated)
-	if got.Status != FCrDNSSkipped || got.SkipKind != "reserved" {
+	if got.Status != FCrDNSSkipped || got.SkipKind != "non-public" {
 		t.Fatalf("translated: got %+v", got)
 	}
 }

@@ -1,8 +1,9 @@
 package actions
 
 import (
-	"errors"
+	"fmt"
 	"net/netip"
+	"strings"
 	"testing"
 	"time"
 
@@ -14,15 +15,15 @@ import (
 
 func TestSendingIPFromAuth(t *testing.T) {
 	addr, family, ok := sendingIPFromAuth(map[string]any{
-		"spf": map[string]any{"result": "pass", "ip_address": "::ffff:192.0.2.1"},
+		"spf": map[string]any{"result": "pass", "ip_address": "::ffff:93.184.216.1"},
 	})
-	if !ok || addr != "192.0.2.1" || family != "ipv4" {
+	if !ok || addr != "93.184.216.1" || family != "ipv4" {
 		t.Fatalf("got %q %q ok=%v", addr, family, ok)
 	}
 	addr6, family6, ok6 := sendingIPFromAuth(map[string]any{
-		"spf": map[string]any{"ip_address": "2001:db8::1"},
+		"spf": map[string]any{"ip_address": "2620:0:862:ed1a::1"},
 	})
-	if !ok6 || addr6 != "2001:db8::1" || family6 != "ipv6" {
+	if !ok6 || addr6 != "2620:0:862:ed1a::1" || family6 != "ipv6" {
 		t.Fatalf("ipv6 got %q %q ok=%v", addr6, family6, ok6)
 	}
 	if _, _, ok := sendingIPFromAuth(map[string]any{"spf": map[string]any{"result": "pass"}}); ok {
@@ -43,71 +44,28 @@ func TestRecordSeedSendingIPFromAuthNeverUsesReceivedHeader(t *testing.T) {
 	}
 }
 
-func TestSeedFCrDNSErrorMessageAllowlist(t *testing.T) {
-	raw := seedFCrDNSErrorMessage(dnsbl.FCrDNSResult{
-		Status:      dnsbl.FCrDNSError,
-		FailedStage: "ptr",
-		ErrReason:   "upstream resolver said SERVFAIL failure",
-	})
-	if raw != "server failure" {
-		t.Fatalf("got %q", raw)
-	}
-	if got := seedFCrDNSErrorMessage(dnsbl.FCrDNSResult{
-		Status:      dnsbl.FCrDNSError,
-		FailedStage: "forward",
-		Forwards: []dnsbl.FCrDNSForwardLookup{{
-			Name:      "x.example.com",
-			Outcome:   dnsbl.OutcomeTimeout,
-			ErrReason: "i/o timeout",
-		}},
-	}); got != "timed out" {
-		t.Fatalf("timeout got %q", got)
-	}
-	if got := seedFCrDNSErrorMessage(dnsbl.FCrDNSResult{
-		Status:      dnsbl.FCrDNSError,
-		FailedStage: "ptr",
-		Err:         errors.New("secret resolver explosion at 10.0.0.1"),
-		ErrReason:   "secret resolver explosion at 10.0.0.1",
-	}); got != "DNS lookup failed." {
-		t.Fatalf("sanitized got %q", got)
-	}
-	if got := seedFCrDNSErrorMessage(dnsbl.FCrDNSResult{
-		Status:      dnsbl.FCrDNSError,
-		FailedStage: "forward",
-		Forwards: []dnsbl.FCrDNSForwardLookup{{
-			Name:      "host.example.com",
-			Outcome:   dnsbl.OutcomeError,
-			ErrReason: "no such host",
-		}},
-	}); got != "DNS lookup failed." {
-		t.Fatalf("forward error got %q", got)
-	}
-	if got := seedFCrDNSErrorMessage(dnsbl.FCrDNSResult{
-		Status:      dnsbl.FCrDNSError,
-		FailedStage: "forward",
-	}); got != "DNS lookup failed." {
-		t.Fatalf("fallback got %q", got)
-	}
-	if got := sanitizeRecordLookupFailure(errors.New("i/o timeout"), ""); got != "timed out" {
-		t.Fatalf("err-only timeout got %q", got)
+func seedTestFCrDNS(addr string, got dnsbl.FCrDNSResult, when time.Time) *models.SeedSendingIPFCrDNS {
+	parsed := netip.MustParseAddr(addr)
+	return &models.SeedSendingIPFCrDNS{
+		CheckedAt: when,
+		Result:    models.IPReverseDNSResultFrom(parsed, got),
 	}
 }
 
 func TestPresentSeedSendingIPStates(t *testing.T) {
 	when := time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC)
+	addr := "93.184.216.4"
 	test := models.SeedTest{
 		AuthenticationResults: db.NewJSON(map[string]any{}),
 		Diagnostics: func() *db.JSON[models.SeedTestDiagnostics] {
 			d := db.NewJSON(models.SeedTestDiagnostics{
 				Version: 1,
 				SendingIP: &models.SeedSendingIP{
-					Address: "192.0.2.1",
+					Address: addr,
 					Family:  "ipv4",
-					FCrDNS: &models.SeedSendingIPFCrDNS{
-						Status:       "error",
-						ErrorMessage: "DNS lookup failed.",
-						CheckedAt:    when,
-					},
+					FCrDNS: seedTestFCrDNS(addr, dnsbl.FCrDNSResult{
+						Status: dnsbl.FCrDNSError, ErrReason: "timed out",
+					}, when),
 				},
 			})
 			return &d
@@ -118,77 +76,160 @@ func TestPresentSeedSendingIPStates(t *testing.T) {
 	if fc["label"] != "Couldn't check reverse DNS" {
 		t.Fatalf("label %#v", fc["label"])
 	}
-	if fc["error_message"] != "DNS lookup failed." {
-		t.Fatalf("error_message %#v", fc["error_message"])
+	if fc["detail"] == "" {
+		t.Fatalf("detail %#v", fc)
 	}
 	if _, ok := fc["ErrReason"]; ok {
 		t.Fatal("leaked resolver field")
 	}
 }
 
-func TestPresentSeedSendingIPReadyDetails(t *testing.T) {
+func TestPresentSeedSendingIPPartialNoMatch(t *testing.T) {
 	when := time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC)
+	addr := "93.184.216.10"
+	names := make([]string, 12)
+	for i := range names {
+		names[i] = fmt.Sprintf("ptr%d.example.com", i)
+	}
 	test := models.SeedTest{
 		Diagnostics: func() *db.JSON[models.SeedTestDiagnostics] {
 			d := db.NewJSON(models.SeedTestDiagnostics{
 				Version: 1,
 				SendingIP: &models.SeedSendingIP{
-					Address: "192.0.2.10",
-					Family:  "ipv4",
-					FCrDNS: &models.SeedSendingIPFCrDNS{
-						Status: "mismatch", PTRNames: []string{"a.example.com"}, UncheckedPTR: 2,
-						ErrorMessage: "", CheckedAt: when,
-					},
-				},
-			})
-			return &d
-		}(),
-	}
-	got := PresentSeedSendingIP(&test)
-	fc := got["fcrdns"].(map[string]any)
-	if fc["unchecked_ptr"] != 2 {
-		t.Fatalf("%#v", fc)
-	}
-	if fc["confirmed_ptr"] != nil {
-		t.Fatalf("unexpected confirmed_ptr %#v", fc["confirmed_ptr"])
-	}
-}
-
-func TestPresentSeedSendingIPConfirmedPTR(t *testing.T) {
-	when := time.Now().UTC()
-	test := models.SeedTest{
-		Diagnostics: func() *db.JSON[models.SeedTestDiagnostics] {
-			d := db.NewJSON(models.SeedTestDiagnostics{
-				Version: 1,
-				SendingIP: &models.SeedSendingIP{
-					Address: "192.0.2.1",
-					FCrDNS: &models.SeedSendingIPFCrDNS{
-						Status: "forward_confirmed", ConfirmedPTR: "mail.example.com",
-						PTRNames: []string{"mail.example.com"}, CheckedAt: when,
-					},
+					Address: addr, Family: "ipv4",
+					FCrDNS: seedTestFCrDNS(addr, dnsbl.FCrDNSResult{
+						Status: dnsbl.FCrDNSPartialNoMatch, Names: names, Truncated: true,
+					}, when),
 				},
 			})
 			return &d
 		}(),
 	}
 	fc := PresentSeedSendingIP(&test)["fcrdns"].(map[string]any)
-	if fc["confirmed_ptr"] != "mail.example.com" {
+	if fc["status"] != "partial_no_match" {
+		t.Fatalf("status %#v", fc)
+	}
+	if fc["label"] != "No match in the first 10 PTR names" {
+		t.Fatalf("label %#v", fc)
+	}
+	if fc["partial_summary"] != "2 more names were not checked." {
+		t.Fatalf("summary %#v", fc["partial_summary"])
+	}
+}
+
+func TestPresentSeedSendingIPPartialSingular(t *testing.T) {
+	when := time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC)
+	addr := "93.184.216.11"
+	names := make([]string, 11)
+	for i := range names {
+		names[i] = fmt.Sprintf("n%d.example.com", i)
+	}
+	test := models.SeedTest{
+		Diagnostics: func() *db.JSON[models.SeedTestDiagnostics] {
+			d := db.NewJSON(models.SeedTestDiagnostics{
+				Version: 1,
+				SendingIP: &models.SeedSendingIP{
+					Address: addr, Family: "ipv4",
+					FCrDNS: seedTestFCrDNS(addr, dnsbl.FCrDNSResult{
+						Status: dnsbl.FCrDNSPartialNoMatch, Names: names, Truncated: true,
+					}, when),
+				},
+			})
+			return &d
+		}(),
+	}
+	fc := PresentSeedSendingIP(&test)["fcrdns"].(map[string]any)
+	if fc["partial_summary"] != "1 more name was not checked." {
+		t.Fatalf("summary %#v", fc["partial_summary"])
+	}
+}
+
+func TestPresentSeedSendingIPSkippedCopy(t *testing.T) {
+	when := time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC)
+	addr := "10.0.0.1"
+	test := models.SeedTest{
+		Diagnostics: func() *db.JSON[models.SeedTestDiagnostics] {
+			d := db.NewJSON(models.SeedTestDiagnostics{
+				Version: 1,
+				SendingIP: &models.SeedSendingIP{
+					Address: addr, Family: "ipv4",
+					FCrDNS: seedTestFCrDNS(addr, dnsbl.FCrDNSResult{
+						Status: dnsbl.FCrDNSSkipped, SkipKind: "private",
+					}, when),
+				},
+			})
+			return &d
+		}(),
+	}
+	fc := PresentSeedSendingIP(&test)["fcrdns"].(map[string]any)
+	if fc["label"] != "Not checked: not a public sending IP" {
+		t.Fatalf("label %#v", fc)
+	}
+}
+
+func TestPresentSeedSendingIPTranslatedSkip(t *testing.T) {
+	when := time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC)
+	addr := "::ffff:0:93.184.216.5"
+	test := models.SeedTest{
+		Diagnostics: func() *db.JSON[models.SeedTestDiagnostics] {
+			d := db.NewJSON(models.SeedTestDiagnostics{
+				Version: 1,
+				SendingIP: &models.SeedSendingIP{
+					Address: addr, Family: "ipv6",
+					FCrDNS: seedTestFCrDNS(addr, dnsbl.FCrDNSResult{
+						Status: dnsbl.FCrDNSSkipped, SkipKind: "non-public",
+					}, when),
+				},
+			})
+			return &d
+		}(),
+	}
+	fc := PresentSeedSendingIP(&test)["fcrdns"].(map[string]any)
+	detail, _ := fc["detail"].(string)
+	if detail == "" || !strings.Contains(detail, "isn't a public sending IP") {
+		t.Fatalf("detail %#v", fc["detail"])
+	}
+}
+
+func TestPresentSeedSendingIPConfirmed(t *testing.T) {
+	when := time.Now().UTC()
+	addr := "93.184.216.1"
+	test := models.SeedTest{
+		Diagnostics: func() *db.JSON[models.SeedTestDiagnostics] {
+			d := db.NewJSON(models.SeedTestDiagnostics{
+				Version: 1,
+				SendingIP: &models.SeedSendingIP{
+					Address: addr,
+					FCrDNS: seedTestFCrDNS(addr, dnsbl.FCrDNSResult{
+						Status: dnsbl.FCrDNSForwardConfirmed, Confirmed: "mail.example.com",
+						Names: []string{"mail.example.com"},
+					}, when),
+				},
+			})
+			return &d
+		}(),
+	}
+	fc := PresentSeedSendingIP(&test)["fcrdns"].(map[string]any)
+	if fc["confirmed"] != "mail.example.com" {
 		t.Fatalf("%#v", fc)
 	}
 }
 
 func TestPresentSeedSendingIPAllFCrDNSLabels(t *testing.T) {
 	when := time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC)
-	statuses := []string{"forward_confirmed", "missing", "mismatch", "error", "skipped", "other"}
+	addr := "93.184.216.1"
+	statuses := []string{"forward_confirmed", "missing", "mismatch", "partial_no_match", "error", "skipped", "other"}
 	for _, status := range statuses {
 		test := models.SeedTest{
 			Diagnostics: func() *db.JSON[models.SeedTestDiagnostics] {
 				d := db.NewJSON(models.SeedTestDiagnostics{
 					Version: 1,
 					SendingIP: &models.SeedSendingIP{
-						Address: "192.0.2.1",
+						Address: addr,
 						Family:  "ipv4",
-						FCrDNS:  &models.SeedSendingIPFCrDNS{Status: status, CheckedAt: when},
+						FCrDNS: seedTestFCrDNS(addr, dnsbl.FCrDNSResult{
+							Status: dnsbl.FCrDNSStatus(status),
+						}, when),
 					},
 				})
 				return &d
@@ -203,43 +244,25 @@ func TestPresentSeedSendingIPAllFCrDNSLabels(t *testing.T) {
 }
 
 func TestAttachSeedSendingIPNilDiag(t *testing.T) {
-	AttachSeedSendingIP(nil, map[string]any{"spf": map[string]any{"ip_address": "192.0.2.1"}})
+	AttachSeedSendingIP(nil, map[string]any{"spf": map[string]any{"ip_address": "93.184.216.1"}})
 }
 
 func TestAttachSeedSendingIPStoresAddress(t *testing.T) {
 	diag := models.SeedTestDiagnostics{Version: 1}
-	AttachSeedSendingIP(&diag, map[string]any{"spf": map[string]any{"ip_address": "192.0.2.44"}})
-	if diag.SendingIP == nil || diag.SendingIP.Address != "192.0.2.44" {
+	AttachSeedSendingIP(&diag, map[string]any{"spf": map[string]any{"ip_address": "93.184.216.44"}})
+	if diag.SendingIP == nil || diag.SendingIP.Address != "93.184.216.44" {
 		t.Fatalf("%#v", diag.SendingIP)
-	}
-}
-
-func TestSeedFCrDNSExplanationCopy(t *testing.T) {
-	if seedFCrDNSExplanation(string(dnsbl.FCrDNSMissing)) == "" {
-		t.Fatal("missing explanation empty")
-	}
-	if seedFCrDNSExplanation(string(dnsbl.FCrDNSMismatch)) == "" {
-		t.Fatal("mismatch explanation empty")
-	}
-}
-
-func TestSeedSendingIPCGNAT(t *testing.T) {
-	if !seedSendingIPCGNAT(netip.MustParseAddr("100.64.0.1")) {
-		t.Fatal("expected CGNAT")
-	}
-	if seedSendingIPCGNAT(netip.MustParseAddr("2001:db8::1")) {
-		t.Fatal("ipv6 not CGNAT")
 	}
 }
 
 func TestShouldEnqueueSeedSendingFCrDNS(t *testing.T) {
 	when := time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC)
 	public := models.SeedTest{
-		AuthenticationResults: db.NewJSON(map[string]any{"spf": map[string]any{"ip_address": "192.0.2.1"}}),
+		AuthenticationResults: db.NewJSON(map[string]any{"spf": map[string]any{"ip_address": "93.184.216.1"}}),
 		Diagnostics: func() *db.JSON[models.SeedTestDiagnostics] {
 			d := db.NewJSON(models.SeedTestDiagnostics{
 				Version:   1,
-				SendingIP: &models.SeedSendingIP{Address: "192.0.2.1", Family: "ipv4"},
+				SendingIP: &models.SeedSendingIP{Address: "93.184.216.1", Family: "ipv4"},
 			})
 			return &d
 		}(),
@@ -247,7 +270,9 @@ func TestShouldEnqueueSeedSendingFCrDNS(t *testing.T) {
 	if !ShouldEnqueueSeedSendingFCrDNS(&public) {
 		t.Fatal("expected enqueue without fcrdns")
 	}
-	public.Diagnostics.V.SendingIP.FCrDNS = &models.SeedSendingIPFCrDNS{Status: "forward_confirmed", CheckedAt: when}
+	public.Diagnostics.V.SendingIP.FCrDNS = seedTestFCrDNS("93.184.216.1", dnsbl.FCrDNSResult{
+		Status: dnsbl.FCrDNSForwardConfirmed,
+	}, when)
 	if ShouldEnqueueSeedSendingFCrDNS(&public) {
 		t.Fatal("expected no enqueue when fcrdns stored")
 	}
@@ -260,8 +285,8 @@ func TestShouldEnqueueSeedSendingFCrDNS(t *testing.T) {
 			return &d
 		}(),
 	}
-	if ShouldEnqueueSeedSendingFCrDNS(&private) {
-		t.Fatal("expected no enqueue for private IP")
+	if !ShouldEnqueueSeedSendingFCrDNS(&private) {
+		t.Fatal("expected enqueue for private IP until job stores skipped result")
 	}
 	cgnat := models.SeedTest{
 		Diagnostics: func() *db.JSON[models.SeedTestDiagnostics] {
@@ -272,37 +297,14 @@ func TestShouldEnqueueSeedSendingFCrDNS(t *testing.T) {
 			return &d
 		}(),
 	}
-	if ShouldEnqueueSeedSendingFCrDNS(&cgnat) {
-		t.Fatal("expected no enqueue for CGNAT")
+	if !ShouldEnqueueSeedSendingFCrDNS(&cgnat) {
+		t.Fatal("expected enqueue for CGNAT until skipped stored")
 	}
 	authOnly := models.SeedTest{
-		AuthenticationResults: db.NewJSON(map[string]any{"spf": map[string]any{"ip_address": "192.0.2.77"}}),
+		AuthenticationResults: db.NewJSON(map[string]any{"spf": map[string]any{"ip_address": "93.184.216.77"}}),
 	}
 	if !ShouldEnqueueSeedSendingFCrDNS(&authOnly) {
 		t.Fatal("expected enqueue from auth when diagnostics absent")
-	}
-}
-
-func TestPresentSeedSendingIPSkippedAndMismatchCopy(t *testing.T) {
-	when := time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC)
-	skipped := models.SeedTest{
-		Diagnostics: func() *db.JSON[models.SeedTestDiagnostics] {
-			d := db.NewJSON(models.SeedTestDiagnostics{
-				Version: 1,
-				SendingIP: &models.SeedSendingIP{
-					Address: "10.0.0.1", Family: "ipv4",
-					FCrDNS: &models.SeedSendingIPFCrDNS{Status: "skipped", CheckedAt: when},
-				},
-			})
-			return &d
-		}(),
-	}
-	fc := PresentSeedSendingIP(&skipped)["fcrdns"].(map[string]any)
-	if fc["label"] != "Not checked: private or local IP" {
-		t.Fatalf("%#v", fc)
-	}
-	if fc["explanation"] != "" {
-		t.Fatal("skipped explanation should be empty")
 	}
 }
 
@@ -319,38 +321,67 @@ func TestPresentSeedSendingIPUnknownOmitsFCrDNS(t *testing.T) {
 	}
 }
 
-func TestPresentSeedSendingIPErrorWithoutMessage(t *testing.T) {
+func TestPresentSeedSendingIPErrorRetryHint(t *testing.T) {
 	when := time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC)
+	addr := "93.184.216.4"
 	test := models.SeedTest{
 		Diagnostics: func() *db.JSON[models.SeedTestDiagnostics] {
 			d := db.NewJSON(models.SeedTestDiagnostics{
 				Version: 1,
 				SendingIP: &models.SeedSendingIP{
-					Address: "192.0.2.1",
+					Address: addr,
 					Family:  "ipv4",
-					FCrDNS:  &models.SeedSendingIPFCrDNS{Status: "error", CheckedAt: when},
+					FCrDNS: seedTestFCrDNS(addr, dnsbl.FCrDNSResult{
+						Status: dnsbl.FCrDNSError,
+					}, when),
 				},
 			})
 			return &d
 		}(),
 	}
 	fc := PresentSeedSendingIP(&test)["fcrdns"].(map[string]any)
-	if _, ok := fc["error_message"]; ok {
-		t.Fatalf("empty error_message omitted: %#v", fc)
-	}
 	if fc["retry_hint"] == "" {
 		t.Fatal("expected retry hint")
+	}
+}
+
+func TestPresentSeedSendingIPMismatchPtrLines(t *testing.T) {
+	when := time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC)
+	addr := "93.184.216.36"
+	other := netip.MustParseAddr("93.184.216.99")
+	test := models.SeedTest{
+		Diagnostics: func() *db.JSON[models.SeedTestDiagnostics] {
+			d := db.NewJSON(models.SeedTestDiagnostics{
+				Version: 1,
+				SendingIP: &models.SeedSendingIP{
+					Address: addr, Family: "ipv4",
+					FCrDNS: seedTestFCrDNS(addr, dnsbl.FCrDNSResult{
+						Status: dnsbl.FCrDNSMismatch,
+						Names:  []string{"wrong.example.com"},
+						Forwards: []dnsbl.FCrDNSForwardLookup{{
+							Name: "wrong.example.com", Outcome: dnsbl.OutcomeOK, Addrs: []netip.Addr{other},
+						}},
+					}, when),
+				},
+			})
+			return &d
+		}(),
+	}
+	fc := PresentSeedSendingIP(&test)["fcrdns"].(map[string]any)
+	lines, ok := fc["ptr_lines"].([]any)
+	if !ok || len(lines) == 0 {
+		t.Fatalf("ptr_lines %#v", fc["ptr_lines"])
 	}
 }
 
 func TestPresentSeedSendingIPOlderAuthOnly(t *testing.T) {
 	test := models.SeedTest{
 		AuthenticationResults: db.NewJSON(map[string]any{
-			"spf": map[string]any{"result": "pass", "ip_address": "192.0.2.55"},
+			"spf": map[string]any{"result": "pass", "ip_address": "93.184.216.55"},
 		}),
 	}
 	got := PresentSeedSendingIP(&test)
-	if got["address"] != "192.0.2.55" || got["family"] != "ipv4" {
+	if got["address"] != "93.184.216.55" || got["family"] != "ipv4" {
 		t.Fatalf("%#v", got)
 	}
 	fc := got["fcrdns"].(map[string]any)

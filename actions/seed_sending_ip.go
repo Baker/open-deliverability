@@ -2,6 +2,7 @@ package actions
 
 import (
 	"context"
+	"encoding/json"
 	"net/netip"
 	"strings"
 
@@ -51,28 +52,7 @@ func ShouldEnqueueSeedSendingFCrDNS(test *models.SeedTest) bool {
 		return false
 	}
 	parsed, err := netip.ParseAddr(ip.Address)
-	if err != nil {
-		return false
-	}
-	parsed = parsed.Unmap()
-	if !parsed.IsValid() || parsed.IsUnspecified() {
-		return false
-	}
-	if parsed.IsPrivate() || parsed.IsLoopback() || parsed.IsLinkLocalUnicast() || parsed.IsMulticast() {
-		return false
-	}
-	if parsed.Is4() && seedSendingIPCGNAT(parsed) {
-		return false
-	}
-	return true
-}
-
-func seedSendingIPCGNAT(addr netip.Addr) bool {
-	if !addr.Is4() {
-		return false
-	}
-	b := addr.As4()
-	return b[0] == 100 && b[1] >= 64 && b[1] <= 127
+	return err == nil && parsed.IsValid()
 }
 
 // CheckSeedSendingFCrDNS runs forward-confirmed rDNS for the stored sending IP and saves it on diagnostics.
@@ -87,7 +67,7 @@ func CheckSeedSendingFCrDNS(ctx context.Context, test *models.SeedTest) error {
 	}
 	lookup := services.From(ctx).DNSRecords
 	result := dnsbl.ForwardConfirmedReverseDNS(ctx, lookup, parsed)
-	return saveSeedSendingFCrDNS(ctx, test, result)
+	return saveSeedSendingFCrDNS(ctx, test, parsed, result)
 }
 
 func seedSendingIPForCheck(test *models.SeedTest) *models.SeedSendingIP {
@@ -97,27 +77,11 @@ func seedSendingIPForCheck(test *models.SeedTest) *models.SeedSendingIP {
 	return RecordSeedSendingIPFromAuth(test.AuthenticationResults.V)
 }
 
-func saveSeedSendingFCrDNS(ctx context.Context, test *models.SeedTest, result dnsbl.FCrDNSResult) error {
+func saveSeedSendingFCrDNS(ctx context.Context, test *models.SeedTest, addr netip.Addr, result dnsbl.FCrDNSResult) error {
 	now := date.Now(ctx)
 	stored := models.SeedSendingIPFCrDNS{
-		Status:    result.Status.String(),
 		CheckedAt: now,
-	}
-	if len(result.Names) > 0 {
-		stored.PTRNames = append([]string(nil), result.Names...)
-	}
-	if result.Confirmed != "" {
-		stored.ConfirmedPTR = result.Confirmed
-	}
-	unchecked := len(result.Names) - len(result.Forwards)
-	if unchecked < 0 {
-		unchecked = 0
-	}
-	if unchecked > 0 {
-		stored.UncheckedPTR = unchecked
-	}
-	if result.Status == dnsbl.FCrDNSError {
-		stored.ErrorMessage = seedFCrDNSErrorMessage(result)
+		Result:    models.IPReverseDNSResultFrom(addr, result),
 	}
 
 	diag := models.SeedTestDiagnostics{Version: 1}
@@ -134,32 +98,6 @@ func saveSeedSendingFCrDNS(ctx context.Context, test *models.SeedTest, result dn
 	encoded := db.NewJSON(diag)
 	test.Diagnostics = &encoded
 	return model.Save(ctx, test)
-}
-
-func seedFCrDNSErrorMessage(result dnsbl.FCrDNSResult) string {
-	if result.FailedStage == "ptr" {
-		return sanitizeRecordLookupFailure(result.Err, result.ErrReason)
-	}
-	for _, fwd := range result.Forwards {
-		if fwd.IsTimeout() || fwd.Outcome == dnsbl.OutcomeError {
-			return sanitizeRecordLookupFailure(fwd.Err, fwd.ErrReason)
-		}
-	}
-	return "DNS lookup failed."
-}
-
-func sanitizeRecordLookupFailure(err error, errReason string) string {
-	reason := strings.ToLower(strings.TrimSpace(errReason))
-	if reason == "" && err != nil {
-		reason = strings.ToLower(err.Error())
-	}
-	if strings.Contains(reason, "timeout") || strings.Contains(reason, "timed out") {
-		return "timed out"
-	}
-	if strings.Contains(reason, "server failure") || strings.Contains(reason, "servfail") {
-		return "server failure"
-	}
-	return "DNS lookup failed."
 }
 
 // PresentSeedSendingIP shapes sending IP and FCrDNS for the seed test page.
@@ -188,68 +126,38 @@ func PresentSeedSendingIP(test *models.SeedTest) map[string]any {
 		out["fcrdns"] = map[string]any{"state": "pending"}
 		return out
 	}
-	fc := ip.FCrDNS
-	item := map[string]any{
-		"state":       "ready",
-		"status":      fc.Status,
-		"label":       seedFCrDNSLabel(fc.Status),
-		"explanation": seedFCrDNSExplanation(fc.Status),
-		"checked_at":  fc.CheckedAt,
-	}
-	if len(fc.PTRNames) > 0 {
-		item["ptr_names"] = fc.PTRNames
-	}
-	if fc.UncheckedPTR > 0 {
-		item["unchecked_ptr"] = fc.UncheckedPTR
-	}
-	if fc.ConfirmedPTR != "" {
-		item["confirmed_ptr"] = fc.ConfirmedPTR
-	}
-	if fc.Status == string(dnsbl.FCrDNSError) {
-		if msg := fc.ErrorMessage; msg != "" {
-			item["error_message"] = msg
-		}
-		item["retry_hint"] = seedFCrDNSRetryHint()
-	}
-	out["fcrdns"] = item
+	out["fcrdns"] = presentSeedSendingFCrDNS(ip.FCrDNS)
 	return out
 }
 
-func seedFCrDNSLabel(status string) string {
-	switch status {
-	case string(dnsbl.FCrDNSForwardConfirmed):
-		return "Reverse DNS confirmed"
-	case string(dnsbl.FCrDNSMissing):
-		return "No reverse DNS (PTR) record"
-	case string(dnsbl.FCrDNSMismatch):
-		return "Reverse DNS does not match this IP"
-	case string(dnsbl.FCrDNSError):
-		return "Couldn't check reverse DNS"
-	case string(dnsbl.FCrDNSSkipped):
-		return "Not checked: private or local IP"
-	default:
-		return status
+func presentSeedSendingFCrDNS(fc *models.SeedSendingIPFCrDNS) map[string]any {
+	row := &models.IPReverseDNS{
+		CheckedAt: fc.CheckedAt,
+		Result:    db.NewJSON(fc.Result),
 	}
+	view := models.ReverseDNSViewFrom(row)
+	out := map[string]any{"state": "ready"}
+	if view == nil {
+		return out
+	}
+	raw, err := json.Marshal(view)
+	if err != nil {
+		return out
+	}
+	var fields map[string]any
+	if err := json.Unmarshal(raw, &fields); err != nil {
+		return out
+	}
+	for k, v := range fields {
+		out[k] = v
+	}
+	if view.Status == string(dnsbl.FCrDNSError) {
+		out["retry_hint"] = seedSendingFCrDNSRetryHint()
+	}
+	return out
 }
 
-func seedFCrDNSExplanation(status string) string {
-	switch status {
-	case string(dnsbl.FCrDNSForwardConfirmed):
-		return "This IP's PTR name resolves back to it (forward-confirmed reverse DNS)."
-	case string(dnsbl.FCrDNSMissing):
-		return "Some mailbox providers reject or spam-filter mail from IPs without matching reverse DNS. Ask your hosting or IP provider to set the PTR record for this IP to your mail hostname."
-	case string(dnsbl.FCrDNSMismatch):
-		return "Some mailbox providers reject or spam-filter mail from IPs without matching reverse DNS. Ask your hosting or IP provider to set the PTR record for this IP to your mail hostname, or update that hostname's A/AAAA record to point to this IP."
-	case string(dnsbl.FCrDNSError):
-		return ""
-	case string(dnsbl.FCrDNSSkipped):
-		return ""
-	default:
-		return ""
-	}
-}
-
-func seedFCrDNSRetryHint() string {
+func seedSendingFCrDNSRetryHint() string {
 	return "Send another seed test from this IP to check again."
 }
 

@@ -13,6 +13,12 @@ import (
 	"app/models"
 )
 
+func TestSeedZenListingPriorityDefault(t *testing.T) {
+	if seedZenListingPriority(seedZenUnknown) != 0 {
+		t.Fatal("expected zero priority for unknown class")
+	}
+}
+
 func TestSeedZenClassifyReturnCode(t *testing.T) {
 	cases := map[string]seedZenCodeClass{
 		"127.0.0.2":       seedZenListingSBL,
@@ -56,9 +62,29 @@ func TestSeedPrepareZenFromAddrs(t *testing.T) {
 		t.Fatalf("combo: %#v note=%v", combo, n3)
 	}
 
+	pblRefusal, n5 := seedPrepareZenFromAddrs([]netip.Addr{addr("127.0.0.10"), addr("127.255.255.254")}, d)
+	if pblRefusal.Status != dnsbl.Error || pblRefusal.ReturnCode != "127.255.255.254" || n5 != nil {
+		t.Fatalf("pbl+refusal: %#v note=%v", pblRefusal, n5)
+	}
+
+	listRefusal, _ := seedPrepareZenFromAddrs([]netip.Addr{addr("127.0.0.2"), addr("127.255.255.254")}, d)
+	if listRefusal.Status != dnsbl.Listed || listRefusal.ReturnCode != "127.0.0.2" {
+		t.Fatalf("listing+refusal: %#v", listRefusal)
+	}
+
+	pblUnknown, n7 := seedPrepareZenFromAddrs([]netip.Addr{addr("127.0.0.10"), addr("127.0.0.8")}, d)
+	if pblUnknown.Status != dnsbl.Listed || pblUnknown.ReturnCode != "127.0.0.8" || n7 == nil || *n7 != "zen:pbl" {
+		t.Fatalf("pbl+unknown: %#v note=%v", pblUnknown, n7)
+	}
+
 	clean, n4 := seedPrepareZenFromAddrs(nil, d)
 	if clean.Status != dnsbl.Clean || n4 != nil {
 		t.Fatalf("empty addrs: %#v", clean)
+	}
+
+	nonZen, n8 := seedPrepareZenFromAddrs([]netip.Addr{addr("203.0.113.1")}, d)
+	if nonZen.Status != dnsbl.Error || nonZen.ReturnCode != "203.0.113.1" || n8 != nil {
+		t.Fatalf("non-zen coded addr: %#v", nonZen)
 	}
 }
 
