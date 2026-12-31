@@ -100,3 +100,16 @@ func TestCheckMXErrorOnInvalidName(t *testing.T) {
 		t.Fatalf("status = %q", got.Status)
 	}
 }
+
+func TestCheckMXErrorOnServFail(t *testing.T) {
+	stub := &recordDNSStub{}
+	server := startRecordDNSStub(t, stub)
+	t.Setenv("DNSBL_NAMESERVER", server)
+	zone := "fail.example."
+	stub.set(zone, dns.TypeMX, dnsReply{rcode: dns.RcodeServerFailure})
+
+	got := CheckMX(context.Background(), dnsbl.RecordNet{}, "fail.example")
+	if got.Status != models.MXStatusError {
+		t.Fatalf("status = %q", got.Status)
+	}
+}

@@ -2,6 +2,7 @@ package dnshealth
 
 import (
 	"context"
+	"log/slog"
 	"net"
 	"sort"
 	"strings"
@@ -14,6 +15,7 @@ func CheckMX(ctx context.Context, lookup dnsbl.RecordLookup, domain string) mode
 	answer := lookup.LookupMX(ctx, domain)
 	switch answer.Outcome {
 	case dnsbl.OutcomeTimeout, dnsbl.OutcomeError: // includes invalid DNS names from RecordLookup
+		logMXLookupFailure(ctx, domain, answer)
 		return models.DNSHealthMX{Status: models.MXStatusError}
 	case dnsbl.OutcomeNXDomain, dnsbl.OutcomeNoData:
 		return models.DNSHealthMX{Status: models.MXStatusNone}
@@ -24,8 +26,13 @@ func CheckMX(ctx context.Context, lookup dnsbl.RecordLookup, domain string) mode
 		records := mxHosts(answer.Records)
 		return models.DNSHealthMX{Status: models.MXStatusOK, Records: records}
 	default:
+		logMXLookupFailure(ctx, domain, answer)
 		return models.DNSHealthMX{Status: models.MXStatusError}
 	}
+}
+
+func logMXLookupFailure(ctx context.Context, domain string, answer dnsbl.MXAnswer) {
+	slog.InfoContext(ctx, "MX DNS health check failed.", "domain", domain, "outcome", answer.Outcome, "reason", answer.ErrReason)
 }
 
 func nullMX(records []*net.MX) bool {

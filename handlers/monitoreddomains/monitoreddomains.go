@@ -111,13 +111,15 @@ func Show(r *web.Request) *web.Response {
 	if err := model.Load(r, &domain, "dns_health"); err != nil {
 		return web.Fail(err)
 	}
+	dnsHealth := models.DNSHealthViewFrom(domain.DNSHealth)
+	domain.DNSHealth = nil
 	return inertia.Render("Monitors/Show", inertia.Props{
 		"kind":       "domain",
 		"monitor":    domain,
 		"groups":     groups,
 		"checks":     actions.CurrentChecks(checks),
 		"listings":   actions.Listings(checks),
-		"dns_health": domain.DNSHealth,
+		"dns_health": dnsHealth,
 	})
 }
 

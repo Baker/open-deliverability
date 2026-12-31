@@ -409,11 +409,11 @@ function DNSHealthSection({ dnsHealth }: { dnsHealth: DNSHealth | null }) {
 
     const mx = dnsHealth.checks.mx;
     const mxDetail: Record<string, string> = {
-        ok: 'MX records are published.',
-        none: 'No MX records were found for this domain.',
-        null_mx: 'A null MX (RFC 7505) is published. This domain does not accept mail.',
-        error: 'The MX lookup failed or timed out. Try Check now again.',
+        none: 'No MX records found',
+        null_mx: 'Domain declares it accepts no mail (null MX)',
+        error: "Couldn't check MX records (DNS lookup failed or timed out). We'll retry on the next check.",
     };
+    const mxDetailText = mx.status === 'ok' ? null : (mxDetail[mx.status] ?? 'MX status is unknown.');
 
     return (
         <section className="flex flex-col gap-4">
@@ -433,9 +433,11 @@ function DNSHealthSection({ dnsHealth }: { dnsHealth: DNSHealth | null }) {
                         Checked <Time value={dnsHealth.checked_at} />
                     </p>
                 </div>
-                <p className="text-base/7 text-pretty text-stone-600 sm:text-sm/6 dark:text-stone-400">
-                    {mxDetail[mx.status] ?? 'MX status is unknown.'}
-                </p>
+                {mxDetailText && (
+                    <p className="text-base/7 text-pretty text-stone-600 sm:text-sm/6 dark:text-stone-400">
+                        {mxDetailText}
+                    </p>
+                )}
                 {mx.status === 'ok' && mx.records && mx.records.length > 0 && (
                     <DataTable>
                         <thead>

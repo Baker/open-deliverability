@@ -136,7 +136,7 @@ func TestDomainDNSHealthNullMX(t *testing.T) {
 
 func TestDomainDNSHealthMXTimeoutIsErrorNotNone(t *testing.T) {
 	client := tests.New(t)
-	_, team := member(client, false)
+	user, team := member(client, false)
 	domain := models.MonitoredDomain{TeamID: team.ID, Domain: "timeout.example.com", LastStatus: "unknown"}
 	if err := model.Create(client.Context(), &domain); err != nil {
 		t.Fatal(err)
@@ -156,6 +156,11 @@ func TestDomainDNSHealthMXTimeoutIsErrorNotNone(t *testing.T) {
 	if row.Checks.V.MX.Status != models.MXStatusError {
 		t.Fatalf("status = %q, must not be none", row.Checks.V.MX.Status)
 	}
+
+	client.ActingAs(&user).Get("/monitored-domains/"+itoa(domain.ID)).AssertOK().AssertInertia("Monitors/Show").
+		AssertProp("dns_health.checks.mx.status", "error").
+		AssertPropMissing("dns_health.checks.mx.error").
+		AssertPropMissing("monitor.dns_health")
 }
 
 func TestCheckNowQueuesDNSHealth(t *testing.T) {
