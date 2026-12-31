@@ -214,7 +214,7 @@ func TestListingAlertNotifyAfterPrunedDelist(t *testing.T) {
 	client := tests.New(t)
 	emails := mailtest.New(client)
 	user, team := member(client, false)
-	user = withEmail(t, client, user, "pruned-delist@example.com")
+	withEmail(t, client, user, "pruned-delist@example.com")
 	ip, zen := listingListed(t, client, team, "203.0.113.47")
 	now := date.Now(client.Context())
 	delist := models.ListingEvent{
