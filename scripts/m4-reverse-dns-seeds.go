@@ -205,6 +205,9 @@ func configureFixtures(stub *seedDNSStub) {
 			if suffix.match && i == 0 {
 				target = monitor
 			}
+			if !suffix.match && i >= 10 {
+				target = monitor // unchecked names would forward-confirm
+			}
 			stub.set(zone, dns.TypeA, aRecord(zone, target))
 		}
 	}
@@ -250,6 +253,9 @@ func configureFixtures(stub *seedDNSStub) {
 			zone := fqdn(name)
 			target := wrong
 			if suffix.match && i == 0 {
+				target = monitor
+			}
+			if !suffix.match && i >= 10 {
 				target = monitor
 			}
 			stub.set(zone, dns.TypeAAAA, aaaaRecord(zone, target))
@@ -298,18 +304,22 @@ func main() {
 		sceneFromCheck("missing", "ipv4", "93.184.216.12", "M4 missing", mustAddr("93.184.216.12"), check(ctx, lookup, mustAddr("93.184.216.12"))),
 		sceneFromCheck("mismatch", "ipv4", "93.184.216.13", "M4 mismatch", mustAddr("93.184.216.13"), check(ctx, lookup, mustAddr("93.184.216.13"))),
 		sceneFromCheck("error", "ipv4", "93.184.216.14", "M4 error", mustAddr("93.184.216.14"), check(ctx, lookup, mustAddr("93.184.216.14"))),
-		sceneFromCheck("partial-truncated-error", "ipv4", "93.184.216.15", "M4 partial error", mustAddr("93.184.216.15"), check(ctx, lookup, mustAddr("93.184.216.15"))),
+		sceneFromCheck("partial-no-match-ipv4", "ipv4", "93.184.216.15", "M4 partial no match", mustAddr("93.184.216.15"), check(ctx, lookup, mustAddr("93.184.216.15"))),
 		sceneFromCheck("partial-truncated-confirmed", "ipv4", "93.184.216.16", "M4 partial confirmed", mustAddr("93.184.216.16"), check(ctx, lookup, mustAddr("93.184.216.16"))),
 		sceneFromCheck("skipped-private", "ipv4", "10.0.0.5", "M4 private", mustAddr("10.0.0.5"), check(ctx, lookup, mustAddr("10.0.0.5"))),
 		sceneFromCheck("skipped-broadcast", "ipv4", "255.255.255.255", "M4 broadcast", mustAddr("255.255.255.255"), check(ctx, lookup, mustAddr("255.255.255.255"))),
 		sceneFromCheck("skipped-ula-ipv6", "ipv6", "fd12::1", "M4 ULA", mustAddr("fd12::1"), check(ctx, lookup, mustAddr("fd12::1"))),
+		sceneFromCheck("skipped-64ff9b-ipv6", "ipv6", "64:ff9b:1::1", "M4 64:ff9b skip", mustAddr("64:ff9b:1::1"), check(ctx, lookup, mustAddr("64:ff9b:1::1"))),
+		sceneFromCheck("skipped-fec0-ipv6", "ipv6", "fec0::1", "M4 fec0 skip", mustAddr("fec0::1"), check(ctx, lookup, mustAddr("fec0::1"))),
 		sceneFromCheck("root-ptr-mismatch", "ipv4", "93.184.216.17", "M4 root PTR", mustAddr("93.184.216.17"), check(ctx, lookup, mustAddr("93.184.216.17"))),
-		sceneFromCheck("ipv4-mapped", "ipv6", "::ffff:93.184.216.20", "M4 mapped", mustAddr("::ffff:93.184.216.20"), check(ctx, lookup, mustAddr("::ffff:93.184.216.20"))),
+		sceneFromCheck("ipv4-mapped-confirmed", "ipv6", "::ffff:93.184.216.20", "M4 IPv4-mapped ok", mustAddr("::ffff:93.184.216.20"), check(ctx, lookup, mustAddr("::ffff:93.184.216.20"))),
+		sceneFromCheck("skipped-ipv4-mapped-private", "ipv6", "::ffff:10.0.0.5", "M4 mapped private", mustAddr("::ffff:10.0.0.5"), check(ctx, lookup, mustAddr("::ffff:10.0.0.5"))),
+		sceneFromCheck("skipped-ipv4-translated", "ipv6", "::ffff:0:93.184.216.20", "M4 IPv4 translated", mustAddr("::ffff:0:93.184.216.20"), check(ctx, lookup, mustAddr("::ffff:0:93.184.216.20"))),
 		sceneFromCheck("forward-confirmed-ipv6", "ipv6", "2606:4700::11", "M4 v6 confirmed", mustAddr("2606:4700::11"), check(ctx, lookup, mustAddr("2606:4700::11"))),
 		sceneFromCheck("missing-ipv6", "ipv6", "2606:4700::12", "M4 v6 missing", mustAddr("2606:4700::12"), check(ctx, lookup, mustAddr("2606:4700::12"))),
 		sceneFromCheck("mismatch-ipv6", "ipv6", "2606:4700::13", "M4 v6 mismatch", mustAddr("2606:4700::13"), check(ctx, lookup, mustAddr("2606:4700::13"))),
 		sceneFromCheck("partial-truncated-confirmed-ipv6", "ipv6", "2606:4700::15", "M4 v6 partial ok", mustAddr("2606:4700::15"), check(ctx, lookup, mustAddr("2606:4700::15"))),
-		sceneFromCheck("partial-truncated-error-ipv6", "ipv6", "2606:4700::16", "M4 v6 partial err", mustAddr("2606:4700::16"), check(ctx, lookup, mustAddr("2606:4700::16"))),
+		sceneFromCheck("partial-no-match-ipv6", "ipv6", "2606:4700::16", "M4 v6 partial no match", mustAddr("2606:4700::16"), check(ctx, lookup, mustAddr("2606:4700::16"))),
 		sceneFromCheck("error-ipv6", "ipv6", "2606:4700::14", "M4 v6 error", mustAddr("2606:4700::14"), check(ctx, lookup, mustAddr("2606:4700::14"))),
 		sceneFromCheck("skipped-loopback-ipv6", "ipv6", "::1", "M4 loopback", mustAddr("::1"), check(ctx, lookup, mustAddr("::1"))),
 		sceneFromCheck("forward-fail-alone", "ipv4", "93.184.216.21", "M4 fwd fail alone", mustAddr("93.184.216.21"), check(ctx, lookup, mustAddr("93.184.216.21"))),
@@ -317,6 +327,17 @@ func main() {
 		sceneFromCheck("aaaa-only-ipv4", "ipv4", "93.184.216.23", "M4 AAAA only", mustAddr("93.184.216.23"), check(ctx, lookup, mustAddr("93.184.216.23"))),
 		sceneFromCheck("root-ptr-with-confirm", "ipv4", "93.184.216.24", "M4 root + ok", mustAddr("93.184.216.24"), check(ctx, lookup, mustAddr("93.184.216.24"))),
 		sceneFromCheck("a-only-ipv6", "ipv6", "2606:4700::21", "M4 A only v6", mustAddr("2606:4700::21"), check(ctx, lookup, mustAddr("2606:4700::21"))),
+		{
+			File: "legacy-forward-missing-outcome",
+			IP:   ipSpec{Kind: "ipv4", Address: "93.184.216.25", Label: "M4 legacy forward"},
+			Row: row(mustAddr("93.184.216.25"), dnsbl.FCrDNSResult{
+				Status: dnsbl.FCrDNSMismatch,
+				Names:  []string{"legacy-ptr.example.com."},
+				Forwards: []dnsbl.FCrDNSForwardLookup{{
+					Name: "legacy-ptr.example.com.",
+				}},
+			}),
+		},
 	}
 
 	enc := json.NewEncoder(os.Stdout)

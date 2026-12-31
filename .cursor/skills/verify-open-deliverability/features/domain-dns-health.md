@@ -8,7 +8,9 @@ Domain monitors show a DNS health section with the latest MX, SPF, and DMARC che
 - `dns-mx-ok` shows MX hosts after a successful lookup.
 - `dns-spf-ok` shows a valid SPF record and optional include chain after a successful lookup.
 - `dns-spf-missing` shows no SPF TXT record.
-- `dns-spf-permerror` shows SPF permanent errors (multiple records, syntax, lookup limits, void lookups).
+- `dns-spf-unchecked` shows SPF not evaluated yet (legacy MX-only rows saved before SPF checks).
+- `dns-spf-permerror` shows SPF permanent errors (multiple records, syntax, lookup limits, void lookups, include loops, includes with no SPF, too many MX hostnames).
+- `dns-spf-macro` shows macro mechanisms as not evaluated without a sender IP.
 - `dns-spf-warnings` shows SPF warnings such as `+all`, `?all`, or missing `all`.
 - `dns-dmarc-ok` shows an enforced DMARC policy (`p=quarantine` or `p=reject`) with parsed tags and `rua`.
 - `dns-dmarc-none` shows `p=none` monitor-only policy.

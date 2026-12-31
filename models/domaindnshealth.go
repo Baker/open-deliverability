@@ -95,6 +95,7 @@ type DNSHealthDMARCSnap struct {
 const (
 	SPFStatusOK        = "ok"
 	SPFStatusNone      = "none"
+	SPFStatusUnchecked = "unchecked"
 	SPFStatusPermError = "permerror"
 	SPFStatusError     = "error"
 
@@ -102,6 +103,9 @@ const (
 	SPFPermReasonSyntax         = "syntax"
 	SPFPermReasonTooManyLookups = "too_many_lookups"
 	SPFPermReasonTooManyVoid    = "too_many_void_lookups"
+	SPFPermReasonTooManyMXNames = "too_many_mx_names"
+	SPFPermReasonIncludeLoop    = "include_loop"
+	SPFPermReasonIncludeNoSPF   = "include_no_spf"
 
 	SPFWarnPlusAll     = "plus_all"
 	SPFWarnQuestionAll = "question_all"
@@ -111,7 +115,13 @@ const (
 type DNSHealthSPFNode struct {
 	Domain             string             `json:"domain"`
 	Record             string             `json:"record,omitempty"`
+	Term               string             `json:"term,omitempty"`
+	IncludedFrom       string             `json:"included_from,omitempty"`
 	LookupContribution int                `json:"lookup_contribution,omitempty"`
+	CumulativeLookups  int                `json:"cumulative_lookups,omitempty"`
+	ExceedsLookupLimit bool               `json:"exceeds_lookup_limit,omitempty"`
+	Void               bool               `json:"void,omitempty"`
+	MacroUnevaluated   bool               `json:"macro_unevaluated,omitempty"`
 	Error              string             `json:"error,omitempty"`
 	Children           []DNSHealthSPFNode `json:"children,omitempty"`
 }
@@ -120,6 +130,7 @@ type DNSHealthSPF struct {
 	Status      string            `json:"status"`
 	Reason      string            `json:"reason,omitempty"`
 	Record      string            `json:"record,omitempty"`
+	Records     []string          `json:"records,omitempty"`
 	Chain       *DNSHealthSPFNode `json:"chain,omitempty"`
 	LookupCount int               `json:"lookup_count,omitempty"`
 	VoidCount   int               `json:"void_count,omitempty"`
@@ -133,6 +144,7 @@ type DNSHealthSPFSnap struct {
 	Status      string            `json:"status"`
 	Reason      string            `json:"reason,omitempty"`
 	Record      string            `json:"record,omitempty"`
+	Records     []string          `json:"records,omitempty"`
 	Chain       *DNSHealthSPFNode `json:"chain,omitempty"`
 	LookupCount int               `json:"lookup_count,omitempty"`
 	VoidCount   int               `json:"void_count,omitempty"`
@@ -202,7 +214,8 @@ func mxReasonSafeForClient(reason string) bool {
 
 func spfReasonSafeForClient(reason string) bool {
 	switch reason {
-	case SPFPermReasonMultiple, SPFPermReasonSyntax, SPFPermReasonTooManyLookups, SPFPermReasonTooManyVoid:
+	case SPFPermReasonMultiple, SPFPermReasonSyntax, SPFPermReasonTooManyLookups, SPFPermReasonTooManyVoid,
+		SPFPermReasonTooManyMXNames, SPFPermReasonIncludeLoop, SPFPermReasonIncludeNoSPF:
 		return true
 	default:
 		return false
@@ -283,7 +296,7 @@ func dnsHealthDMARCClient(dmarc DNSHealthDMARC) DNSHealthDMARC {
 func dnsHealthSPFClient(spf DNSHealthSPF) DNSHealthSPF {
 	status := spf.Status
 	if status == "" {
-		status = SPFStatusNone
+		status = SPFStatusUnchecked
 	}
 	safe := DNSHealthSPF{Status: status}
 	if spfReasonSafeForClient(spf.Reason) {
@@ -291,6 +304,9 @@ func dnsHealthSPFClient(spf DNSHealthSPF) DNSHealthSPF {
 	}
 	if spf.Record != "" {
 		safe.Record = spf.Record
+	}
+	if len(spf.Records) > 0 {
+		safe.Records = append([]string(nil), spf.Records...)
 	}
 	if spf.Chain != nil {
 		safe.Chain = spf.Chain
@@ -388,6 +404,7 @@ func spfSnapFrom(spf DNSHealthSPF) DNSHealthSPFSnap {
 		Status:      spf.Status,
 		Reason:      spf.Reason,
 		Record:      spf.Record,
+		Records:     append([]string(nil), spf.Records...),
 		Chain:       spf.Chain,
 		LookupCount: spf.LookupCount,
 		VoidCount:   spf.VoidCount,

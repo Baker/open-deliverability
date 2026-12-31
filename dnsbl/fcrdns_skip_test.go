@@ -40,7 +40,11 @@ func TestForwardConfirmedReverseDNSSkipsAdditionalSpecialRanges(t *testing.T) {
 	}{
 		{"3fff::1", "documentation"},
 		{"100::1", "reserved"},
-		{"fec0::1", "reserved"},
+		{"fec0::1", "non-public"},
+		{"::ffff:0:93.184.216.20", "reserved"},
+		{"64:ff9b:1::1", "reserved"},
+		{"2001:10::1", "reserved"},
+		{"5f00::1", "reserved"},
 		{"::192.0.2.1", "reserved"},
 		{"192.0.0.5", "reserved"},
 		{"192.88.99.1", "reserved"},
@@ -116,5 +120,35 @@ func TestForwardConfirmedReverseDNSChecksAnycast192000910(t *testing.T) {
 	}
 	if script.called == 0 {
 		t.Fatal("expected PTR lookup")
+	}
+}
+
+func TestForwardConfirmedReverseDNSIPv4MappedUnmapped(t *testing.T) {
+	ctx := context.Background()
+	public := netip.MustParseAddr("93.184.216.20")
+	mappedPublic := netip.MustParseAddr("::ffff:93.184.216.20")
+	script := &scriptedRecordLookup{
+		ptr: map[string]PTRAnswer{
+			public.String(): {lookupMeta: lookupMeta{Outcome: OutcomeOK}, Names: []string{"mail-mapped.example."}},
+		},
+		a: map[string]AAnswer{
+			"mail-mapped.example.": {lookupMeta: lookupMeta{Outcome: OutcomeOK}, Addrs: []netip.Addr{public}},
+		},
+	}
+	got := ForwardConfirmedReverseDNS(ctx, script, mappedPublic)
+	if got.Status != FCrDNSForwardConfirmed || got.Confirmed != "mail-mapped.example." {
+		t.Fatalf("public mapped: got %+v", got)
+	}
+
+	mappedPrivate := netip.MustParseAddr("::ffff:10.0.0.5")
+	got = ForwardConfirmedReverseDNS(ctx, script, mappedPrivate)
+	if got.Status != FCrDNSSkipped || got.SkipKind != "private" {
+		t.Fatalf("private mapped: got %+v", got)
+	}
+
+	translated := netip.MustParseAddr("::ffff:0:93.184.216.20")
+	got = ForwardConfirmedReverseDNS(ctx, script, translated)
+	if got.Status != FCrDNSSkipped || got.SkipKind != "reserved" {
+		t.Fatalf("translated: got %+v", got)
 	}
 }

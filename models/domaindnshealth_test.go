@@ -154,6 +154,58 @@ func TestMergeDNSHealthKeepsLastGoodOnSPFError(t *testing.T) {
 	}
 }
 
+func TestDNSHealthViewFromNewSPFPermReasons(t *testing.T) {
+	row := &models.DomainDNSHealth{
+		Checks: db.NewJSON(models.DNSHealthChecks{
+			SPF: models.DNSHealthSPF{
+				Status:  models.SPFStatusPermError,
+				Reason:  models.SPFPermReasonIncludeNoSPF,
+				Records: []string{"v=spf1 -all", "v=spf1 include:x.example -all"},
+			},
+		}),
+	}
+	view := models.DNSHealthViewFrom(row)
+	if view.Checks.SPF.Reason != models.SPFPermReasonIncludeNoSPF {
+		t.Fatalf("reason = %q", view.Checks.SPF.Reason)
+	}
+	if len(view.Checks.SPF.Records) != 2 {
+		t.Fatalf("records = %v", view.Checks.SPF.Records)
+	}
+}
+
+func TestMergeDNSHealthChecksKeepsSPFRecordsOnSnap(t *testing.T) {
+	prev := models.DNSHealthChecks{
+		SPF: models.DNSHealthSPF{
+			Status:  models.SPFStatusOK,
+			Record:  "v=spf1 -all",
+			Records: []string{"v=spf1 -all"},
+		},
+	}
+	prevAt := time.Date(2025, 1, 1, 12, 0, 0, 0, time.UTC)
+	next := models.DNSHealthChecks{
+		SPF: models.DNSHealthSPF{Status: models.SPFStatusError},
+	}
+	merged := models.MergeDNSHealthChecks(prev, prevAt, next)
+	if merged.SPF.LastGood == nil || len(merged.SPF.LastGood.Records) != 1 {
+		t.Fatalf("last good = %#v", merged.SPF.LastGood)
+	}
+}
+
+func TestDNSHealthViewFromMXAndSPFLoopReasons(t *testing.T) {
+	row := &models.DomainDNSHealth{
+		Checks: db.NewJSON(models.DNSHealthChecks{
+			SPF: models.DNSHealthSPF{
+				Status: models.SPFStatusPermError,
+				Reason: models.SPFPermReasonIncludeLoop,
+			},
+		}),
+	}
+	view := models.DNSHealthViewFrom(row)
+	if view.Checks.SPF.Reason != models.SPFPermReasonIncludeLoop {
+		t.Fatalf("reason = %q", view.Checks.SPF.Reason)
+	}
+}
+
 func TestDNSHealthViewFromDefaultsEmptySPFStatus(t *testing.T) {
 	row := &models.DomainDNSHealth{
 		Checks: db.NewJSON(models.DNSHealthChecks{
@@ -161,7 +213,7 @@ func TestDNSHealthViewFromDefaultsEmptySPFStatus(t *testing.T) {
 		}),
 	}
 	view := models.DNSHealthViewFrom(row)
-	if view.Checks.SPF.Status != models.SPFStatusNone {
+	if view.Checks.SPF.Status != models.SPFStatusUnchecked {
 		t.Fatalf("status = %q", view.Checks.SPF.Status)
 	}
 }

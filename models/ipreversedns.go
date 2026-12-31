@@ -50,6 +50,8 @@ type ReverseDNSView struct {
 	Label                 string              `json:"label"`
 	Detail                string              `json:"detail"`
 	PartialNote           string              `json:"partial_note,omitempty"`
+	PartialSummary        string              `json:"partial_summary,omitempty"`
+	PartialUncheckedHint  string              `json:"partial_unchecked_hint,omitempty"`
 	PartialCheckedNames   []string            `json:"partial_checked_names,omitempty"`
 	PartialUncheckedNames []string            `json:"partial_unchecked_names,omitempty"`
 	PartialFooter         string              `json:"partial_footer,omitempty"`
@@ -66,23 +68,30 @@ type ReverseDNSPtrLine struct {
 }
 
 const (
-	reverseDNSDeliveryWarning   = "Some mailbox providers reject or spam-filter mail from IPs without matching reverse DNS."
-	reverseDNSAskProvider       = "Ask your hosting or IP provider to set the PTR record for this IP to your mail hostname."
-	reverseDNSMismatchAlternate = "You can also update that hostname's A/AAAA record to point to this IP."
-	reverseDNSSkippedAdvice     = "Monitor the public IP your mail actually leaves from."
-	reverseDNSRetryAdvice       = " We'll retry on the next check, or choose Check now."
+	reverseDNSDeliveryWarning      = "Some mailbox providers reject or spam-filter mail from IPs without matching reverse DNS."
+	reverseDNSAskProvider          = "Ask your hosting or IP provider to set the PTR record for this IP to your mail hostname."
+	reverseDNSMismatchAlternate    = "You can also update that hostname's A/AAAA record to point to this IP."
+	reverseDNSSkippedAdvice        = "Monitor the public IP your mail actually leaves from."
+	reverseDNSRetryAdvice          = " We'll retry on the next check, or choose Check now."
+	reverseDNSPartialNoMatchDetail = "Only the first 10 PTR names were checked, and none resolves back to this IP. One of the unchecked names might still match. Check the unchecked names before changing DNS. If none of them resolves to this IP, ask your hosting or IP provider to set the PTR record for this IP to your mail hostname."
+	reverseDNSPartialUncheckedHint = `The names under "We did not check" might still match this IP.`
+	reverseDNSLegacyForwardMissing = "The result for this PTR name was not recorded. Choose Check now to refresh it."
 )
 
 func IPReverseDNSResultFrom(addr netip.Addr, got dnsbl.FCrDNSResult) IPReverseDNSResult {
 	displayAddr := displayIPAddr(addr)
 	errMsg := ""
 	switch got.ErrReason {
-	case "invalid IP address", "root_ptr", dnsbl.FCrDNSTruncatedReason():
+	case "invalid IP address", "root_ptr":
 		errMsg = got.ErrReason
 	default:
-		errMsg = dnsbl.ClientDNSReasonString(got.ErrReason)
-		if errMsg == "" {
-			errMsg = dnsbl.ClientDNSReason(got.Err)
+		if isTruncatedReason(got.ErrReason) {
+			errMsg = dnsbl.FCrDNSTruncatedReason()
+		} else {
+			errMsg = dnsbl.ClientDNSReasonString(got.ErrReason)
+			if errMsg == "" {
+				errMsg = dnsbl.ClientDNSReason(got.Err)
+			}
 		}
 	}
 	stored := IPReverseDNSResult{
@@ -100,7 +109,7 @@ func IPReverseDNSResultFrom(addr netip.Addr, got dnsbl.FCrDNSResult) IPReverseDN
 		row := IPReverseDNSForward{
 			Name:    fwd.Name,
 			Outcome: string(fwd.Outcome),
-			Error:   fwd.ErrReason,
+			Error:   sanitizeStoredDNSError(fwd.ErrReason),
 			Family:  fwd.Family,
 		}
 		for _, a := range fwd.Addrs {
@@ -116,6 +125,7 @@ func ReverseDNSViewFrom(row *IPReverseDNS) *ReverseDNSView {
 		return nil
 	}
 	r := row.Result.V
+	normalizeLegacyReverseDNSResult(&r)
 	addr := parseStoredAddr(r.Address)
 	view := &ReverseDNSView{
 		CheckedAt: row.CheckedAt,
@@ -128,10 +138,17 @@ func ReverseDNSViewFrom(row *IPReverseDNS) *ReverseDNSView {
 	}
 	if r.Truncated {
 		checked, unchecked, footer := partialPTRParts(r.Names)
+		if r.Status == string(dnsbl.FCrDNSPartialNoMatch) {
+			footer = ""
+		}
 		view.PartialCheckedNames = checked
 		view.PartialUncheckedNames = unchecked
 		view.PartialFooter = footer
-		view.PartialNote = partialPTRNoteCompat(checked, unchecked, footer)
+		view.PartialSummary = partialPTRSummary(r.Status, unchecked)
+		if r.Status == string(dnsbl.FCrDNSPartialNoMatch) {
+			view.PartialUncheckedHint = reverseDNSPartialUncheckedHint
+		}
+		view.PartialNote = partialPTRNoteCompat(view.PartialSummary, unchecked, footer)
 	}
 	if r.Status == string(dnsbl.FCrDNSForwardConfirmed) && r.AnyForwardErrors {
 		view.PtrCaveat = "One or more PTR names couldn't be checked."
@@ -148,6 +165,8 @@ func reverseDNSLabel(r IPReverseDNSResult) string {
 		return "No reverse DNS (PTR) record"
 	case string(dnsbl.FCrDNSMismatch):
 		return "Reverse DNS does not match this IP"
+	case string(dnsbl.FCrDNSPartialNoMatch):
+		return "No match in the first 10 PTR names"
 	case string(dnsbl.FCrDNSError):
 		return "Couldn't check reverse DNS"
 	case string(dnsbl.FCrDNSSkipped):
@@ -172,9 +191,11 @@ func reverseDNSDetail(r IPReverseDNSResult, addr netip.Addr) string {
 			return ensurePeriod(rootPTRDetail()) + " " + ensurePeriod(reverseDNSDeliveryWarning) + " " + ensurePeriod(reverseDNSAskProvider)
 		}
 		return ensurePeriod(reverseDNSDeliveryWarning) + " " + ensurePeriod(reverseDNSAskProvider) + " " + ensurePeriod(reverseDNSMismatchAlternate)
+	case string(dnsbl.FCrDNSPartialNoMatch):
+		return ensurePeriod(reverseDNSPartialNoMatchDetail)
 	case string(dnsbl.FCrDNSError):
 		msg := sanitizeStoredDNSError(r.Error)
-		if msg == dnsbl.FCrDNSTruncatedReason() {
+		if isTruncatedReason(msg) {
 			return ensurePeriod(msg)
 		}
 		if msg == "" {
@@ -192,7 +213,20 @@ func skipDetail(kind string, addr netip.Addr) string {
 	return ensurePeriod(skipKindLine(kind, addr)) + " " + ensurePeriod(reverseDNSSkippedAdvice)
 }
 
+func normalizeLegacyReverseDNSResult(r *IPReverseDNSResult) {
+	if r == nil {
+		return
+	}
+	if r.Status == string(dnsbl.FCrDNSMismatch) && r.Truncated && r.Confirmed == "" &&
+		len(r.Names) > dnsbl.MaxFCrDNSPTRForwardLookups {
+		r.Status = string(dnsbl.FCrDNSPartialNoMatch)
+	}
+}
+
 func skipKindLine(kind string, addr netip.Addr) string {
+	if kind == "reserved" && dnsbl.IsIPv4Translated(addr) {
+		kind = "non-public"
+	}
 	switch kind {
 	case "private":
 		return "This is a private address."
@@ -210,6 +244,8 @@ func skipKindLine(kind string, addr netip.Addr) string {
 		return `This address means "this network" and can't send mail.`
 	case "reserved":
 		return "This is a reserved address and can't send mail."
+	case "non-public":
+		return "This address isn't a public sending IP."
 	case "broadcast":
 		return "This is the broadcast address, which can't send mail."
 	case "documentation":
@@ -217,14 +253,26 @@ func skipKindLine(kind string, addr netip.Addr) string {
 	case "benchmarking":
 		return "This is a benchmarking address and isn't used for production mail."
 	default:
-		return "This address is not checked on the public internet."
+		return "This address isn't a public sending IP."
 	}
 }
 
 func reverseDNSPtrLines(r IPReverseDNSResult, monitor netip.Addr) []ReverseDNSPtrLine {
 	forwards := enrichStoredForwards(r.Forwards, r.Raw.Forwards)
 	if len(forwards) == 0 {
-		return nil
+		if len(r.Names) == 0 {
+			return nil
+		}
+		var lines []ReverseDNSPtrLine
+		for _, name := range r.Names {
+			if isRootPTRName(name) {
+				lines = append(lines, ReverseDNSPtrLine{
+					Name:   `"."`,
+					Detail: ensurePeriod(rootPTRDetail()),
+				})
+			}
+		}
+		return lines
 	}
 	monitor = monitor.Unmap()
 	lines := make([]ReverseDNSPtrLine, 0, len(forwards))
@@ -248,6 +296,9 @@ func reverseDNSPtrLines(r IPReverseDNSResult, monitor netip.Addr) []ReverseDNSPt
 func ptrForwardLine(fwd IPReverseDNSForward, monitor netip.Addr) string {
 	name := strings.TrimSuffix(fwd.Name, ".")
 	displayName := fwd.Name
+	if fwd.Outcome == "" && len(fwd.Addrs) == 0 {
+		return ensurePeriod(reverseDNSLegacyForwardMissing)
+	}
 	if forwardOutcomeFailed(fwd.Outcome) {
 		msg := sanitizeStoredDNSError(fwd.Error)
 		if msg == "" {
@@ -282,8 +333,6 @@ func forwardOutcomeNoAddress(fwd IPReverseDNSForward) bool {
 	switch fwd.Outcome {
 	case string(dnsbl.OutcomeNoData), string(dnsbl.OutcomeNXDomain):
 		return true
-	case "":
-		return true
 	case string(dnsbl.OutcomeOK):
 		return len(fwd.Addrs) == 0
 	default:
@@ -316,9 +365,12 @@ func sanitizeStoredDNSError(msg string) string {
 		return ""
 	}
 	switch msg {
-	case "invalid IP address", dnsbl.FCrDNSTruncatedReason():
+	case "invalid IP address":
 		return msg
 	default:
+		if isTruncatedReason(msg) {
+			return dnsbl.FCrDNSTruncatedReason()
+		}
 		if cleaned := dnsbl.ClientDNSReasonString(msg); cleaned != "" {
 			return cleaned
 		}
@@ -336,18 +388,50 @@ func partialPTRParts(names []string) (checked, unchecked []string, footer string
 	return checked, unchecked, footer
 }
 
-func partialPTRNoteCompat(checked, unchecked []string, footer string) string {
-	if len(checked) == 0 {
+func partialPTRSummary(status string, unchecked []string) string {
+	extra := len(unchecked)
+	switch status {
+	case string(dnsbl.FCrDNSPartialNoMatch):
+		if extra == 1 {
+			return "1 more name was not checked."
+		}
+		if extra > 1 {
+			return fmt.Sprintf("%d more names were not checked.", extra)
+		}
+		return ""
+	case string(dnsbl.FCrDNSForwardConfirmed):
+		if extra == 1 {
+			return "We checked the first 10 PTR names; one resolves back to this IP. 1 more name was not checked."
+		}
+		if extra > 1 {
+			return fmt.Sprintf("We checked the first 10 PTR names; one resolves back to this IP. %d more names were not checked.", extra)
+		}
+		return "We checked the first 10 PTR names; one resolves back to this IP."
+	default:
 		return ""
 	}
-	parts := []string{"We checked these PTR names:", strings.Join(checked, ", ")}
+}
+
+func partialPTRNoteCompat(summary string, unchecked []string, footer string) string {
+	if summary == "" {
+		return ""
+	}
+	parts := []string{summary}
 	if len(unchecked) > 0 {
-		parts = append(parts, "We did not check:", strings.Join(unchecked, ", "))
+		parts = append(parts, "We did not check: "+strings.Join(unchecked, ", "))
 	}
 	if footer != "" {
 		parts = append(parts, footer)
 	}
 	return ensurePeriod(strings.Join(parts, " "))
+}
+
+func isTruncatedReason(msg string) bool {
+	msg = strings.TrimSpace(msg)
+	if msg == "" {
+		return false
+	}
+	return strings.EqualFold(msg, dnsbl.FCrDNSTruncatedReason())
 }
 
 func rootPTRDetail() string {

@@ -48,6 +48,8 @@ type ReverseDNS = {
     label: string;
     detail: string;
     partial_note?: string;
+    partial_summary?: string;
+    partial_unchecked_hint?: string;
     partial_checked_names?: string[];
     partial_unchecked_names?: string[];
     partial_footer?: string;
@@ -62,6 +64,7 @@ const reverseDNSStatusBadgeLabels: Record<string, string> = {
     forward_confirmed: 'Reverse DNS confirmed',
     missing: 'No reverse DNS (PTR) record',
     mismatch: 'Reverse DNS does not match this IP',
+    partial_no_match: 'No match in the first 10 PTR names',
     error: "Couldn't check reverse DNS",
     skipped: 'Not checked: not a public sending IP',
 };
@@ -493,7 +496,7 @@ function ReverseDNSSection({ reverseDNS }: { reverseDNS: ReverseDNS | null }) {
                         {reverseDNS.detail}
                     </p>
                 )}
-                {(reverseDNS.partial_checked_names?.length ?? 0) > 0 ? (
+                {reverseDNS.partial_summary || (reverseDNS.partial_unchecked_names?.length ?? 0) > 0 ? (
                     <PartialPTRNamesNote reverseDNS={reverseDNS} />
                 ) : (
                     reverseDNS.partial_note && (
@@ -516,24 +519,17 @@ function ReverseDNSSection({ reverseDNS }: { reverseDNS: ReverseDNS | null }) {
 }
 
 function PartialPTRNamesNote({ reverseDNS }: { reverseDNS: ReverseDNS }) {
-    const checked = reverseDNS.partial_checked_names ?? [];
     const unchecked = reverseDNS.partial_unchecked_names ?? [];
     const chipClass =
-        'inline-block max-w-full rounded-md bg-stone-100 px-2 py-0.5 font-mono text-sm whitespace-nowrap text-stone-800 dark:bg-white/10 dark:text-stone-100';
+        'inline-block max-w-full rounded-md bg-stone-100 px-2 py-0.5 font-mono text-sm whitespace-normal [overflow-wrap:anywhere] text-stone-800 dark:bg-white/10 dark:text-stone-100';
     return (
         <div className="flex min-w-0 max-w-full flex-col gap-2 text-base/7 text-pretty text-stone-600 sm:text-sm/6 dark:text-stone-400">
-            <p>We checked these PTR names:</p>
-            <ul className="flex min-w-0 flex-col gap-1.5">
-                {checked.map((name) => (
-                    <li key={`c-${name}`} className="min-w-0">
-                        <span className={chipClass}>{name}</span>
-                    </li>
-                ))}
-            </ul>
+            {reverseDNS.partial_summary && <p>{reverseDNS.partial_summary}</p>}
+            {reverseDNS.partial_unchecked_hint && <p>{reverseDNS.partial_unchecked_hint}</p>}
             {unchecked.length > 0 && (
                 <>
                     <p className="mt-1">We did not check:</p>
-                    <ul className="flex min-w-0 flex-col gap-1.5">
+                    <ul className="flex min-w-0 flex-wrap gap-1.5">
                         {unchecked.map((name) => (
                             <li key={`u-${name}`} className="min-w-0">
                                 <span className={chipClass}>{name}</span>
@@ -618,8 +614,8 @@ export function DNSHealthSection({ dnsHealth, loading }: { dnsHealth: DNSHealth 
     }
 
     const mx = dnsHealth.checks.mx;
-    const spf = dnsHealth.checks.spf ?? { status: 'none' };
-    const dmarc = dnsHealth.checks.dmarc ?? { status: 'missing' };
+    const spf = dnsHealth.checks.spf?.status ? dnsHealth.checks.spf : { status: 'unchecked' as const };
+    const dmarc = dnsHealth.checks.dmarc?.status ? dnsHealth.checks.dmarc : { status: 'missing' as const };
 
     return (
         <section className="flex flex-col gap-6">

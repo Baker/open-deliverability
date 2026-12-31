@@ -24,7 +24,7 @@ func TestM4ScreenshotSeedRowsRenderView(t *testing.T) {
 	if err := json.Unmarshal(out, &scenes); err != nil {
 		t.Fatal(err)
 	}
-	for _, want := range []string{"partial-truncated-confirmed", "partial-truncated-error", "mismatch"} {
+	for _, want := range []string{"partial-truncated-confirmed", "partial-no-match-ipv4", "mismatch", "legacy-forward-missing-outcome"} {
 		var raw json.RawMessage
 		for _, s := range scenes {
 			if s.File == want {
