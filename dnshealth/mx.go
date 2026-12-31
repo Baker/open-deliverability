@@ -13,7 +13,7 @@ import (
 func CheckMX(ctx context.Context, lookup dnsbl.RecordLookup, domain string) models.DNSHealthMX {
 	answer := lookup.LookupMX(ctx, domain)
 	switch answer.Outcome {
-	case dnsbl.OutcomeTimeout, dnsbl.OutcomeError:
+	case dnsbl.OutcomeTimeout, dnsbl.OutcomeError: // includes invalid DNS names from RecordLookup
 		return models.DNSHealthMX{Status: models.MXStatusError}
 	case dnsbl.OutcomeNXDomain, dnsbl.OutcomeNoData:
 		return models.DNSHealthMX{Status: models.MXStatusNone}

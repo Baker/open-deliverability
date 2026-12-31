@@ -34,7 +34,7 @@ Preconditions:
 
 ## Gotchas
 
-- `QUEUE_CONNECTION=sync` runs the check inside the request. Wait for `On a blocklist now.` after `Check now`. The toast `Blocklist check queued.` is not the result.
+- `QUEUE_CONNECTION=sync` runs the check inside the request. Wait for `On a blocklist now.` after `Check now`. Domain Check now toast reads `Checks queued.` and also runs DNS health; IP Check now toast still reads `Blocklist check queued.` The toast is not the result.
 - The verification stub answers NXDOMAIN for every name except `10.113.0.203.zen.spamhaus.org`, which returns `127.0.0.2`. Do not point this recipe at public DNS.
 - `listed` appears on the status badge and on the lookup row, so the page assertion is `On a blocklist now.` and `still listed`.
 - `Spamhaus ZEN` appears on the lookup row and again on the history row. An unscoped exact text match hits both.

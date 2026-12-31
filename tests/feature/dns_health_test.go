@@ -1,38 +1,19 @@
 package feature_test
 
 import (
-	"context"
-	"errors"
-	"net"
-	"net/netip"
 	"testing"
+	"time"
+
+	"github.com/miekg/dns"
 
 	"go.laravel.com/db"
 	"go.laravel.com/model"
 	"go.laravel.com/queuetest"
 
-	"app/dnsbl"
 	"app/jobs"
 	"app/models"
-	"app/services"
 	"app/tests"
 )
-
-type fakeDNSRecords struct {
-	mx dnsbl.MXAnswer
-}
-
-func (f *fakeDNSRecords) LookupMX(context.Context, string) dnsbl.MXAnswer { return f.mx }
-func (f *fakeDNSRecords) LookupTXT(context.Context, string) dnsbl.TXTAnswer {
-	return dnsbl.TXTAnswer{}
-}
-func (f *fakeDNSRecords) LookupPTR(context.Context, netip.Addr) dnsbl.PTRAnswer {
-	return dnsbl.PTRAnswer{}
-}
-func (f *fakeDNSRecords) LookupA(context.Context, string) dnsbl.AAnswer { return dnsbl.AAnswer{} }
-func (f *fakeDNSRecords) LookupAAAA(context.Context, string) dnsbl.AAAAAnswer {
-	return dnsbl.AAAAAnswer{}
-}
 
 func TestDomainDNSHealthMXOK(t *testing.T) {
 	client := tests.New(t)
@@ -41,9 +22,15 @@ func TestDomainDNSHealthMXOK(t *testing.T) {
 	if err := model.Create(client.Context(), &domain); err != nil {
 		t.Fatal(err)
 	}
-	services.From(client.Context()).DNSRecords = &fakeDNSRecords{mx: dnsbl.SyntheticMXAnswer(dnsbl.OutcomeOK, []*net.MX{
-		{Host: "mx.example.com.", Pref: 10},
-	}, nil)}
+	stub := &recordDNSStub{}
+	useRecordNetDNS(t, client, stub)
+	stub.set("example.com.", dns.TypeMX, dnsReply{
+		rcode: dns.RcodeSuccess,
+		answers: []dns.RR{&dns.MX{
+			Hdr:        dns.RR_Header{Name: "example.com.", Rrtype: dns.TypeMX, Class: dns.ClassINET},
+			Preference: 10, Mx: "mx.example.com.",
+		}},
+	})
 
 	client.Attempt(jobs.CheckDNSHealth{MonitoredDomainID: &domain.ID}).AssertSucceeded()
 	client.AssertDatabaseHas("domain_dns_health", db.Values{
@@ -69,9 +56,10 @@ func TestDomainDNSHealthMXNone(t *testing.T) {
 	if err := model.Create(client.Context(), &domain); err != nil {
 		t.Fatal(err)
 	}
-	services.From(client.Context()).DNSRecords = &fakeDNSRecords{
-		mx: dnsbl.SyntheticMXAnswer(dnsbl.OutcomeNXDomain, nil, nil),
-	}
+	stub := &recordDNSStub{}
+	useRecordNetDNS(t, client, stub)
+	stub.set("no-mx.example.com.", dns.TypeMX, dnsReply{rcode: dns.RcodeNameError})
+
 	client.Attempt(jobs.CheckDNSHealth{MonitoredDomainID: &domain.ID}).AssertSucceeded()
 	row, err := model.Query[models.DomainDNSHealth]().WhereEq("monitored_domain_id", domain.ID).First(client.Context())
 	if err != nil {
@@ -89,9 +77,16 @@ func TestDomainDNSHealthNullMX(t *testing.T) {
 	if err := model.Create(client.Context(), &domain); err != nil {
 		t.Fatal(err)
 	}
-	services.From(client.Context()).DNSRecords = &fakeDNSRecords{
-		mx: dnsbl.SyntheticMXAnswer(dnsbl.OutcomeOK, []*net.MX{{Host: ".", Pref: 0}}, nil),
-	}
+	stub := &recordDNSStub{}
+	useRecordNetDNS(t, client, stub)
+	stub.set("null-mx.example.com.", dns.TypeMX, dnsReply{
+		rcode: dns.RcodeSuccess,
+		answers: []dns.RR{&dns.MX{
+			Hdr:        dns.RR_Header{Name: "null-mx.example.com.", Rrtype: dns.TypeMX, Class: dns.ClassINET},
+			Preference: 0, Mx: ".",
+		}},
+	})
+
 	client.Attempt(jobs.CheckDNSHealth{MonitoredDomainID: &domain.ID}).AssertSucceeded()
 	row, err := model.Query[models.DomainDNSHealth]().WhereEq("monitored_domain_id", domain.ID).First(client.Context())
 	if err != nil {
@@ -109,10 +104,14 @@ func TestDomainDNSHealthMXTimeoutIsErrorNotNone(t *testing.T) {
 	if err := model.Create(client.Context(), &domain); err != nil {
 		t.Fatal(err)
 	}
-	services.From(client.Context()).DNSRecords = &fakeDNSRecords{
-		mx: dnsbl.SyntheticMXAnswer(dnsbl.OutcomeTimeout, nil, context.DeadlineExceeded),
-	}
+	stub := &recordDNSStub{delay: 5 * time.Second}
+	useRecordNetDNS(t, client, stub)
+
+	start := time.Now()
 	client.Attempt(jobs.CheckDNSHealth{MonitoredDomainID: &domain.ID}).AssertSucceeded()
+	if time.Since(start) < 3*time.Second {
+		t.Fatalf("expected resolver timeout, elapsed %s", time.Since(start))
+	}
 	row, err := model.Query[models.DomainDNSHealth]().WhereEq("monitored_domain_id", domain.ID).First(client.Context())
 	if err != nil {
 		t.Fatal(err)
@@ -130,9 +129,10 @@ func TestCheckNowQueuesDNSHealth(t *testing.T) {
 		t.Fatal(err)
 	}
 	queued := queuetest.New(client)
-	services.From(client.Context()).DNSRecords = &fakeDNSRecords{
-		mx: dnsbl.SyntheticMXAnswer(dnsbl.OutcomeError, nil, errors.New("down")),
-	}
+	stub := &recordDNSStub{}
+	useRecordNetDNS(t, client, stub)
+	stub.set("queued.example.com.", dns.TypeMX, dnsReply{rcode: dns.RcodeNameError})
+
 	client.ActingAs(&user).Post("/monitored-domains/"+itoa(domain.ID)+"/checks", nil).
 		AssertRedirect("/monitored-domains/" + itoa(domain.ID))
 	queued.AssertPushed(func(job queuetest.Job[jobs.CheckBlocklists]) bool {
@@ -155,9 +155,11 @@ func TestDNSHealthSweepDispatchesPerDomain(t *testing.T) {
 		t.Fatal(err)
 	}
 	queued := queuetest.New(client)
-	services.From(client.Context()).DNSRecords = &fakeDNSRecords{
-		mx: dnsbl.SyntheticMXAnswer(dnsbl.OutcomeNoData, nil, nil),
-	}
+	stub := &recordDNSStub{}
+	useRecordNetDNS(t, client, stub)
+	stub.set("one.example.com.", dns.TypeMX, dnsReply{rcode: dns.RcodeSuccess})
+	stub.set("two.example.com.", dns.TypeMX, dnsReply{rcode: dns.RcodeSuccess})
+
 	client.Attempt(jobs.CheckDNSHealth{}).AssertSucceeded()
 	queued.AssertPushed(func(job queuetest.Job[jobs.CheckDNSHealth]) bool {
 		return job.Job.MonitoredDomainID != nil && *job.Job.MonitoredDomainID == one.ID
