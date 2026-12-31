@@ -63,7 +63,7 @@ func Store(r *web.Request) *web.Response {
 		from = form.From[0].Address
 	}
 
-	_, placements, _, err := actions.OpenSeedTest(r, actions.InboundMessage{
+	test, placements, _, err := actions.OpenSeedTest(r, actions.InboundMessage{
 		From:                  from,
 		To:                    recipients,
 		Subject:               form.Subject,
@@ -79,6 +79,11 @@ func Store(r *web.Request) *web.Response {
 	}
 	if err != nil {
 		return web.Fail(err)
+	}
+	if actions.ShouldEnqueueSeedLinkBlocklist(&test) {
+		if _, err := queue.Dispatch(r, jobs.CheckSeedLinkBlocklists{SeedTestID: test.ID}); err != nil {
+			return web.Fail(err)
+		}
 	}
 	for _, placement := range placements {
 		if placement.Status != "pending" {

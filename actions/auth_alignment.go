@@ -65,6 +65,7 @@ type SeedAuthAlignment struct {
 	SPF                SeedSPFAlignment            `json:"spf"`
 	DKIM               []SeedDKIMAlignment         `json:"dkim"`
 	AuthenticatedAlign *SeedAuthenticatedAlignment `json:"authenticated_alignment,omitempty"`
+	AuthDMARCDisplay   string                      `json:"auth_dmarc_display,omitempty"`
 }
 
 // DiagnoseSeedAuthAlignment derives alignment from the From address, stored auth results, and headers.
@@ -87,9 +88,14 @@ func DiagnoseSeedAuthAlignment(fromAddress string, auth map[string]any, headers 
 	out.FromDomainUnicode = fromUnicode
 
 	dmarc := mapValue(auth, "dmarc")
+	invalidRecord := dmarcRecordInvalid(dmarc)
 	lookupFailed := dmarcLookupFailed(dmarc)
 	hasRecord := dmarcHasRecord(dmarc)
-	if lookupFailed {
+	if invalidRecord {
+		out.ComparisonBasis = dmarcRecordInvalidLabel()
+		out.SPFAlignmentMode = AlignmentUnknown
+		out.DKIMAlignmentMode = AlignmentUnknown
+	} else if lookupFailed {
 		out.ComparisonBasis = dmarcLookupFailedLabel()
 		out.SPFAlignmentMode = AlignmentUnknown
 		out.DKIMAlignmentMode = AlignmentUnknown
@@ -105,6 +111,8 @@ func DiagnoseSeedAuthAlignment(fromAddress string, auth map[string]any, headers 
 		out.ComparisonBasis = comparisonBasisLabel(dmarc)
 		out.SPFAlignmentMode, out.DKIMAlignmentMode = alignmentModes(dmarc, true)
 	}
+
+	out.AuthDMARCDisplay = seedAuthDMARCDisplay(dmarc, invalidRecord, lookupFailed)
 
 	out.SPF = diagnoseSPF(fromDomain, mapValue(auth, "spf"), dmarc, out.SPFAlignmentMode)
 	out.DKIM = diagnoseDKIM(fromDomain, mapValue(auth, "dkim"), headers, out.DKIMAlignmentMode)
@@ -402,7 +410,90 @@ func dmarcDetailErrorsCount(dmarc map[string]any) bool {
 
 func dmarcErrorLookupFailed(err string) bool {
 	err = strings.TrimSpace(err)
-	return err != "" && !isDMARCNotFoundError(err)
+	if err == "" || isDMARCNotFoundError(err) || isDMARCRecordInvalidError(err) {
+		return false
+	}
+	return true
+}
+
+func dmarcRecordInvalid(dmarc map[string]any) bool {
+	if dmarc == nil {
+		return false
+	}
+	if isDMARCRecordInvalidError(stringField(dmarc, "error")) {
+		return true
+	}
+	details, ok := dmarc["details"].([]any)
+	if !ok {
+		return false
+	}
+	for _, item := range details {
+		detail, ok := item.(map[string]any)
+		if !ok {
+			continue
+		}
+		if isDMARCRecordInvalidError(stringField(detail, "error")) {
+			return true
+		}
+	}
+	return false
+}
+
+// isDMARCRecordInvalidError matches go-msgauth DMARC parse errors (record present but unusable).
+func isDMARCRecordInvalidError(err string) bool {
+	err = strings.TrimSpace(err)
+	if err == "" {
+		return false
+	}
+	for _, exact := range dmarcGoMsgauthInvalidErrors() {
+		if err == exact {
+			return true
+		}
+	}
+	for _, prefix := range dmarcGoMsgauthInvalidErrorPrefixes() {
+		if strings.HasPrefix(err, prefix) {
+			return true
+		}
+	}
+	return false
+}
+
+func dmarcGoMsgauthInvalidErrors() []string {
+	return []string{
+		"dmarc: unsupported DMARC version",
+		"dmarc: record is missing a 'p' parameter",
+		"record is missing a 'p' parameter",
+		"dmarc: invalid policy for parameter 'p'",
+		"dmarc: invalid policy for parameter 'sp'",
+		"dmarc: invalid alignment mode for parameter 'adkim'",
+		"dmarc: invalid alignment mode for parameter 'aspf'",
+		"dmarc: invalid parameter 'rf'",
+		"dmarc: invalid failure option in parameter 'fo'",
+		"dmarc: malformed params",
+	}
+}
+
+func dmarcGoMsgauthInvalidErrorPrefixes() []string {
+	return []string{
+		"dmarc: invalid parameter 'pct':",
+		"dmarc: invalid parameter 'ri':",
+	}
+}
+
+func seedAuthDMARCDisplay(dmarc map[string]any, invalidRecord, lookupFailed bool) string {
+	if lookupFailed {
+		return "lookup failed"
+	}
+	if invalidRecord {
+		return "invalid"
+	}
+	if dmarc == nil {
+		return ""
+	}
+	if r := strings.TrimSpace(stringField(dmarc, "result")); r != "" {
+		return r
+	}
+	return ""
 }
 
 func dmarcRecordFoundAnywhere(dmarc map[string]any) bool {
@@ -484,6 +575,10 @@ func dmarcUnrecognizedAlignmentLabel() string {
 
 func dmarcLookupFailedLabel() string {
 	return "DMARC lookup failed, alignment mode unknown"
+}
+
+func dmarcRecordInvalidLabel() string {
+	return "DMARC record is invalid, alignment mode unknown"
 }
 
 func fromDomainPresentation(address string) (canonical, unicodeLabel string) {

@@ -65,7 +65,58 @@ func TestSeedShowDMARCLookupFailedComparisonBasis(t *testing.T) {
 	}
 	client.ActingAs(&user).Get("/seed-tests/"+itoa(test.ID)).AssertOK().
 		AssertProp("auth_alignment.comparison_basis", "DMARC lookup failed, alignment mode unknown").
+		AssertProp("auth_alignment.auth_dmarc_display", "lookup failed").
 		AssertProp("auth_alignment.spf_alignment_mode", "unknown")
+}
+
+func TestSeedShowDMARCInvalidRecordComparisonBasis(t *testing.T) {
+	client := tests.New(t)
+	user, team := member(client, false)
+	address := models.SeedAddress{TeamID: team.ID, Address: "trigger-dmarc-invalid@seed.test", Active: true}
+	if err := model.Create(client.Context(), &address); err != nil {
+		t.Fatal(err)
+	}
+	test := models.SeedTest{
+		TeamID: team.ID, SeedAddressID: address.ID, MessageID: "<dmarc-invalid@example.com>",
+		FromAddress: "ada@example.com", Subject: "DMARC invalid", ReceivedAt: date.Now(client.Context()),
+		Headers: db.NewJSON(map[string][]string{}),
+		AuthenticationResults: db.NewJSON(map[string]any{
+			"dmarc": map[string]any{
+				"result": "none",
+				"error":  "record is missing a 'p' parameter",
+			},
+		}),
+		Status: "complete",
+	}
+	if err := model.Create(client.Context(), &test); err != nil {
+		t.Fatal(err)
+	}
+	client.ActingAs(&user).Get("/seed-tests/"+itoa(test.ID)).AssertOK().
+		AssertProp("auth_alignment.comparison_basis", "DMARC record is invalid, alignment mode unknown").
+		AssertProp("auth_alignment.auth_dmarc_display", "invalid")
+}
+
+func TestSeedShowDMARCLookupFailedGridUsesLookupFailedNotNone(t *testing.T) {
+	client := tests.New(t)
+	user, team := member(client, false)
+	address := models.SeedAddress{TeamID: team.ID, Address: "trigger-dmarc-none-fail@seed.test", Active: true}
+	if err := model.Create(client.Context(), &address); err != nil {
+		t.Fatal(err)
+	}
+	test := models.SeedTest{
+		TeamID: team.ID, SeedAddressID: address.ID, MessageID: "<dmarc-none-fail@example.com>",
+		FromAddress: "ada@example.com", Subject: "DMARC none temperror", ReceivedAt: date.Now(client.Context()),
+		Headers: db.NewJSON(map[string][]string{}),
+		AuthenticationResults: db.NewJSON(map[string]any{
+			"dmarc": map[string]any{"result": "none", "error": "lookup _dmarc.example.com: i/o timeout"},
+		}),
+		Status: "complete",
+	}
+	if err := model.Create(client.Context(), &test); err != nil {
+		t.Fatal(err)
+	}
+	client.ActingAs(&user).Get("/seed-tests/"+itoa(test.ID)).AssertOK().
+		AssertProp("auth_alignment.auth_dmarc_display", "lookup failed")
 }
 
 func TestSeedShowIncludesFailedDKIMSignatureRow(t *testing.T) {

@@ -75,6 +75,17 @@ func Show(r *web.Request) *web.Response {
 		diagnostics = &test.Diagnostics.V
 	}
 
+	listings, err := model.Query[models.SeedLinkListing]().
+		With("blocklist").
+		WhereEq("seed_test_id", test.ID).
+		OrderBy("host").
+		OrderBy("blocklist_id").
+		OrderBy("lookup_target").
+		Get(r)
+	if err != nil {
+		return web.Fail(err)
+	}
+
 	return inertia.Render("Seeds/Show", inertia.Props{
 		"test":                   test,
 		"placements":             cards,
@@ -82,5 +93,6 @@ func Show(r *web.Request) *web.Response {
 		"auth_alignment":         alignment,
 		"link_hosts":             actions.PresentSeedLinkHosts(diagnostics),
 		"link_hosts_from_domain": alignment.FromDomain,
+		"link_blocklists":        actions.PresentSeedLinkBlocklists(r, &test, listings),
 	})
 }

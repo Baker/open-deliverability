@@ -35,7 +35,7 @@ func checkTarget(ctx context.Context, kind, target string, parent any) error {
 		return err
 	}
 
-	results := queryLists(ctx, kind, target, lists)
+	results := QueryLists(ctx, kind, target, lists)
 	now := date.Now(ctx)
 	statuses := make([]string, 0, len(results))
 	for _, result := range results {
@@ -74,7 +74,8 @@ type listResult struct {
 	outcome dnsbl.Result
 }
 
-func queryLists(ctx context.Context, kind, target string, lists []models.Blocklist) []listResult {
+// QueryLists looks up target on each list using the app DNS resolver.
+func QueryLists(ctx context.Context, kind, target string, lists []models.Blocklist) []listResult {
 	results := make([]listResult, len(lists))
 	if len(lists) == 0 {
 		return results

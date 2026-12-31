@@ -6,6 +6,7 @@ export type SeedAuthAlignmentData = {
     from_domain: string;
     from_domain_unicode?: string;
     comparison_basis: string;
+    auth_dmarc_display?: string;
     spf_alignment_mode: AlignmentMode;
     dkim_alignment_mode: AlignmentMode;
     spf: {

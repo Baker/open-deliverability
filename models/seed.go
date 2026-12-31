@@ -34,25 +34,27 @@ type SeedAddress struct {
 }
 
 type SeedTest struct {
-	ID                    int64                         `json:"id"`
-	TeamID                int64                         `json:"team_id"`
-	SeedAddressID         int64                         `json:"seed_address_id"`
-	MessageID             string                        `json:"message_id"`
-	FromAddress           string                        `json:"from_address"`
-	Subject               string                        `json:"subject"`
-	ReceivedAt            time.Time                     `json:"received_at"`
-	Headers               db.JSON[map[string][]string]  `json:"headers"`
-	AuthenticationResults db.JSON[map[string]any]       `json:"authentication_results"`
-	TextPreview           *string                       `json:"text_preview"`
-	Diagnostics           *db.JSON[SeedTestDiagnostics] `json:"diagnostics"`
-	Status                string                        `json:"status"`
-	CreatedAt             time.Time                     `json:"created_at"`
-	UpdatedAt             time.Time                     `json:"updated_at"`
+	ID                     int64                         `json:"id"`
+	TeamID                 int64                         `json:"team_id"`
+	SeedAddressID          int64                         `json:"seed_address_id"`
+	MessageID              string                        `json:"message_id"`
+	FromAddress            string                        `json:"from_address"`
+	Subject                string                        `json:"subject"`
+	ReceivedAt             time.Time                     `json:"received_at"`
+	Headers                db.JSON[map[string][]string]  `json:"headers"`
+	AuthenticationResults  db.JSON[map[string]any]       `json:"authentication_results"`
+	TextPreview            *string                       `json:"text_preview"`
+	Diagnostics            *db.JSON[SeedTestDiagnostics] `json:"diagnostics"`
+	Status                 string                        `json:"status"`
+	LinkBlocklistScannedAt *time.Time                    `json:"link_blocklist_scanned_at"`
+	CreatedAt              time.Time                     `json:"created_at"`
+	UpdatedAt              time.Time                     `json:"updated_at"`
 
-	Team            *Team           `json:"team,omitzero" model:"belongs_to"`
-	SeedAddress     *SeedAddress    `json:"seed_address,omitzero" model:"belongs_to"`
-	Placements      []SeedPlacement `json:"placements,omitzero" model:"has_many"`
-	PlacementsCount int             `json:"placements_count" model:"count"`
+	Team            *Team             `json:"team,omitzero" model:"belongs_to"`
+	LinkListings    []SeedLinkListing `json:"link_listings,omitzero" model:"has_many"`
+	SeedAddress     *SeedAddress      `json:"seed_address,omitzero" model:"belongs_to"`
+	Placements      []SeedPlacement   `json:"placements,omitzero" model:"has_many"`
+	PlacementsCount int               `json:"placements_count" model:"count"`
 }
 
 type PlacementMetadata struct {

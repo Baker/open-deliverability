@@ -3,6 +3,7 @@ import type { ReactNode } from 'react';
 
 import { pageLayout } from '../../components/Layout';
 import { AuthAlignmentPanel, type SeedAuthAlignmentData } from '../../components/AuthAlignment';
+import { LinkBlocklistsPanel, type SeedLinkBlocklistsData } from '../../components/LinkBlocklists';
 import { LinkHostsPanel, type SeedLinkHostsData } from '../../components/LinkHosts';
 import {
     PlacementSummaryPanel,
@@ -54,6 +55,7 @@ type Props = {
     auth_alignment: SeedAuthAlignmentData;
     link_hosts: SeedLinkHostsData;
     link_hosts_from_domain?: string;
+    link_blocklists: SeedLinkBlocklistsData;
 };
 
 export default function Show({
@@ -63,6 +65,7 @@ export default function Show({
     auth_alignment,
     link_hosts,
     link_hosts_from_domain,
+    link_blocklists,
 }: Props) {
     const auth = test.authentication_results ?? {};
     const showTestStatus = !(placement_summary.overall.provisional && test.status === 'complete');
@@ -98,10 +101,15 @@ export default function Show({
                     <Auth label="SPF" value={authValue(auth.spf)} />
                     <Auth label="DKIM" value={authValue(auth.dkim)} />
                     <Auth label="DKIM2" value={authValue(auth.dkim2)} />
-                    <Auth label="DMARC" value={authValue(auth.dmarc)} />
+                    <Auth label="DMARC" value={auth_alignment.auth_dmarc_display || authValue(auth.dmarc)} />
                 </dl>
                 <AuthAlignmentPanel alignment={auth_alignment} />
-                <LinkHostsPanel linkHosts={link_hosts} fromDomain={link_hosts_from_domain} />
+                <LinkHostsPanel
+                    linkHosts={link_hosts}
+                    fromDomain={link_hosts_from_domain}
+                    fromDomainUnicode={auth_alignment.from_domain_unicode}
+                />
+                <LinkBlocklistsPanel linkBlocklists={link_blocklists} />
                 {test.text_preview && (
                     <p className="mt-4 text-sm whitespace-pre-wrap text-stone-700 dark:text-stone-300">
                         {test.text_preview}
