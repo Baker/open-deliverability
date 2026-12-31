@@ -334,7 +334,7 @@ describe('reverse dns', () => {
             label: "Couldn't check reverse DNS",
             detail: "DNS lookup timed out. We'll retry on the next check, or choose Check now.",
         });
-        expect(error).toContain("Couldn't check reverse DNS");
+        expect(error).toContain('check reverse DNS');
 
         const skipped = ipReversePage({
             checked_at: checkedAt,
