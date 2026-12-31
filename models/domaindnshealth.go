@@ -32,13 +32,13 @@ type DNSHealthChecks struct {
 const (
 	DMARCStatusUnchecked = "unchecked"
 
-	DMARCStatusOK                    = "ok"
-	DMARCStatusNone                  = "none"
-	DMARCStatusSubdomainNotEnforced  = "subdomain_not_enforced"
-	DMARCStatusMissing               = "missing"
-	DMARCStatusMultiple = "multiple"
-	DMARCStatusInvalid  = "invalid"
-	DMARCStatusError    = "error"
+	DMARCStatusOK                   = "ok"
+	DMARCStatusNone                 = "none"
+	DMARCStatusSubdomainNotEnforced = "subdomain_not_enforced"
+	DMARCStatusMissing              = "missing"
+	DMARCStatusMultiple             = "multiple"
+	DMARCStatusInvalid              = "invalid"
+	DMARCStatusError                = "error"
 
 	DMARCSourceMonitored      = "monitored"
 	DMARCSourceOrganizational = "organizational"
@@ -63,22 +63,22 @@ const (
 )
 
 type DNSHealthDMARCParsed struct {
-	P          string   `json:"p"`
-	PImplicit  bool     `json:"p_implicit,omitempty"`
-	SP         string   `json:"sp,omitempty"`
-	SPDefault  bool     `json:"sp_default,omitempty"`
-	NP         string   `json:"np,omitempty"`
-	NPDefault  bool     `json:"np_default,omitempty"`
-	Pct        int      `json:"pct"`
-	PctDefault bool     `json:"pct_default,omitempty"`
-	Rua        []string `json:"rua,omitempty"`
-	Adkim      string   `json:"adkim"`
-	AdkimDefault bool   `json:"adkim_default,omitempty"`
-	Aspf       string   `json:"aspf"`
-	AspfDefault  bool   `json:"aspf_default,omitempty"`
-	EffectiveP   string `json:"effective_p,omitempty"`
-	EffectiveFrom string `json:"effective_from,omitempty"`
-	AppliesToSubdomain bool `json:"applies_to_subdomain,omitempty"`
+	P                  string   `json:"p"`
+	PImplicit          bool     `json:"p_implicit,omitempty"`
+	SP                 string   `json:"sp,omitempty"`
+	SPDefault          bool     `json:"sp_default,omitempty"`
+	NP                 string   `json:"np,omitempty"`
+	NPDefault          bool     `json:"np_default,omitempty"`
+	Pct                int      `json:"pct"`
+	PctDefault         bool     `json:"pct_default,omitempty"`
+	Rua                []string `json:"rua,omitempty"`
+	Adkim              string   `json:"adkim"`
+	AdkimDefault       bool     `json:"adkim_default,omitempty"`
+	Aspf               string   `json:"aspf"`
+	AspfDefault        bool     `json:"aspf_default,omitempty"`
+	EffectiveP         string   `json:"effective_p,omitempty"`
+	EffectiveFrom      string   `json:"effective_from,omitempty"`
+	AppliesToSubdomain bool     `json:"applies_to_subdomain,omitempty"`
 }
 
 type DNSHealthDMARC struct {
