@@ -59,10 +59,17 @@ async function rowShot(page, fileName, rowLabel, width) {
     return file;
 }
 
-async function listsViewportShot(page, name, width) {
+async function catalogViewportShot(page, name, width, scrollTop = 120) {
     await scrollBlocklists(page);
+    await page.evaluate((top) => {
+        const el = document.getElementById('blocklists');
+        if (el) {
+            el.scrollTop = top;
+        }
+    }, scrollTop);
+    await page.waitForTimeout(200);
     const file = path.join(outDir, `${name}-${width}.png`);
-    await page.locator('#blocklists').screenshot({ path: file });
+    await page.screenshot({ path: file });
     return file;
 }
 
@@ -93,7 +100,7 @@ async function captureEditValidation(browser, baseURL) {
         await dialog.getByRole('heading', { name: /Edit PSBL/ }).waitFor();
         await dialog.locator('input[name="test_target"]').fill('127.0.0.1');
         await dialog.getByRole('button', { name: 'Save' }).click();
-        await dialog.getByText(/must-not-be-listed/i).waitFor({ state: 'visible', timeout: 15_000 });
+        await dialog.getByText(/must-not-be-listed probe/i).waitFor({ state: 'visible', timeout: 15_000 });
         const file = path.join(outDir, `edit-test-target-negative-probe-${width}.png`);
         await dialog.screenshot({ path: file });
         console.log('wrote', file);
@@ -105,7 +112,7 @@ async function captureEditValidation(browser, baseURL) {
         const dialog2 = page.locator('dialog[open]').last();
         await dialog2.locator('input[name="test_target"]').fill('127.0.0.2');
         await dialog2.getByRole('button', { name: 'Save' }).click();
-        await dialog2.getByText(/valid ipv6 address/i).waitFor({ state: 'visible', timeout: 15_000 });
+        await dialog2.getByText(/IPv6 address for this list/i).waitFor({ state: 'visible', timeout: 15_000 });
         const file2 = path.join(outDir, `edit-test-target-wrong-family-${width}.png`);
         await dialog2.screenshot({ path: file2 });
         console.log('wrote', file2);
@@ -139,7 +146,7 @@ async function main() {
         for (const { width, height } of viewports) {
             await page.setViewportSize({ width, height });
             await openCatalog(page, beforeURL);
-            console.log('wrote', await listsViewportShot(page, 'before', width));
+            console.log('wrote', await catalogViewportShot(page, 'before', width, 0));
         }
         await page.close();
     }
@@ -150,7 +157,8 @@ async function main() {
         for (const { width, height } of viewports) {
             await page.setViewportSize({ width, height });
             await openCatalog(page, afterURL);
-            console.log('wrote', await listsViewportShot(page, 'zone-health-states', width));
+            console.log('wrote', await catalogViewportShot(page, 'zone-health-states', width, 120));
+            console.log('wrote', await catalogViewportShot(page, 'zone-health-states-2', width, 480));
         }
         await page.close();
     }

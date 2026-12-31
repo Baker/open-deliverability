@@ -923,6 +923,17 @@ function AddBody({
     );
 }
 
+export function testTargetFieldHelp(kind: string): string {
+    switch (kind) {
+        case 'ipv6':
+            return 'Use ::ffff:7f00:2 (RFC 5782 test entry).';
+        case 'domain':
+            return "Use the list operator's documented test domain, or TEST.";
+        default:
+            return 'Use 127.0.0.2 (RFC 5782 test entry).';
+    }
+}
+
 function ListFields({
     list,
     errors,
@@ -930,6 +941,11 @@ function ListFields({
     list?: List;
     errors: Partial<Record<'name' | 'kind' | 'zone' | 'test_target' | 'query_zone' | 'delist_url', string>>;
 }) {
+    const [kind, setKind] = useState(list?.kind ?? 'ipv4');
+    useEffect(() => {
+        setKind(list?.kind ?? 'ipv4');
+    }, [list?.id, list?.kind]);
+
     return (
         <>
             <label className="grid gap-1 text-base sm:text-sm">
@@ -943,6 +959,7 @@ function ListFields({
                     <select
                         name="kind"
                         defaultValue={list?.kind ?? 'ipv4'}
+                        onChange={(event) => setKind(event.currentTarget.value)}
                         className={`${fieldClass} col-span-full row-start-1 appearance-none pr-8`}
                     >
                         <option value="ipv4">IPv4</option>
@@ -971,7 +988,7 @@ function ListFields({
                 Zone health test target
                 <input name="test_target" type="text" defaultValue={list?.test_target} className={fieldClass} />
                 <p className="text-base text-pretty text-stone-500 sm:text-sm dark:text-stone-400">
-                    Use 127.0.0.2 for IP lists, or the list operator&apos;s documented test domain for domain lists.
+                    {testTargetFieldHelp(kind)}
                 </p>
                 {errors.test_target && <p className="text-red-700 dark:text-red-300">{errors.test_target}</p>}
             </label>

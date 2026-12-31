@@ -1,7 +1,7 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 
-import Blocklists, { listMatches } from './Blocklists';
+import Blocklists, { listMatches, testTargetFieldHelp } from './Blocklists';
 import { zoneHealthSummary } from './zoneHealth';
 
 const quiet = {
@@ -282,6 +282,12 @@ describe('blocklist admin', () => {
         expect(html).not.toContain('SpamRATS');
         expect(html).not.toContain('3800 ms');
         expect(html).not.toContain('50+ ms');
+    });
+
+    it('shows kind-specific test target helper copy', () => {
+        expect(testTargetFieldHelp('ipv4')).toContain('127.0.0.2');
+        expect(testTargetFieldHelp('ipv6')).toContain('::ffff:7f00:2');
+        expect(testTargetFieldHelp('domain')).toContain('TEST');
     });
 
     it('matches a list by name, zone, and status', () => {

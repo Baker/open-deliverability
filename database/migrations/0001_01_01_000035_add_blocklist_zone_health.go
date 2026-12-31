@@ -10,9 +10,10 @@ import (
 )
 
 type blocklistZoneRow struct {
-	ID   int64  `db:"id"`
-	Zone string `db:"zone"`
-	Kind string `db:"kind"`
+	ID         int64  `db:"id"`
+	Zone       string `db:"zone"`
+	Kind       string `db:"kind"`
+	TestTarget string `db:"test_target"`
 }
 
 func addBlocklistZoneHealth(ctx context.Context) error {
@@ -26,11 +27,11 @@ func addBlocklistZoneHealth(ctx context.Context) error {
 	}
 
 	var rows []blocklistZoneRow
-	if err := db.Table("blocklists").Select("id", "zone", "kind").GetInto(ctx, &rows); err != nil {
+	if err := db.Table("blocklists").Select("id", "zone", "kind", "test_target").GetInto(ctx, &rows); err != nil {
 		return err
 	}
 	for _, row := range rows {
-		target := catalog.DefaultTestTarget(row.Zone, row.Kind)
+		target := catalog.RepairTestTarget(row.Zone, row.Kind, row.TestTarget)
 		if _, err := db.Table("blocklists").WhereEq("id", row.ID).Update(ctx, db.Values{"test_target": target}); err != nil {
 			return err
 		}
