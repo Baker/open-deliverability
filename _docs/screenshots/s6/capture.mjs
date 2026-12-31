@@ -93,13 +93,54 @@ async function prepareSeedMxArticle(page, baseUrl, testId) {
     if ((await details.count()) > 0) {
         await details.evaluate((el) => el.setAttribute('open', ''));
     }
-    await page.locator('#unsubscribe-check-heading').scrollIntoViewIfNeeded();
+}
+
+/** App shell uses h-dvh + overflow-y-auto; expand so Playwright fullPage captures title through footer. */
+async function unlockShellForFullPageCapture(page) {
+    await page.addStyleTag({
+        content: `
+            html, body {
+                height: auto !important;
+                min-height: auto !important;
+                overflow: visible !important;
+            }
+            .h-dvh {
+                height: auto !important;
+                min-height: 100dvh !important;
+            }
+            .overflow-y-auto {
+                overflow: visible !important;
+                height: auto !important;
+                max-height: none !important;
+            }
+            .min-h-0 {
+                min-height: auto !important;
+            }
+        `,
+    });
+    await page.evaluate(() => {
+        window.scrollTo(0, 0);
+        for (const el of document.querySelectorAll('*')) {
+            if (el.scrollTop > 0) el.scrollTop = 0;
+        }
+    });
 }
 
 async function shotFullPage(page, baseName) {
     for (const vp of viewports) {
         await page.setViewportSize({ width: vp.width, height: vp.height });
-        await page.screenshot({ path: path.join(outDir, `${baseName}-${vp.suffix}.png`), fullPage: true });
+        await unlockShellForFullPageCapture(page);
+        const docHeight = await page.evaluate(() => document.documentElement.scrollHeight);
+        const outPath = path.join(outDir, `${baseName}-${vp.suffix}.png`);
+        await page.screenshot({ path: outPath, fullPage: true });
+        const height = spawnSync('file', ['-b', outPath], { encoding: 'utf8' }).stdout.trim();
+        const match = height.match(/(\d+) x (\d+)/);
+        const imageHeight = match ? Number(match[2]) : 0;
+        if (docHeight > vp.height && imageHeight <= vp.height) {
+            throw new Error(
+                `${outPath} is ${imageHeight}px tall but document is ${docHeight}px; layout still clipped`,
+            );
+        }
     }
 }
 
@@ -140,7 +181,16 @@ async function captureBeforeOnBaseBranch() {
         await page.goto(`${launch.url}/seed-tests/${alignedId}`, { waitUntil: 'networkidle' });
         for (const vp of viewports) {
             await page.setViewportSize({ width: vp.width, height: vp.height });
-            await page.screenshot({ path: path.join(outDir, `before-${vp.suffix}.png`), fullPage: true });
+            await unlockShellForFullPageCapture(page);
+            const docHeight = await page.evaluate(() => document.documentElement.scrollHeight);
+            const outPath = path.join(outDir, `before-${vp.suffix}.png`);
+            await page.screenshot({ path: outPath, fullPage: true });
+            const height = spawnSync('file', ['-b', outPath], { encoding: 'utf8' }).stdout.trim();
+            const match = height.match(/(\d+) x (\d+)/);
+            const imageHeight = match ? Number(match[2]) : 0;
+            if (docHeight > vp.height && imageHeight <= vp.height) {
+                throw new Error(`${outPath} is ${imageHeight}px but document is ${docHeight}px`);
+            }
         }
         await browser.close();
         run(wtControl, ['cleanup'], { cwd: worktree });
