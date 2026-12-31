@@ -75,9 +75,9 @@ const (
 	demoNoDKIMKeySubject         = "S2 demo — no dkim key"
 	demoDKIMFailedOnlySubject    = "S2 demo — dkim failed only"
 	demoDKIMFailedAndGoodSubject = "S2 demo — dkim failed and good"
-	demoDMARCLookupFailedSubject      = "S2 demo — dmarc lookup failed"
-	demoDMARCUnrecognizedSubject      = "S2 demo — dmarc unrecognized alignment"
-	demoFromIDNSubject                = "S2 demo — IDN from domain"
+	demoDMARCLookupFailedSubject = "S2 demo — dmarc lookup failed"
+	demoDMARCUnrecognizedSubject = "S2 demo — dmarc unrecognized alignment"
+	demoFromIDNSubject           = "S2 demo — IDN from domain"
 )
 
 func demoAlignedAuth() map[string]any {
