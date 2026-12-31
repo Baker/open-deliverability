@@ -1,6 +1,6 @@
 # IP reverse DNS (PTR / FCrDNS)
 
-IP monitors show a Reverse DNS section with the latest PTR and forward-confirmed reverse DNS outcome: confirmed PTR, missing PTR, mismatch with forward detail, lookup errors, skipped private or local addresses, and incomplete checks when more than ten PTR names exist. Checks run on the 30-minute sweep and when the user chooses Check now on an IP.
+IP monitors show a Reverse DNS section with the latest PTR and forward-confirmed reverse DNS outcome: confirmed PTR, missing PTR, mismatch with forward detail, lookup errors, skipped non-public sending addresses, and incomplete checks when more than ten PTR names exist. Checks run on the 30-minute sweep and when the user chooses Check now on an IP.
 
 ## Sub-features
 
@@ -23,7 +23,7 @@ Preconditions:
 - `doctor` reports the expected URL and isolated database.
 
 - **Sign in.** Run `.cursor/skills/verify-open-deliverability/bin/control-open-deliverability browser goto /login`, `.cursor/skills/verify-open-deliverability/bin/control-open-deliverability browser fill --role textbox --name "Email" --value "user@example.com"`, `.cursor/skills/verify-open-deliverability/bin/control-open-deliverability browser fill --role textbox --name "Password" --value "password"`, and `.cursor/skills/verify-open-deliverability/bin/control-open-deliverability browser click --role button --name "Log in"`. Run `.cursor/skills/verify-open-deliverability/bin/control-open-deliverability browser see --role heading --name "Dashboard"`.
-- **Save an IP.** Run `.cursor/skills/verify-open-deliverability/bin/control-open-deliverability browser goto /monitored-ips`, `.cursor/skills/verify-open-deliverability/bin/control-open-deliverability browser fill --role textbox --name "Label" --value "Edge"`, `.cursor/skills/verify-open-deliverability/bin/control-open-deliverability browser fill --role textbox --name "Address" --value "198.18.0.10"`, and `.cursor/skills/verify-open-deliverability/bin/control-open-deliverability browser click --role button --name "Add IP"`. Run `.cursor/skills/verify-open-deliverability/bin/control-open-deliverability browser click --role link --name "198.18.0.10"`.
+- **Save an IP.** Run `.cursor/skills/verify-open-deliverability/bin/control-open-deliverability browser goto /monitored-ips`, `.cursor/skills/verify-open-deliverability/bin/control-open-deliverability browser fill --role textbox --name "Label" --value "Edge"`, `.cursor/skills/verify-open-deliverability/bin/control-open-deliverability browser fill --role textbox --name "Address" --value "93.184.216.10"`, and `.cursor/skills/verify-open-deliverability/bin/control-open-deliverability browser click --role button --name "Add IP"`. Run `.cursor/skills/verify-open-deliverability/bin/control-open-deliverability browser click --role link --name "93.184.216.10"`.
 - **See empty state.** Run `.cursor/skills/verify-open-deliverability/bin/control-open-deliverability browser see --role heading --name "Reverse DNS"` and `.cursor/skills/verify-open-deliverability/bin/control-open-deliverability browser see --text "No reverse DNS check yet. Choose Check now to run one."`.
 - **Check now.** Run `.cursor/skills/verify-open-deliverability/bin/control-open-deliverability browser click --role button --name "Check now"`. Run `.cursor/skills/verify-open-deliverability/bin/control-open-deliverability browser see --text "Blocklist and reverse DNS checks queued."` and `.cursor/skills/verify-open-deliverability/bin/control-open-deliverability browser see --text "No reverse DNS (PTR) record"`.
 - **Confirm persistence.** Run `.cursor/skills/verify-open-deliverability/bin/control-open-deliverability db --sql "select monitored_ip_id from ip_reverse_dns"` and expect a row after sync queue work completes.
@@ -32,6 +32,6 @@ Preconditions:
 ## Gotchas
 
 - `QUEUE_CONNECTION=sync` runs blocklist and reverse DNS jobs inside the Check now request. Wait for the Reverse DNS line to update after submit.
-- The verification DNS stub does not publish PTR for `198.18.0.10`. Documentation-range addresses such as `203.0.113.10` are skipped and show **Not checked**, not **missing**. A live Check now on `198.18.0.10` usually stores status `missing`. Seed `ip_reverse_dns` in the isolated database to prove other labels in screenshots.
+- The verification DNS stub does not publish PTR for `93.184.216.10`. Benchmarking and documentation-range addresses such as `198.18.0.10` or `203.0.113.10` are skipped and show **Not checked: not a public sending IP**, not **missing**. A live Check now on `93.184.216.10` usually stores status `missing`. Seed `ip_reverse_dns` in the isolated database to prove other labels in screenshots.
 - The Reverse DNS section appears only on IP monitors, not domain monitors.
 - Domain monitors never receive the `reverse_dns` page prop.

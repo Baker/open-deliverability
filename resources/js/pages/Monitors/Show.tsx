@@ -82,6 +82,7 @@ type ReverseDNS = {
     label: string;
     detail: string;
     partial_note?: string;
+    ptr_caveat?: string;
     names?: string[];
     confirmed?: string;
     ptr_lines?: ReverseDNSPtrLine[];
@@ -100,7 +101,7 @@ const reverseDNSStatusBadgeLabels: Record<string, string> = {
     missing: 'No reverse DNS (PTR) record',
     mismatch: 'Reverse DNS does not match this IP',
     error: "Couldn't check reverse DNS",
-    skipped: 'Not checked: private or local IP',
+    skipped: 'Not checked: not a public sending IP',
 };
 
 type Props = {
@@ -499,6 +500,11 @@ function ReverseDNSSection({ reverseDNS }: { reverseDNS: ReverseDNS | null }) {
                         {reverseDNS.partial_note}
                     </p>
                 )}
+                {reverseDNS.ptr_caveat && (
+                    <p className="mt-3 text-base/7 text-pretty text-amber-800 sm:text-sm/6 dark:text-amber-200/90">
+                        {reverseDNS.ptr_caveat}
+                    </p>
+                )}
                 {reverseDNS.ptr_lines && reverseDNS.ptr_lines.length > 0 && (
                     <PtrNamesList lines={reverseDNS.ptr_lines} />
                 )}
@@ -517,10 +523,10 @@ function PtrNamesList({ lines }: { lines: ReverseDNSPtrLine[] }) {
                         className="min-w-0 rounded-lg border border-stone-950/10 px-4 py-3 dark:border-white/10"
                     >
                         <p className="text-sm text-stone-500 dark:text-stone-400">PTR name</p>
-                        <p className="mt-0.5 min-w-0 break-all font-medium whitespace-normal text-stone-900 dark:text-stone-100">
+                        <p className="mt-0.5 min-w-0 [overflow-wrap:anywhere] break-words font-medium whitespace-normal text-stone-900 dark:text-stone-100">
                             {line.name}
                         </p>
-                        <p className="mt-2 min-w-0 break-all text-base/7 text-pretty text-stone-600 sm:text-sm/6 dark:text-stone-400">
+                        <p className="mt-2 min-w-0 [overflow-wrap:anywhere] break-words text-base/7 text-pretty text-stone-600 sm:text-sm/6 dark:text-stone-400">
                             {line.detail}
                         </p>
                     </li>
@@ -541,10 +547,10 @@ function PtrNamesList({ lines }: { lines: ReverseDNSPtrLine[] }) {
                     <tbody>
                         {lines.map((line) => (
                             <tr key={line.name}>
-                                <td className="min-w-0 border-b border-stone-950/5 py-3 pr-4 align-top text-base break-all whitespace-normal text-stone-900 sm:text-sm dark:border-white/5 dark:text-stone-100">
+                                <td className="min-w-0 border-b border-stone-950/5 py-3 pr-4 align-top text-base [overflow-wrap:anywhere] break-words whitespace-normal text-stone-900 sm:text-sm dark:border-white/5 dark:text-stone-100">
                                     {line.name}
                                 </td>
-                                <td className="min-w-0 border-b border-stone-950/5 py-3 pr-4 align-top text-base break-all whitespace-normal text-stone-600 last:pr-0 sm:text-sm dark:border-white/5 dark:text-stone-400">
+                                <td className="min-w-0 border-b border-stone-950/5 py-3 pr-4 align-top text-base [overflow-wrap:anywhere] break-words whitespace-normal text-stone-600 last:pr-0 sm:text-sm dark:border-white/5 dark:text-stone-400">
                                     {line.detail}
                                 </td>
                             </tr>

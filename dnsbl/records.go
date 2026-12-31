@@ -239,6 +239,7 @@ func (s FCrDNSStatus) String() string { return string(s) }
 // FCrDNSForwardLookup is the forward A/AAAA result for one PTR hostname.
 type FCrDNSForwardLookup struct {
 	Name      string       `json:"name"`
+	Family    string       `json:"family,omitempty"` // "a" or "aaaa"
 	Outcome   Outcome      `json:"outcome"`
 	Addrs     []netip.Addr `json:"addrs,omitempty"`
 	Err       error        `json:"-"`
@@ -247,21 +248,27 @@ type FCrDNSForwardLookup struct {
 
 // FCrDNSResult holds PTR names, per-name forward lookups, and overall status.
 type FCrDNSResult struct {
-	Status      FCrDNSStatus          `json:"status"`
-	Names       []string              `json:"names,omitempty"`
-	Forwards    []FCrDNSForwardLookup `json:"forwards,omitempty"`
-	Confirmed   string                `json:"confirmed,omitempty"`
-	FailedStage string                `json:"failed_stage,omitempty"`
-	SkipKind    string                `json:"skip_kind,omitempty"`
-	Truncated   bool                  `json:"truncated,omitempty"`
-	Err         error                 `json:"-"`
-	ErrReason   string                `json:"error,omitempty"`
+	Status           FCrDNSStatus          `json:"status"`
+	Names            []string              `json:"names,omitempty"`
+	Forwards         []FCrDNSForwardLookup `json:"forwards,omitempty"`
+	Confirmed        string                `json:"confirmed,omitempty"`
+	FailedStage      string                `json:"failed_stage,omitempty"`
+	SkipKind         string                `json:"skip_kind,omitempty"`
+	Truncated        bool                  `json:"truncated,omitempty"`
+	AnyForwardErrors bool                  `json:"any_forward_errors,omitempty"`
+	Err              error                 `json:"-"`
+	ErrReason        string                `json:"error,omitempty"`
 }
 
 const fcrdnsTruncatedReason = "Only the first 10 PTR names were checked"
 
 // FCrDNSTruncatedReason is the internal reason when more than ten PTR names exist and none forward-confirm.
 func FCrDNSTruncatedReason() string { return fcrdnsTruncatedReason }
+
+// PTRZone returns the PTR QNAME for addr (in-addr.arpa or ip6.arpa), matching RecordNet lookups.
+func PTRZone(addr netip.Addr) (string, error) {
+	return ptrQName(addr.Unmap())
+}
 
 // ForwardConfirmedReverseDNS looks up PTR for addr and checks that a returned name resolves back to addr.
 func ForwardConfirmedReverseDNS(ctx context.Context, lookup RecordLookup, addr netip.Addr) FCrDNSResult {
@@ -283,15 +290,6 @@ func ForwardConfirmedReverseDNS(ctx context.Context, lookup RecordLookup, addr n
 		return FCrDNSResult{Status: FCrDNSMissing}
 	}
 	names := append([]string(nil), ptr.Names...)
-	for _, name := range names {
-		if isRootPTRName(name) {
-			return FCrDNSResult{
-				Status:    FCrDNSMismatch,
-				Names:     names,
-				ErrReason: "root_ptr",
-			}
-		}
-	}
 	var forwards []FCrDNSForwardLookup
 	var confirmed string
 	var anyLookupError bool
@@ -301,6 +299,10 @@ func ForwardConfirmedReverseDNS(ctx context.Context, lookup RecordLookup, addr n
 		limit = MaxFCrDNSPTRForwardLookups
 	}
 	for _, name := range names[:limit] {
+		if isRootPTRName(name) {
+			forwards = append(forwards, FCrDNSForwardLookup{Name: name, Outcome: OutcomeOK})
+			continue
+		}
 		fwd := forwardLookup(ctx, lookup, addr, name)
 		forwards = append(forwards, fwd)
 		if forwardOutcomeFailed(fwd) {
@@ -311,7 +313,10 @@ func ForwardConfirmedReverseDNS(ctx context.Context, lookup RecordLookup, addr n
 		}
 	}
 	if confirmed != "" {
-		return FCrDNSResult{Status: FCrDNSForwardConfirmed, Names: names, Forwards: forwards, Confirmed: confirmed, Truncated: truncated}
+		return FCrDNSResult{
+			Status: FCrDNSForwardConfirmed, Names: names, Forwards: forwards, Confirmed: confirmed,
+			Truncated: truncated, AnyForwardErrors: anyLookupError,
+		}
 	}
 	if anyLookupError {
 		err := firstForwardError(forwards)
@@ -346,22 +351,36 @@ func forwardLookup(ctx context.Context, lookup RecordLookup, addr netip.Addr, na
 		ans := lookup.LookupA(ctx, name)
 		return FCrDNSForwardLookup{
 			Name:      name,
+			Family:    "a",
 			Outcome:   ans.Outcome,
 			Addrs:     append([]netip.Addr(nil), ans.Addrs...),
 			Err:       ans.Err,
-			ErrReason: ans.ErrReason,
+			ErrReason: clientForwardErrReason(ans),
 		}
 	}
-	{
-		ans := lookup.LookupAAAA(ctx, name)
-		return FCrDNSForwardLookup{
-			Name:      name,
-			Outcome:   ans.Outcome,
-			Addrs:     append([]netip.Addr(nil), ans.Addrs...),
-			Err:       ans.Err,
-			ErrReason: ans.ErrReason,
-		}
+	ans := lookup.LookupAAAA(ctx, name)
+	return FCrDNSForwardLookup{
+		Name:      name,
+		Family:    "aaaa",
+		Outcome:   ans.Outcome,
+		Addrs:     append([]netip.Addr(nil), ans.Addrs...),
+		Err:       ans.Err,
+		ErrReason: clientForwardErrReasonAAAA(ans),
 	}
+}
+
+func clientForwardErrReason(ans AAnswer) string {
+	if ans.ErrReason != "" {
+		return ans.ErrReason
+	}
+	return ClientDNSReason(ans.Err)
+}
+
+func clientForwardErrReasonAAAA(ans AAAAAnswer) string {
+	if ans.ErrReason != "" {
+		return ans.ErrReason
+	}
+	return ClientDNSReason(ans.Err)
 }
 
 func forwardOutcomeFailed(fwd FCrDNSForwardLookup) bool {
@@ -385,45 +404,6 @@ func firstForwardError(forwards []FCrDNSForwardLookup) error {
 
 func isRootPTRName(name string) bool {
 	return name == "" || name == "."
-}
-
-func fcrdnsSkipKind(addr netip.Addr) (kind string, skip bool) {
-	if !addr.IsValid() || addr.IsUnspecified() {
-		return "unspecified", true
-	}
-	if addr.IsLoopback() {
-		return "loopback", true
-	}
-	if addr.IsLinkLocalUnicast() {
-		return "link-local", true
-	}
-	if addr.IsMulticast() {
-		return "multicast", true
-	}
-	if addr.Is4() {
-		if isIPv4ThisNetwork(addr) {
-			return "this-network", true
-		}
-		if isIPv4Reserved(addr) {
-			return "reserved", true
-		}
-		if isIPv4Broadcast(addr) {
-			return "broadcast", true
-		}
-		if isIPv4Documentation(addr) {
-			return "documentation", true
-		}
-		if isCGNAT(addr) {
-			return "cgnat", true
-		}
-	}
-	if addr.IsPrivate() {
-		return "private", true
-	}
-	if addr.Is6() && isIPv6Documentation(addr) {
-		return "documentation", true
-	}
-	return "", false
 }
 
 func isIPv4ThisNetwork(addr netip.Addr) bool {

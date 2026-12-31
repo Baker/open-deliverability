@@ -114,8 +114,6 @@ func startRecordDNSStub(t *testing.T, stub *recordDNSStub) string {
 			t.Fatal(err)
 		}
 	}
-	port := udpConn.LocalAddr().(*net.UDPAddr).Port
-	_ = port
 	handler := dns.HandlerFunc(stub.serveDNS)
 	udpSrv := &dns.Server{PacketConn: udpConn, Handler: handler}
 	tcpSrv := &dns.Server{Listener: tcpListener, Handler: handler}

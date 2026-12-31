@@ -339,10 +339,10 @@ describe('reverse dns', () => {
         const skipped = ipReversePage({
             checked_at: checkedAt,
             status: 'skipped',
-            label: 'Not checked: private or local IP',
+            label: 'Not checked: not a public sending IP',
             detail: 'Monitor the public IP your mail actually leaves from. This is a private (RFC 1918) address.',
         });
-        expect(skipped).toContain('Not checked: private or local IP');
+        expect(skipped).toContain('Not checked: not a public sending IP');
 
         const partial = ipReversePage({
             checked_at: checkedAt,

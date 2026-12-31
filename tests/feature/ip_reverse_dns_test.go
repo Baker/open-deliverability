@@ -29,17 +29,17 @@ func ptrZone(ip string) string {
 func TestIPReverseDNSForwardConfirmedIPv4(t *testing.T) {
 	client := tests.New(t)
 	user, team := member(client, false)
-	ip := models.MonitoredIP{TeamID: team.ID, Kind: "ipv4", Address: "198.18.0.10", LastStatus: "unknown"}
+	ip := models.MonitoredIP{TeamID: team.ID, Kind: "ipv4", Address: "93.184.216.10", LastStatus: "unknown"}
 	if err := model.Create(client.Context(), &ip); err != nil {
 		t.Fatal(err)
 	}
 	stub := &recordDNSStub{}
 	useRecordNetDNS(t, client, stub)
 	ptrHost := "mail.example.com."
-	stub.set(ptrZone("198.18.0.10"), dns.TypePTR, dnsReply{
+	stub.set(ptrZone("93.184.216.10"), dns.TypePTR, dnsReply{
 		rcode: dns.RcodeSuccess,
 		answers: []dns.RR{&dns.PTR{
-			Hdr: dns.RR_Header{Name: ptrZone("198.18.0.10"), Rrtype: dns.TypePTR, Class: dns.ClassINET, Ttl: 60},
+			Hdr: dns.RR_Header{Name: ptrZone("93.184.216.10"), Rrtype: dns.TypePTR, Class: dns.ClassINET, Ttl: 60},
 			Ptr: ptrHost,
 		}},
 	})
@@ -47,7 +47,7 @@ func TestIPReverseDNSForwardConfirmedIPv4(t *testing.T) {
 		rcode: dns.RcodeSuccess,
 		answers: []dns.RR{&dns.A{
 			Hdr: dns.RR_Header{Name: dns.Fqdn(ptrHost), Rrtype: dns.TypeA, Class: dns.ClassINET, Ttl: 60},
-			A:   net.IPv4(198, 18, 0, 10).To4(),
+			A:   net.IPv4(93, 184, 216, 10).To4(),
 		}},
 	})
 
@@ -56,7 +56,7 @@ func TestIPReverseDNSForwardConfirmedIPv4(t *testing.T) {
 
 	client.ActingAs(&user).Get("/monitored-ips/"+itoa(ip.ID)).AssertOK().AssertInertia("Monitors/Show").
 		AssertProp("reverse_dns.label", "Reverse DNS confirmed").
-		AssertProp("reverse_dns.detail", "This IP's PTR name resolves back to it (forward-confirmed reverse DNS). Use this hostname in your server's HELO/EHLO.").
+		AssertProp("reverse_dns.detail", "This IP's PTR name resolves back to it (forward-confirmed reverse DNS). Use mail.example.com in your server's HELO/EHLO.").
 		AssertProp("reverse_dns.status", "forward_confirmed")
 }
 
@@ -98,7 +98,7 @@ func TestIPReverseDNSMissingIPv4AndIPv6(t *testing.T) {
 		addr string
 		kind string
 	}{
-		{"198.18.0.11", "ipv4"},
+		{"93.184.216.11", "ipv4"},
 		{"2606:4700::11", "ipv6"},
 	} {
 		ip := models.MonitoredIP{TeamID: team.ID, Kind: spec.kind, Address: spec.addr, LastStatus: "unknown"}
@@ -119,18 +119,18 @@ func TestIPReverseDNSMissingIPv4AndIPv6(t *testing.T) {
 func TestIPMonitorShowUnmapsIPv4MappedAddress(t *testing.T) {
 	client := tests.New(t)
 	user, team := member(client, false)
-	ip := models.MonitoredIP{TeamID: team.ID, Kind: "ipv6", Address: "::ffff:198.18.0.20", LastStatus: "unknown"}
+	ip := models.MonitoredIP{TeamID: team.ID, Kind: "ipv6", Address: "::ffff:93.184.216.20", LastStatus: "unknown"}
 	if err := model.Create(client.Context(), &ip); err != nil {
 		t.Fatal(err)
 	}
 	client.ActingAs(&user).Get("/monitored-ips/"+itoa(ip.ID)).AssertOK().
-		AssertProp("monitor.address", "198.18.0.20")
+		AssertProp("monitor.address", "93.184.216.20")
 }
 
 func TestIPReverseDNSMismatchShowsPtrLines(t *testing.T) {
 	client := tests.New(t)
 	user, team := member(client, false)
-	ip := models.MonitoredIP{TeamID: team.ID, Kind: "ipv4", Address: "198.18.0.13", LastStatus: "unknown"}
+	ip := models.MonitoredIP{TeamID: team.ID, Kind: "ipv4", Address: "93.184.216.13", LastStatus: "unknown"}
 	if err := model.Create(client.Context(), &ip); err != nil {
 		t.Fatal(err)
 	}
@@ -138,7 +138,7 @@ func TestIPReverseDNSMismatchShowsPtrLines(t *testing.T) {
 		Status: dnsbl.FCrDNSMismatch,
 		Names:  []string{"mail.example.com"},
 		Forwards: []dnsbl.FCrDNSForwardLookup{{
-			Name: "mail.example.com", Addrs: []netip.Addr{netip.MustParseAddr("198.18.0.99")},
+			Name: "mail.example.com", Addrs: []netip.Addr{netip.MustParseAddr("93.184.216.99")},
 		}},
 	})
 	row := models.IPReverseDNS{MonitoredIPID: ip.ID, Result: db.NewJSON(got)}
@@ -159,7 +159,7 @@ func TestIPReverseDNSMismatchIPv4AndIPv6(t *testing.T) {
 		ptrHost string
 		other   string
 	}{
-		{"198.18.0.10", "ipv4", "mail.example.com.", "198.18.0.99"},
+		{"93.184.216.10", "ipv4", "mail.example.com.", "93.184.216.99"},
 		{"2606:4700::12", "ipv6", "v6-mismatch.example.com.", "2606:4700::99"},
 	} {
 		ip := models.MonitoredIP{TeamID: team.ID, Kind: spec.kind, Address: spec.addr, LastStatus: "unknown"}
@@ -211,7 +211,7 @@ func TestIPReverseDNSMismatchIPv4AndIPv6(t *testing.T) {
 func TestIPReverseDNSErrorIPv4AndIPv6(t *testing.T) {
 	client := tests.New(t)
 	user, team := member(client, false)
-	for _, addr := range []string{"198.18.0.12", "2606:4700::13"} {
+	for _, addr := range []string{"93.184.216.12", "2606:4700::13"} {
 		kind := "ipv4"
 		if strings.Contains(addr, ":") {
 			kind = "ipv6"
@@ -258,7 +258,7 @@ func TestIPReverseDNSSkippedIPv4AndIPv6(t *testing.T) {
 			t.Fatalf("detail = %q want %q", view.Detail, spec.want)
 		}
 		client.ActingAs(&user).Get("/monitored-ips/"+itoa(ip.ID)).AssertOK().
-			AssertProp("reverse_dns.label", "Not checked: private or local IP").
+			AssertProp("reverse_dns.label", "Not checked: not a public sending IP").
 			AssertProp("reverse_dns.status", "skipped")
 	}
 }
@@ -266,7 +266,7 @@ func TestIPReverseDNSSkippedIPv4AndIPv6(t *testing.T) {
 func TestIPReverseDNSTruncatedPTRNames(t *testing.T) {
 	client := tests.New(t)
 	user, team := member(client, false)
-	ip := models.MonitoredIP{TeamID: team.ID, Kind: "ipv4", Address: "198.18.0.20", LastStatus: "unknown"}
+	ip := models.MonitoredIP{TeamID: team.ID, Kind: "ipv4", Address: "93.184.216.20", LastStatus: "unknown"}
 	if err := model.Create(client.Context(), &ip); err != nil {
 		t.Fatal(err)
 	}
@@ -277,18 +277,18 @@ func TestIPReverseDNSTruncatedPTRNames(t *testing.T) {
 	for i := range 12 {
 		host := dns.Fqdn("ptr" + itoa(int64(i)) + ".example.com")
 		answers = append(answers, &dns.PTR{
-			Hdr: dns.RR_Header{Name: ptrZone("198.18.0.20"), Rrtype: dns.TypePTR, Class: dns.ClassINET, Ttl: 60},
+			Hdr: dns.RR_Header{Name: ptrZone("93.184.216.20"), Rrtype: dns.TypePTR, Class: dns.ClassINET, Ttl: 60},
 			Ptr: host,
 		})
 	}
-	stub.set(ptrZone("198.18.0.20"), dns.TypePTR, dnsReply{rcode: dns.RcodeSuccess, answers: answers})
+	stub.set(ptrZone("93.184.216.20"), dns.TypePTR, dnsReply{rcode: dns.RcodeSuccess, answers: answers})
 	for i := range 12 {
 		host := dns.Fqdn("ptr" + itoa(int64(i)) + ".example.com")
 		stub.set(host, dns.TypeA, dnsReply{
 			rcode: dns.RcodeSuccess,
 			answers: []dns.RR{&dns.A{
 				Hdr: dns.RR_Header{Name: host, Rrtype: dns.TypeA, Class: dns.ClassINET, Ttl: 60},
-				A:   net.IPv4(198, 18, 0, 99).To4(),
+				A:   net.IPv4(93, 184, 216, 99).To4(),
 			}},
 		})
 	}
@@ -312,13 +312,13 @@ func TestIPReverseDNSTruncatedPTRNames(t *testing.T) {
 func TestIPReverseDNSRefusedDoesNotLeakResolverDetail(t *testing.T) {
 	client := tests.New(t)
 	user, team := member(client, false)
-	ip := models.MonitoredIP{TeamID: team.ID, Kind: "ipv4", Address: "198.18.0.40", LastStatus: "unknown"}
+	ip := models.MonitoredIP{TeamID: team.ID, Kind: "ipv4", Address: "93.184.216.40", LastStatus: "unknown"}
 	if err := model.Create(client.Context(), &ip); err != nil {
 		t.Fatal(err)
 	}
 	stub := &recordDNSStub{}
 	useRecordNetDNS(t, client, stub)
-	stub.set(ptrZone("198.18.0.40"), dns.TypePTR, dnsReply{rcode: dns.RcodeRefused})
+	stub.set(ptrZone("93.184.216.40"), dns.TypePTR, dnsReply{rcode: dns.RcodeRefused})
 
 	client.Attempt(jobs.CheckIPReverseDNS{MonitoredIPID: &ip.ID}).AssertSucceeded()
 	row, err := model.Query[models.IPReverseDNS]().WhereEq("monitored_ip_id", ip.ID).First(client.Context())
@@ -347,7 +347,7 @@ func TestIPReverseDNSCrossTeamCannotViewOtherTeamsRow(t *testing.T) {
 	client := tests.New(t)
 	userA, _ := member(client, false)
 	_, teamB := member(client, false)
-	ipB := models.MonitoredIP{TeamID: teamB.ID, Kind: "ipv4", Address: "198.18.0.50", LastStatus: "unknown"}
+	ipB := models.MonitoredIP{TeamID: teamB.ID, Kind: "ipv4", Address: "93.184.216.50", LastStatus: "unknown"}
 	if err := model.Create(client.Context(), &ipB); err != nil {
 		t.Fatal(err)
 	}
@@ -368,13 +368,13 @@ func TestIPReverseDNSCrossTeamCannotViewOtherTeamsRow(t *testing.T) {
 func TestIPReverseDNSUpdatesExistingRow(t *testing.T) {
 	client := tests.New(t)
 	_, team := member(client, false)
-	ip := models.MonitoredIP{TeamID: team.ID, Kind: "ipv4", Address: "198.18.0.9", LastStatus: "unknown"}
+	ip := models.MonitoredIP{TeamID: team.ID, Kind: "ipv4", Address: "93.184.216.9", LastStatus: "unknown"}
 	if err := model.Create(client.Context(), &ip); err != nil {
 		t.Fatal(err)
 	}
 	stub := &recordDNSStub{}
 	useRecordNetDNS(t, client, stub)
-	stub.set(ptrZone("198.18.0.9"), dns.TypePTR, dnsReply{rcode: dns.RcodeNameError})
+	stub.set(ptrZone("93.184.216.9"), dns.TypePTR, dnsReply{rcode: dns.RcodeNameError})
 
 	client.Attempt(jobs.CheckIPReverseDNS{MonitoredIPID: &ip.ID}).AssertSucceeded()
 	first, err := model.Query[models.IPReverseDNS]().WhereEq("monitored_ip_id", ip.ID).First(client.Context())
@@ -383,10 +383,10 @@ func TestIPReverseDNSUpdatesExistingRow(t *testing.T) {
 	}
 
 	ptrHost := "mail2.example.com."
-	stub.set(ptrZone("198.18.0.9"), dns.TypePTR, dnsReply{
+	stub.set(ptrZone("93.184.216.9"), dns.TypePTR, dnsReply{
 		rcode: dns.RcodeSuccess,
 		answers: []dns.RR{&dns.PTR{
-			Hdr: dns.RR_Header{Name: ptrZone("198.18.0.9"), Rrtype: dns.TypePTR, Class: dns.ClassINET, Ttl: 60},
+			Hdr: dns.RR_Header{Name: ptrZone("93.184.216.9"), Rrtype: dns.TypePTR, Class: dns.ClassINET, Ttl: 60},
 			Ptr: ptrHost,
 		}},
 	})
@@ -394,7 +394,7 @@ func TestIPReverseDNSUpdatesExistingRow(t *testing.T) {
 		rcode: dns.RcodeSuccess,
 		answers: []dns.RR{&dns.A{
 			Hdr: dns.RR_Header{Name: dns.Fqdn(ptrHost), Rrtype: dns.TypeA, Class: dns.ClassINET, Ttl: 60},
-			A:   net.IPv4(198, 18, 0, 9).To4(),
+			A:   net.IPv4(93, 184, 216, 9).To4(),
 		}},
 	})
 
@@ -417,7 +417,7 @@ func TestIPReverseDNSUpdatesExistingRow(t *testing.T) {
 func TestIPReverseDNSSweepAndCheckNow(t *testing.T) {
 	client := tests.New(t)
 	user, team := member(client, false)
-	ip := models.MonitoredIP{TeamID: team.ID, Kind: "ipv4", Address: "198.18.0.30", LastStatus: "unknown"}
+	ip := models.MonitoredIP{TeamID: team.ID, Kind: "ipv4", Address: "93.184.216.30", LastStatus: "unknown"}
 	if err := model.Create(client.Context(), &ip); err != nil {
 		t.Fatal(err)
 	}
