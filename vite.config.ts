@@ -33,12 +33,7 @@ export default defineConfig({
             provider: 'v8',
             reporter: ['text', 'text-summary'],
             include: ['resources/js/**/*.{ts,tsx}'],
-            exclude: [
-                'resources/js/**/*.test.{ts,tsx}',
-                'resources/js/app.tsx',
-                'resources/js/welcome/terrain.ts',
-                'resources/js/theme.ts',
-            ],
+            exclude: ['resources/js/**/*.test.{ts,tsx}', 'resources/js/app.tsx', 'resources/js/welcome/terrain.ts'],
             thresholds: {
                 statements: 95,
                 lines: 95,
