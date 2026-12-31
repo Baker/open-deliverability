@@ -52,7 +52,11 @@ func prepareTeamListingAlerts(ctx context.Context, events []models.ListingEvent)
 func filterListingBucket(ctx context.Context, key listingEventKey, bucket []models.ListingEvent) (email []models.ListingEvent, suppress []models.ListingEvent, err error) {
 	candidates := make([]models.ListingEvent, 0, len(bucket))
 	for _, event := range bucket {
-		if !shouldEmailListingEvent(event) {
+		email, err := shouldEmailListingEvent(ctx, event)
+		if err != nil {
+			return nil, nil, err
+		}
+		if !email {
 			suppress = append(suppress, event)
 			continue
 		}

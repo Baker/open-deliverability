@@ -14,6 +14,7 @@ import (
 	"go.laravel.com/mailtest"
 	"go.laravel.com/model"
 
+	"app/actions"
 	"app/database/factories"
 	"app/dnsbl"
 	"app/jobs"
@@ -348,6 +349,97 @@ func TestSettingsToggleListingAlerts(t *testing.T) {
 	teamReloaded, err = model.Find[models.Team](client.Context(), team.ID)
 	if err != nil || !teamReloaded.ListingAlertEmails {
 		t.Fatalf("listing_alert_emails = %v, want true", teamReloaded.ListingAlertEmails)
+	}
+}
+
+func TestListingAlertEmailsMissedSyncBackfill(t *testing.T) {
+	client := tests.New(t)
+	emails := mailtest.New(client)
+	user, team := member(client, false)
+	user = withEmail(t, client, user, "missed-sync@example.com")
+	client.Seed("blocklists")
+	ip := models.MonitoredIP{TeamID: team.ID, Kind: "ipv4", Address: "203.0.113.48", LastStatus: "unknown"}
+	if err := model.Create(client.Context(), &ip); err != nil {
+		t.Fatal(err)
+	}
+	zen, err := model.Query[models.Blocklist]().WhereEq("zone", "zen.spamhaus.org").WhereEq("kind", "ipv4").First(client.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	zenHost, err := dnsbl.Host("ipv4", "zen.spamhaus.org", ip.Address)
+	if err != nil {
+		t.Fatal(err)
+	}
+	dns := &scriptedDNS{hosts: map[string][]netip.Addr{zenHost: {netip.MustParseAddr("127.0.0.2")}}}
+	services.From(client.Context()).DNS = dns
+
+	actions.SetListingEventSyncFailOnce()
+	client.Attempt(jobs.CheckBlocklists{MonitoredIPID: &ip.ID}).AssertSucceeded()
+	client.Travel(time.Minute)
+	client.Attempt(jobs.CheckBlocklists{MonitoredIPID: &ip.ID}).AssertSucceeded()
+
+	event, err := model.Query[models.ListingEvent]().
+		WhereEq("target_id", ip.ID).
+		WhereEq("blocklist_id", zen.ID).
+		WhereEq("kind", models.ListingEventListed).
+		First(client.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if event.Source != models.ListingEventSourceBackfill {
+		t.Fatalf("source = %q, want backfill after failed sync", event.Source)
+	}
+	client.Attempt(jobs.NotifyListingEvents{}).AssertSucceeded()
+	emails.AssertSent(func(m mails.ListingAlertDigest, email *mail.Email) bool {
+		return email.HasTo(user.Email) && strings.Contains(email.HTML+email.Text, "First seen listed")
+	})
+}
+
+func TestListingAlertPrunedDelistNeverEmailsAfterNotify(t *testing.T) {
+	client := tests.New(t)
+	emails := mailtest.New(client)
+	user, team := member(client, false)
+	user = withEmail(t, client, user, "pruned-notified@example.com")
+	ip, _ := listingListed(t, client, team, "203.0.113.49")
+	now := date.Now(client.Context())
+	if _, err := db.Table("listing_events").WhereEq("target_id", ip.ID).Update(client.Context(), db.Values{"notified_at": now}); err != nil {
+		t.Fatal(err)
+	}
+	dns := &scriptedDNS{}
+	services.From(client.Context()).DNS = dns
+	dns.hosts = nil
+	client.Attempt(jobs.CheckBlocklists{MonitoredIPID: &ip.ID}).AssertSucceeded()
+	client.Travel(31 * time.Minute)
+	client.Attempt(jobs.CheckBlocklists{MonitoredIPID: &ip.ID}).AssertSucceeded()
+
+	delist, err := model.Query[models.ListingEvent]().
+		WhereEq("target_id", ip.ID).
+		WhereEq("kind", models.ListingEventDelisted).
+		First(client.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	client.Attempt(jobs.NotifyListingEvents{}).AssertSucceeded()
+	if len(emails.Emails()) != 1 {
+		t.Fatalf("expected delist digest, got %d emails", len(emails.Emails()))
+	}
+	emails.AssertSent(func(_ mails.ListingAlertDigest, email *mail.Email) bool {
+		return email.HasTo(user.Email) && strings.Contains(email.HTML+email.Text, "First seen clear")
+	})
+
+	zenHost, err := dnsbl.Host("ipv4", "zen.spamhaus.org", ip.Address)
+	if err != nil {
+		t.Fatal(err)
+	}
+	dns.hosts = map[string][]netip.Addr{zenHost: {netip.MustParseAddr("127.0.0.2")}}
+	client.Attempt(jobs.CheckBlocklists{MonitoredIPID: &ip.ID}).AssertSucceeded()
+	if _, err := model.Find[models.ListingEvent](client.Context(), delist.ID); !db.IsNotFound(err) {
+		t.Fatalf("delist row should be pruned on relist, err=%v", err)
+	}
+
+	client.Attempt(jobs.NotifyListingEvents{}).AssertSucceeded()
+	if len(emails.Emails()) != 1 {
+		t.Fatalf("pruned delist must not send retraction email, got %d", len(emails.Emails()))
 	}
 }
 

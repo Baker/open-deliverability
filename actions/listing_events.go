@@ -2,6 +2,7 @@ package actions
 
 import (
 	"context"
+	"errors"
 	"time"
 
 	"go.laravel.com/date"
@@ -12,11 +13,22 @@ import (
 	"app/models"
 )
 
+var listingEventSyncFailOnce bool
+
+// SetListingEventSyncFailOnce makes the next SyncListingEvents call fail. Tests only.
+func SetListingEventSyncFailOnce() {
+	listingEventSyncFailOnce = true
+}
+
 // SyncListingEvents writes listed and delisted events for the blocklists that
 // were just checked. newChecks maps each blocklist ID to the check row created
 // on this sync. Source is decided from whether that new check confirmed the
 // transition, not from time gaps between checks.
 func SyncListingEvents(ctx context.Context, targetType string, targetID int64, newChecks map[int64]int64) error {
+	if listingEventSyncFailOnce {
+		listingEventSyncFailOnce = false
+		return errors.New("listing event sync failed (test)")
+	}
 	if len(newChecks) == 0 {
 		return nil
 	}
