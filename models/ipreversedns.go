@@ -137,6 +137,9 @@ func ReverseDNSViewFrom(row *IPReverseDNS) *ReverseDNSView {
 	}
 	if r.Truncated {
 		checked, unchecked, footer := partialPTRParts(r.Names)
+		if r.Status == string(dnsbl.FCrDNSPartialNoMatch) {
+			footer = ""
+		}
 		view.PartialCheckedNames = checked
 		view.PartialUncheckedNames = unchecked
 		view.PartialFooter = footer
@@ -375,10 +378,13 @@ func partialPTRSummary(status string, unchecked []string) string {
 	extra := len(unchecked)
 	switch status {
 	case string(dnsbl.FCrDNSPartialNoMatch):
-		if extra > 0 {
-			return fmt.Sprintf("We checked the first 10 PTR names; none resolves back to this IP. %d more names were not checked.", extra)
+		if extra == 1 {
+			return "1 more name was not checked."
 		}
-		return "We checked the first 10 PTR names; none resolves back to this IP."
+		if extra > 1 {
+			return fmt.Sprintf("%d more names were not checked.", extra)
+		}
+		return ""
 	case string(dnsbl.FCrDNSForwardConfirmed):
 		if extra > 0 {
 			return fmt.Sprintf("We checked the first 10 PTR names; one resolves back to this IP. %d more names were not checked.", extra)

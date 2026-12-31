@@ -98,6 +98,7 @@ const expects = {
     'partial-no-match-ipv4': [
         'No match in the first 10 PTR names',
         'Only the first 10 PTR names were checked, and none resolves back to this IP',
+        '2 more names were not checked.',
         'The names under "We did not check" might still match this IP',
         'ptr-v4-10.example.com',
         'We did not check',
@@ -111,6 +112,7 @@ const expects = {
     'partial-no-match-ipv6': [
         'No match in the first 10 PTR names',
         'Only the first 10 PTR names were checked, and none resolves back to this IP',
+        '2 more names were not checked.',
         'The names under "We did not check" might still match this IP',
         'ptr-v6-10.example.com',
         'We did not check',
@@ -168,7 +170,14 @@ async function shot(page, baseUrl, ipId, outPath, sceneFile, expectHeading) {
 }
 
 async function main() {
-    const scenes = loadScenes();
+    let scenes = loadScenes();
+    const only = process.env.M4_SCENES?.split(',').map((s) => s.trim()).filter(Boolean);
+    if (only?.length) {
+        scenes = scenes.filter((s) => only.includes(s.file));
+        if (scenes.length === 0) {
+            throw new Error(`M4_SCENES matched no scenes: ${process.env.M4_SCENES}`);
+        }
+    }
     const latest = readLatest();
     const dbPath = latest.database;
     const baseUrl = latest.url;

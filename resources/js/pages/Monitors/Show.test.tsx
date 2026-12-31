@@ -349,8 +349,7 @@ describe('reverse dns', () => {
             status: 'partial_no_match',
             label: 'No match in the first 10 PTR names',
             detail: 'Only the first 10 PTR names were checked, and none resolves back to this IP.',
-            partial_summary:
-                'We checked the first 10 PTR names; none resolves back to this IP. 1 more names were not checked.',
+            partial_summary: '1 more name was not checked.',
             partial_unchecked_hint: 'The names under "We did not check" might still match this IP.',
             partial_unchecked_names: ['b.example.com'],
             truncated: true,
@@ -359,5 +358,8 @@ describe('reverse dns', () => {
         expect(partial).toContain('We did not check');
         expect(partial).toContain('b.example.com');
         expect(partial).toContain('might still match this IP');
+        expect(partial).toContain('1 more name was not checked.');
+        expect(partial).not.toContain('Check again after removing unused PTR records');
+        expect(partial).not.toContain('none resolves back to this IP. 1 more');
     });
 });

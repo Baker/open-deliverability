@@ -160,6 +160,12 @@ func TestReverseDNSViewFromStatusBranches(t *testing.T) {
 		if view.PartialUncheckedHint == "" || len(view.PartialUncheckedNames) != 2 {
 			t.Fatalf("partial hint=%q unchecked=%#v", view.PartialUncheckedHint, view.PartialUncheckedNames)
 		}
+		if view.PartialSummary != "2 more names were not checked." {
+			t.Fatalf("partial_summary = %q", view.PartialSummary)
+		}
+		if view.PartialFooter != "" || strings.Contains(view.PartialNote, "Check again after removing") {
+			t.Fatalf("footer=%q partial_note=%q", view.PartialFooter, view.PartialNote)
+		}
 	})
 
 	t.Run("truncated_reason_lowercase", func(t *testing.T) {
