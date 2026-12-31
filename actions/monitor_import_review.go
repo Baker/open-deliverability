@@ -198,8 +198,10 @@ func ImportCategoryLabel(category string) string {
 var ErrImportLineMissing = errors.New("import line is missing")
 
 func UpdateMonitorImportLine(ctx context.Context, imp *models.MonitorImport, line int, label string, groupID *int64) error {
+	draft := db.Table("monitor_imports").Select("id").WhereEq("id", imp.ID).WhereEq("status", ImportDraft)
 	n, err := db.Table("monitor_import_rows").
 		WhereEq("monitor_import_id", imp.ID).
+		WhereIn("monitor_import_id", draft).
 		WhereEq("source_line", line).
 		WhereEq("status", RowReady).
 		Update(ctx, db.Values{
@@ -233,8 +235,10 @@ func FindOrCreateImportGroup(ctx context.Context, teamID int64, name string) (mo
 }
 
 func RemoveMonitorImportLine(ctx context.Context, imp *models.MonitorImport, line int) error {
+	draft := db.Table("monitor_imports").Select("id").WhereEq("id", imp.ID).WhereEq("status", ImportDraft)
 	_, err := model.Query[models.MonitorImportRow]().
 		WhereEq("monitor_import_id", imp.ID).
+		WhereIn("monitor_import_id", draft).
 		WhereEq("source_line", line).
 		WhereEq("status", RowReady).
 		Delete(ctx)

@@ -112,6 +112,7 @@ func TestMonitorsCanBeAddedCheckedAndRemoved(t *testing.T) {
 
 	signedIn.Post("/monitored-domains", url.Values{"domain": {"not a domain"}}).AssertInvalid("domain")
 	signedIn.Post("/monitored-ips", url.Values{"label": {"Edge"}, "address": {"198.51.100.10"}}).AssertRedirect("/monitored-ips")
+	signedIn.Post("/monitored-ips", url.Values{"label": {"Again"}, "address": {"198.51.100.10"}}).AssertInvalid("address")
 
 	ip, err := model.Query[models.MonitoredIP]().WhereEq("team_id", team.ID).First(client.Context())
 	if err != nil || ip.Kind != "ipv4" {

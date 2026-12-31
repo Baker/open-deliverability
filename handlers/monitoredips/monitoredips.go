@@ -57,6 +57,20 @@ func Store(r *web.Request) *web.Response {
 	if err != nil {
 		return web.Fail(err)
 	}
+	count, err := actions.TeamIPCount(r, teamID)
+	if err != nil {
+		return web.Fail(err)
+	}
+	if count >= actions.MaxMonitorsPerTeam {
+		return web.Invalid("address", "This team already has the maximum number of IPs.")
+	}
+	taken, err := actions.TeamHasIP(r, teamID, form.Address)
+	if err != nil {
+		return web.Fail(err)
+	}
+	if taken {
+		return web.Invalid("address", "That IP is already monitored.")
+	}
 	ip := models.MonitoredIP{TeamID: teamID, Label: form.Label, Address: form.Address, Kind: kind, LastStatus: "unknown"}
 	if err := model.Create(r, &ip); err != nil {
 		return web.Fail(err)

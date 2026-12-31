@@ -19,7 +19,7 @@ type StoreIP struct {
 }
 
 func (f *StoreIP) Rules() validation.Rules {
-	return validation.For(f, rule.Field(&f.MonitoredIPIDs, rule.Required.Message("Choose an IP.")))
+	return validation.For(f, rule.Field(&f.MonitoredIPIDs, rule.Required.Message("Choose an IP."), rule.Max(500)))
 }
 
 func Store(r *web.Request) *web.Response {

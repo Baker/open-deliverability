@@ -314,8 +314,9 @@ async function act(page, state, memory, line) {
     }
     if (msg.op === 'missing') {
         const locator = locate(page, msg);
-        const count = await locator.count();
-        if (count > 0 && (await locator.first().isVisible())) {
+        try {
+            await locator.first().waitFor({ state: 'hidden', timeout: 8000 });
+        } catch {
             throw new Error(`${msg.text || msg.name || msg.label} is still visible`);
         }
         return { url: page.url(), text: `missing ${msg.text || msg.name || msg.label}` };

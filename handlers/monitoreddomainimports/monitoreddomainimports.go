@@ -82,6 +82,9 @@ func Store(r *web.Request) *web.Response {
 	}
 
 	imp, err := actions.SaveMonitorImport(r, teamID, models.CurrentUser(r).ID, actions.ImportKindDomain, form.File.Name, parsed)
+	if errors.Is(err, actions.ErrTooManyDraftImports) {
+		return web.Invalid("file", "This team already has too many draft imports.")
+	}
 	if err != nil {
 		return web.Fail(err)
 	}
@@ -148,11 +151,12 @@ func Update(r *web.Request) *web.Response {
 	if imp.Ready == 0 {
 		return web.Invalid("label", "There is nothing left to import.")
 	}
-	imp.Label = strings.ToLower(form.Label)
-	imp.GroupIDs.V = ids
-	imp.Status = actions.ImportQueued
-	if err := model.Save(r, &imp); err != nil {
+	queued, err := actions.QueueMonitorImport(r, &imp, strings.ToLower(form.Label), ids)
+	if err != nil {
 		return web.Fail(err)
+	}
+	if !queued {
+		return web.Redirect("/monitored-domains/imports/" + strconv.FormatInt(imp.ID, 10))
 	}
 	if _, err := queue.Dispatch(r, jobs.ImportMonitors{ImportID: imp.ID}); err != nil {
 		return web.Fail(err)

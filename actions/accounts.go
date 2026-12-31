@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"strings"
 
+	"go.laravel.com/date"
 	"go.laravel.com/db"
 	"go.laravel.com/hash"
 	"go.laravel.com/model"
@@ -172,26 +173,28 @@ func EnsureLocalUser(ctx context.Context, account LocalAccount) (bool, error) {
 
 // EnsureSeedAddresses creates active trigger addresses until the brand has SeedAddressCount of them.
 func EnsureSeedAddresses(ctx context.Context, teamID int64) ([]models.SeedAddress, error) {
-	existing, err := model.Query[models.SeedAddress]().
-		WhereEq("team_id", teamID).
-		WhereEq("active", true).
-		OrderBy("id").
-		Get(ctx)
-	if err != nil {
-		return nil, err
-	}
-	for len(existing) < SeedAddressCount {
-		address, err := TriggerAddress(services.From(ctx).SeedTriggerDomain)
+	return db.TransactionValue(ctx, func(ctx context.Context) ([]models.SeedAddress, error) {
+		existing, err := model.Query[models.SeedAddress]().
+			WhereEq("team_id", teamID).
+			WhereEq("active", true).
+			OrderBy("id").
+			Get(ctx)
 		if err != nil {
 			return nil, err
 		}
-		seed := models.SeedAddress{TeamID: teamID, Address: address, Active: true}
-		if err := model.Create(ctx, &seed); err != nil {
-			return nil, err
+		for len(existing) < SeedAddressCount {
+			address, err := TriggerAddress(services.From(ctx).SeedTriggerDomain)
+			if err != nil {
+				return nil, err
+			}
+			seed := models.SeedAddress{TeamID: teamID, Address: address, Active: true}
+			if err := model.Create(ctx, &seed); err != nil {
+				return nil, err
+			}
+			existing = append(existing, seed)
 		}
-		existing = append(existing, seed)
-	}
-	return existing, nil
+		return existing, nil
+	})
 }
 
 // RotateSeedAddresses retires every active trigger address for the team and replaces each one.
@@ -221,8 +224,16 @@ func RotateSeedAddresses(ctx context.Context, teamID int64) ([]models.SeedAddres
 // RotateSeedAddress retires one active trigger address and issues a replacement.
 func RotateSeedAddress(ctx context.Context, current *models.SeedAddress) (models.SeedAddress, error) {
 	return db.TransactionValue(ctx, func(ctx context.Context) (models.SeedAddress, error) {
-		if err := model.Update(ctx, current, db.Values{"active": false}); err != nil {
+		updated, err := db.Table("seed_addresses").
+			WhereEq("id", current.ID).
+			WhereEq("team_id", current.TeamID).
+			WhereEq("active", true).
+			Update(ctx, db.Values{"active": false, "updated_at": date.Now(ctx)})
+		if err != nil {
 			return models.SeedAddress{}, err
+		}
+		if updated == 0 {
+			return models.SeedAddress{}, fmt.Errorf("seed address is no longer active")
 		}
 		address, err := TriggerAddress(services.From(ctx).SeedTriggerDomain)
 		if err != nil {
