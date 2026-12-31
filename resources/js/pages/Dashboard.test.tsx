@@ -78,8 +78,14 @@ describe('recent checks', () => {
                         from_address: 'news@example.com',
                         status: 'open',
                         received_at: '',
-                        placements_count: 2,
+                        placements_count: 3,
                         placements: { spam: 1, inbox: 2 },
+                        placement_summary: {
+                            total: 3,
+                            provisional: false,
+                            counts: { inbox: 2, spam: 1 },
+                            rates: { inbox: (2 / 3) * 100, spam: (1 / 3) * 100 },
+                        },
                     },
                 ]}
             />,
@@ -91,7 +97,8 @@ describe('recent checks', () => {
         expect(html).toContain('None listed.');
         expect(html).toContain('text-red-700');
         expect(html).toContain('A lookup error is not a hit.');
-        expect(html).toContain('2 inbox, 1 spam');
+        expect(html).toContain('2 inbox (66.7%)');
+        expect(html).toContain('1 spam (33.3%)');
         expect(html).toContain('href="/seed-tests/3"');
     });
 
