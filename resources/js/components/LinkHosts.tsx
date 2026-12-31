@@ -45,10 +45,17 @@ export function linkHostsSummary(
     return `${prefix}: ${parts.join(', ')}.`;
 }
 
+function linkHostAlignmentLabel(row: SeedLinkHostRow): string {
+    if (row.is_ip) {
+        return 'Third-party';
+    }
+    return row.same_org_as_from ? 'Same organizational domain as From' : 'Third-party';
+}
+
 export function LinkHostsPanel({ linkHosts, fromDomain }: Props) {
     if (!linkHosts.recorded) {
         return (
-            <section className="mt-6 rounded-lg border border-stone-200 bg-stone-50/80 p-5 dark:border-stone-700 dark:bg-stone-950/40">
+            <section className="mt-6 w-full min-w-0 rounded-lg border border-stone-200 bg-stone-50/80 p-5 dark:border-stone-700 dark:bg-stone-950/40">
                 <h3 className="text-sm font-medium">Link hosts</h3>
                 <p className="mt-2 text-sm text-stone-600 dark:text-stone-400">
                     Link hosts were not recorded for this test.
@@ -59,7 +66,7 @@ export function LinkHostsPanel({ linkHosts, fromDomain }: Props) {
 
     if (linkHosts.hosts.length === 0) {
         return (
-            <section className="mt-6 rounded-lg border border-stone-200 bg-stone-50/80 p-5 dark:border-stone-700 dark:bg-stone-950/40">
+            <section className="mt-6 w-full min-w-0 rounded-lg border border-stone-200 bg-stone-50/80 p-5 dark:border-stone-700 dark:bg-stone-950/40">
                 <h3 className="text-sm font-medium">Link hosts</h3>
                 <p className="mt-2 text-sm text-stone-600 dark:text-stone-400">No links found</p>
             </section>
@@ -69,7 +76,7 @@ export function LinkHostsPanel({ linkHosts, fromDomain }: Props) {
     const summary = linkHostsSummary(linkHosts, fromDomain);
 
     return (
-        <section className="mt-6 rounded-lg border border-stone-200 bg-stone-50/80 p-5 dark:border-stone-700 dark:bg-stone-950/40">
+        <section className="mt-6 w-full min-w-0 rounded-lg border border-stone-200 bg-stone-50/80 p-5 dark:border-stone-700 dark:bg-stone-950/40">
             <h3 className="text-sm font-medium">Link hosts</h3>
             <p className="mt-2 text-sm font-medium text-stone-800 dark:text-stone-200">{summary}</p>
             <p className="mt-1 text-xs text-stone-500 dark:text-stone-400">
@@ -82,37 +89,55 @@ export function LinkHostsPanel({ linkHosts, fromDomain }: Props) {
                     {linkHosts.omitted} more unique hosts were not listed.
                 </p>
             )}
-            <table className="mt-4 w-full text-left text-sm">
-                <thead className="text-xs uppercase tracking-wide text-stone-500 dark:text-stone-400">
-                    <tr>
-                        <th className="pb-2 font-medium">Host</th>
-                        <th className="pb-2 font-medium">Links</th>
-                        <th className="pb-2 font-medium">Alignment with From</th>
-                    </tr>
-                </thead>
-                <tbody className="divide-y divide-stone-200 dark:divide-stone-700">
-                    {linkHosts.hosts.map((row) => (
-                        <tr key={row.host}>
-                            <td className="py-2 font-mono text-stone-800 dark:text-stone-200">
-                                {row.host}
-                                {row.is_ip && (
-                                    <span className="ml-2 rounded bg-stone-200 px-1.5 py-0.5 text-[10px] font-sans font-medium uppercase tracking-wide text-stone-600 dark:bg-stone-800 dark:text-stone-300">
-                                        IP
-                                    </span>
-                                )}
-                            </td>
-                            <td className="py-2 text-stone-600 dark:text-stone-400">{row.count}</td>
-                            <td className="py-2 text-stone-600 dark:text-stone-400">
-                                {row.is_ip
-                                    ? 'Third-party'
-                                    : row.same_org_as_from
-                                      ? 'Same organizational domain as From'
-                                      : 'Third-party'}
-                            </td>
+            <ul className="mt-4 divide-y divide-stone-200 sm:hidden dark:divide-stone-700">
+                {linkHosts.hosts.map((row) => (
+                    <li key={row.host} className="py-3 first:pt-0">
+                        <div className="font-mono text-sm break-all text-stone-800 dark:text-stone-200">
+                            {row.host}
+                            {row.is_ip && (
+                                <span className="ml-2 inline-block rounded bg-stone-200 px-1.5 py-0.5 text-[10px] font-sans font-medium uppercase tracking-wide text-stone-600 dark:bg-stone-800 dark:text-stone-300">
+                                    IP
+                                </span>
+                            )}
+                        </div>
+                        <dl className="mt-2 grid grid-cols-[minmax(0,auto)_1fr] gap-x-3 gap-y-1 text-sm">
+                            <dt className="text-stone-500 dark:text-stone-400">Links</dt>
+                            <dd className="text-stone-600 dark:text-stone-300">{row.count}</dd>
+                            <dt className="text-stone-500 dark:text-stone-400">Alignment with From</dt>
+                            <dd className="text-stone-600 dark:text-stone-300">{linkHostAlignmentLabel(row)}</dd>
+                        </dl>
+                    </li>
+                ))}
+            </ul>
+            <div className="mt-4 hidden overflow-x-auto sm:block">
+                <table className="w-full min-w-0 text-left text-sm">
+                    <thead className="text-xs uppercase tracking-wide text-stone-500 dark:text-stone-400">
+                        <tr>
+                            <th className="pb-2 pr-3 font-medium">Host</th>
+                            <th className="w-16 pb-2 pr-3 font-medium">Links</th>
+                            <th className="pb-2 font-medium">Alignment with From</th>
                         </tr>
-                    ))}
-                </tbody>
-            </table>
+                    </thead>
+                    <tbody className="divide-y divide-stone-200 dark:divide-stone-700">
+                        {linkHosts.hosts.map((row) => (
+                            <tr key={row.host}>
+                                <td className="max-w-md py-2 pr-3 font-mono break-all text-stone-800 dark:text-stone-200">
+                                    {row.host}
+                                    {row.is_ip && (
+                                        <span className="ml-2 rounded bg-stone-200 px-1.5 py-0.5 text-[10px] font-sans font-medium uppercase tracking-wide text-stone-600 dark:bg-stone-800 dark:text-stone-300">
+                                            IP
+                                        </span>
+                                    )}
+                                </td>
+                                <td className="py-2 pr-3 text-stone-600 dark:text-stone-400">{row.count}</td>
+                                <td className="py-2 text-stone-600 dark:text-stone-400">
+                                    {linkHostAlignmentLabel(row)}
+                                </td>
+                            </tr>
+                        ))}
+                    </tbody>
+                </table>
+            </div>
         </section>
     );
 }
