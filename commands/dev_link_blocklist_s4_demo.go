@@ -78,9 +78,11 @@ func (*DevLinkBlocklistS4Demo) Run(ctx context.Context, c *console.Console) erro
 	}
 
 	prevDNS := services.From(ctx).DNS
-	services.From(ctx).DNS = demoLinkBlocklistDNS{
-		uribl: uribl.Zone, dbl: dbl.Zone, zen: zen.Zone, uce2: uce2.Zone,
+	demoDNS, err := buildDemoLinkBlocklistDNS(uribl.Zone, dbl.Zone, zen.Zone, uce2.Zone, uce3.Zone)
+	if err != nil {
+		return err
 	}
+	services.From(ctx).DNS = demoDNS
 	defer func() { services.From(ctx).DNS = prevDNS }()
 
 	listed, err := upsertS4Demo(ctx, teamID, "S4 demo — link listed", []models.SeedLinkHost{{Host: "listed-bad.example", Count: 1}})
@@ -171,6 +173,7 @@ func (*DevLinkBlocklistS4Demo) Run(ctx context.Context, c *console.Console) erro
 
 	scanChecks := []int64{
 		listed.ID, clean.ID, incomplete.ID, scanError.ID, noLinks.ID,
+		listedBroader.ID, ipHost.ID,
 		dmarcInvalid.ID, dmarcLookupFailed.ID, idnSummary.ID,
 	}
 	for _, id := range scanChecks {
@@ -181,29 +184,6 @@ func (*DevLinkBlocklistS4Demo) Run(ctx context.Context, c *console.Console) erro
 		if err := actions.CheckSeedLinkBlocklists(ctx, &test); err != nil {
 			return err
 		}
-	}
-	broaderTest, err := model.Find[models.SeedTest](ctx, listedBroader.ID)
-	if err != nil {
-		return err
-	}
-	if err := seedDemoLinkScan(ctx, &broaderTest, []demoLinkListingRow{
-		// Broader-only host: UCE L2 listing only (no major-list clean rows).
-		{host: "203.0.113.77", list: &uce2, status: dnsbl.Listed, returnCode: "127.0.0.2", note: "network listing"},
-		// Major + broader ordering: Spamhaus ZEN first, then UCE L3 in present layer sort.
-		{host: "203.0.113.78", list: &zen, status: dnsbl.Listed, returnCode: "127.0.0.2", note: "SBL"},
-		{host: "203.0.113.78", list: &uce3, status: dnsbl.Listed, returnCode: "127.0.0.4", note: "ASN listing"},
-	}); err != nil {
-		return err
-	}
-	ipTest, err := model.Find[models.SeedTest](ctx, ipHost.ID)
-	if err != nil {
-		return err
-	}
-	if err := seedDemoLinkScan(ctx, &ipTest, []demoLinkListingRow{
-		{host: "203.0.113.10", list: &zen, status: dnsbl.Listed, returnCode: "127.0.0.9", note: "SBL"},
-		{host: "203.0.113.10", list: &uce2, status: dnsbl.Clean},
-	}); err != nil {
-		return err
 	}
 	if err := setOnlyDomainListsEnabled(ctx); err != nil {
 		return err
@@ -300,78 +280,72 @@ func upsertS4Followup(
 }
 
 type demoLinkBlocklistDNS struct {
-	uribl, dbl, zen, uce2 string
+	hosts    map[string][]netip.Addr
+	timeouts map[string]struct{}
 }
 
 func (d demoLinkBlocklistDNS) Lookup(ctx context.Context, host string) ([]netip.Addr, error) {
 	_ = ctx
-	listedURIBL, _ := dnsbl.Host("domain", d.uribl, "listed-bad.example")
-	listedDBL, _ := dnsbl.Host("domain", d.dbl, "listed-bad.example")
-	mixURIBL, _ := dnsbl.Host("domain", d.uribl, "mixed-links.example")
-	errURIBL, _ := dnsbl.Host("domain", d.uribl, "dns-down.example")
-	mixDBL, _ := dnsbl.Host("domain", d.dbl, "mixed-links.example")
-	errDBL, _ := dnsbl.Host("domain", d.dbl, "dns-down.example")
-	switch host {
-	case listedDBL:
-		return []netip.Addr{netip.MustParseAddr("127.0.1.2")}, nil
-	case listedURIBL:
-		return nil, &net.DNSError{Err: "no such host", Name: host, IsNotFound: true}
-	case mixURIBL:
-		return []netip.Addr{netip.MustParseAddr("127.0.0.1")}, nil
-	case errURIBL, errDBL:
+	if _, ok := d.timeouts[host]; ok {
 		return nil, &net.DNSError{Err: "i/o timeout", IsTimeout: true}
-	case mixDBL:
-		return nil, &net.DNSError{Err: "no such host", Name: host, IsNotFound: true}
-	default:
-		return nil, &net.DNSError{Err: "no such host", Name: host, IsNotFound: true}
 	}
+	if addrs, ok := d.hosts[host]; ok {
+		return addrs, nil
+	}
+	return nil, &net.DNSError{Err: "no such host", Name: host, IsNotFound: true}
 }
 
-type demoLinkListingRow struct {
-	host, lookupTarget string
-	list               *models.Blocklist
-	status             string
-	returnCode         string
-	note               string
-	errorCategory      string
-}
-
-// seedDemoLinkScan writes listing rows directly (no live DNS). Used when catalog decoders are absent.
-func seedDemoLinkScan(ctx context.Context, test *models.SeedTest, rows []demoLinkListingRow) error {
-	if _, err := model.Query[models.SeedLinkListing]().WhereEq("seed_test_id", test.ID).Delete(ctx); err != nil {
-		return err
-	}
-	now := date.Now(ctx)
-	for _, item := range rows {
-		target := item.lookupTarget
-		if target == "" {
-			target = item.host
-		}
-		row := models.SeedLinkListing{
-			SeedTestID:   test.ID,
-			Host:         item.host,
-			LookupTarget: target,
-			BlocklistID:  item.list.ID,
-			Status:       item.status,
-			CheckedAt:    now,
-		}
-		if item.returnCode != "" {
-			code := item.returnCode
-			row.ReturnCode = &code
-		}
-		if item.note != "" {
-			note := item.note
-			row.Note = &note
-		}
-		if item.errorCategory != "" {
-			cat := item.errorCategory
-			row.ErrorCategory = &cat
-		}
-		if err := model.Create(ctx, &row); err != nil {
+func buildDemoLinkBlocklistDNS(uribl, dbl, zen, uce2, uce3 string) (demoLinkBlocklistDNS, error) {
+	hosts := map[string][]netip.Addr{}
+	timeouts := map[string]struct{}{}
+	add := func(kind, zone, target, code string) error {
+		q, err := dnsbl.Host(kind, zone, target)
+		if err != nil {
 			return err
 		}
+		switch code {
+		case "", "clean":
+			return nil
+		case "timeout":
+			timeouts[q] = struct{}{}
+		default:
+			hosts[q] = []netip.Addr{netip.MustParseAddr(code)}
+		}
+		return nil
 	}
-	return model.Update(ctx, test, db.Values{"link_blocklist_scanned_at": now})
+	if err := add("domain", dbl, "listed-bad.example", "127.0.1.2"); err != nil {
+		return demoLinkBlocklistDNS{}, err
+	}
+	if err := add("domain", uribl, "mixed-links.example", "127.0.0.1"); err != nil {
+		return demoLinkBlocklistDNS{}, err
+	}
+	for _, target := range []string{"dns-down.example"} {
+		if err := add("domain", uribl, target, "timeout"); err != nil {
+			return demoLinkBlocklistDNS{}, err
+		}
+		if err := add("domain", dbl, target, "timeout"); err != nil {
+			return demoLinkBlocklistDNS{}, err
+		}
+	}
+	if err := add("ipv4", zen, "203.0.113.77", "clean"); err != nil {
+		return demoLinkBlocklistDNS{}, err
+	}
+	if err := add("ipv4", uce2, "203.0.113.77", "127.0.0.2"); err != nil {
+		return demoLinkBlocklistDNS{}, err
+	}
+	if err := add("ipv4", uce3, "203.0.113.77", "clean"); err != nil {
+		return demoLinkBlocklistDNS{}, err
+	}
+	if err := add("ipv4", zen, "203.0.113.78", "127.0.0.2"); err != nil {
+		return demoLinkBlocklistDNS{}, err
+	}
+	if err := add("ipv4", uce3, "203.0.113.78", "127.0.0.4"); err != nil {
+		return demoLinkBlocklistDNS{}, err
+	}
+	if err := add("ipv4", zen, "203.0.113.10", "127.0.0.9"); err != nil {
+		return demoLinkBlocklistDNS{}, err
+	}
+	return demoLinkBlocklistDNS{hosts: hosts, timeouts: timeouts}, nil
 }
 
 func disableLists(ctx context.Context) {

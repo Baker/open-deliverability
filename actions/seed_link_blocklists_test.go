@@ -55,11 +55,52 @@ func TestLinkBlocklistSortAndPlainLanguage(t *testing.T) {
 	if got := displayListingNote("multi.surbl.org", "PH"); got != "phishing site" {
 		t.Fatalf("surbl PH = %q", got)
 	}
+	if got := linkBlocklistListingMeaning("multi.surbl.org", "127.0.0.24", nil); got != "phishing site, malware site" {
+		t.Fatalf("surbl combined PH+MW = %q", got)
+	}
 	if got := linkBlocklistListingMeaning("dbl.spamhaus.org", "127.0.1.2", nil); got != "spam domain" {
 		t.Fatalf("dbl meaning = %q", got)
 	}
 	if got := linkBlocklistListingMeaning("zen.spamhaus.org", "127.0.0.99", nil); got == "" {
 		t.Fatal("expected raw zen code fallback")
+	}
+}
+
+func TestNormalizeSeedLinkListOutcome(t *testing.T) {
+	zenListed := normalizeSeedLinkListOutcome("zen.spamhaus.org", dnsbl.Result{Status: dnsbl.Listed, ReturnCode: "127.0.0.4"})
+	if zenListed.Status != dnsbl.Listed {
+		t.Fatalf("zen without decoder: status=%s", zenListed.Status)
+	}
+	dblListed := normalizeSeedLinkListOutcome("dbl.spamhaus.org", dnsbl.Result{Status: dnsbl.Listed, ReturnCode: "127.0.1.2"})
+	if dblListed.Status != dnsbl.Listed || dblListed.ReturnCode != "127.0.1.2" {
+		t.Fatalf("dbl in-set: %#v", dblListed)
+	}
+	dblBad := normalizeSeedLinkListOutcome("dbl.spamhaus.org", dnsbl.Result{Status: dnsbl.Listed, ReturnCode: "127.0.1.99"})
+	if dblBad.Status != dnsbl.Error {
+		t.Fatalf("dbl out-of-set: %#v", dblBad)
+	}
+	uriblUnknown := normalizeSeedLinkListOutcome("multi.uribl.com", dnsbl.Result{Status: dnsbl.Listed, ReturnCode: "127.0.0.16"})
+	if uriblUnknown.Status != dnsbl.Error {
+		t.Fatalf("uribl undocumented return code should error: %#v", uriblUnknown)
+	}
+}
+
+func TestSurblDisplayListingNoteBits(t *testing.T) {
+	cases := map[string]string{
+		"DM":    "disposable mail domain",
+		"PH":    "phishing site",
+		"MW":    "malware site",
+		"CT":    "click tracker domain",
+		"ABUSE": "abused spamvertized site",
+		"CR":    "cracked site",
+	}
+	for token, want := range cases {
+		if got := displayListingNote("multi.surbl.org", token); got != want {
+			t.Fatalf("%s = %q want %q", token, got, want)
+		}
+	}
+	if got := displayListingNote("multi.surbl.org", "PH, MW"); got != "phishing site, malware site" {
+		t.Fatalf("combined = %q", got)
 	}
 }
 
@@ -72,16 +113,46 @@ func TestHostLinkBlocklistRollup(t *testing.T) {
 	}, true) != "incomplete" {
 		t.Fatal("incomplete")
 	}
-	if hostLinkBlocklistStatus(nil, false) != "not_checked" {
-		t.Fatal("not_checked")
+	if hostLinkBlocklistStatus(nil, false) != "pending" {
+		t.Fatal("pending before scan")
+	}
+	if hostLinkBlocklistStatus(nil, true) != "not_checked" {
+		t.Fatal("not_checked after scan with no rows")
 	}
 	if hostLinkBlocklistStatus([]models.SeedLinkListing{
 		{Status: dnsbl.Listed, Blocklist: &models.Blocklist{Name: "UCEPROTECT Level 3"}},
 	}, true) != "listed_broader" {
 		t.Fatal("listed_broader")
 	}
-	steps := linkBlocklistHostNextSteps("clean", []models.SeedLinkListing{{Status: dnsbl.Clean}, {Status: dnsbl.Clean}})
-	if len(steps) != 1 || steps[0] != "Clean on 2 lists." {
-		t.Fatalf("clean steps = %#v", steps)
+	if hostLinkBlocklistStatus([]models.SeedLinkListing{
+		{Status: dnsbl.Listed, Blocklist: &models.Blocklist{Name: "UCEPROTECT Level 2"}},
+		{Status: dnsbl.Clean, Blocklist: &models.Blocklist{Name: "Spamhaus ZEN"}},
+	}, true) != "listed_broader" {
+		t.Fatal("clean major list should not cancel broader-only rollup")
+	}
+	if hostLinkBlocklistStatus([]models.SeedLinkListing{
+		{Status: dnsbl.Listed, Blocklist: &models.Blocklist{Name: "UCEPROTECT Level 2"}},
+		{Status: dnsbl.Error, Blocklist: &models.Blocklist{Name: "Spamhaus ZEN"}},
+		{Status: dnsbl.Clean, Blocklist: &models.Blocklist{Name: "Spamhaus DBL"}},
+	}, true) != "listed_broader" {
+		t.Fatal("errors should not cancel broader-only rollup")
+	}
+	if linkBlocklistHostNextSteps("clean", []models.SeedLinkListing{{Status: dnsbl.Clean}, {Status: dnsbl.Clean}}) != nil {
+		t.Fatal("clean status should not add clean-on-N copy")
+	}
+	steps := linkBlocklistHostNextSteps("incomplete", []models.SeedLinkListing{
+		{Status: dnsbl.Error, BlocklistID: 1},
+		{Status: dnsbl.Clean, BlocklistID: 2},
+		{Status: dnsbl.Clean, BlocklistID: 2},
+	})
+	if len(steps) < 2 || steps[len(steps)-1] != "Clean on 1 list." {
+		t.Fatalf("incomplete clean count = %#v", steps)
+	}
+	if linkBlocklistDistinctCleanCount([]models.SeedLinkListing{
+		{Status: dnsbl.Clean, BlocklistID: 1},
+		{Status: dnsbl.Clean, BlocklistID: 1},
+		{Status: dnsbl.Clean, BlocklistID: 2},
+	}) != 2 {
+		t.Fatal("distinct clean lists")
 	}
 }

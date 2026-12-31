@@ -439,24 +439,45 @@ func dmarcRecordInvalid(dmarc map[string]any) bool {
 	return false
 }
 
-// isDMARCRecordInvalidError matches parse/semantic DMARC TXT problems (record present but unusable).
+// isDMARCRecordInvalidError matches go-msgauth DMARC parse errors (record present but unusable).
 func isDMARCRecordInvalidError(err string) bool {
-	err = strings.ToLower(strings.TrimSpace(err))
+	err = strings.TrimSpace(err)
 	if err == "" {
 		return false
 	}
-	for _, phrase := range []string{
-		"missing a 'p' parameter",
-		"invalid dmarc",
-		"could not parse",
-		"malformed dmarc",
-		"malformed params",
-	} {
-		if strings.Contains(err, phrase) {
+	for _, exact := range dmarcGoMsgauthInvalidErrors() {
+		if err == exact {
+			return true
+		}
+	}
+	for _, prefix := range dmarcGoMsgauthInvalidErrorPrefixes() {
+		if strings.HasPrefix(err, prefix) {
 			return true
 		}
 	}
 	return false
+}
+
+func dmarcGoMsgauthInvalidErrors() []string {
+	return []string{
+		"dmarc: unsupported DMARC version",
+		"dmarc: record is missing a 'p' parameter",
+		"record is missing a 'p' parameter",
+		"dmarc: invalid policy for parameter 'p'",
+		"dmarc: invalid policy for parameter 'sp'",
+		"dmarc: invalid alignment mode for parameter 'adkim'",
+		"dmarc: invalid alignment mode for parameter 'aspf'",
+		"dmarc: invalid parameter 'rf'",
+		"dmarc: invalid failure option in parameter 'fo'",
+		"dmarc: malformed params",
+	}
+}
+
+func dmarcGoMsgauthInvalidErrorPrefixes() []string {
+	return []string{
+		"dmarc: invalid parameter 'pct':",
+		"dmarc: invalid parameter 'ri':",
+	}
 }
 
 func seedAuthDMARCDisplay(dmarc map[string]any, invalidRecord, lookupFailed bool) string {

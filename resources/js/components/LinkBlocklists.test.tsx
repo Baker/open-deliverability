@@ -7,11 +7,14 @@ describe('LinkBlocklistsPanel', () => {
     it('covers recorded states', () => {
         const notRecorded = renderToStaticMarkup(<LinkBlocklistsPanel linkBlocklists={{ recorded: false }} />);
         expect(notRecorded).toContain('not recorded');
+        expect(notRecorded).toContain('Send a new test');
 
         const pending = renderToStaticMarkup(
             <LinkBlocklistsPanel linkBlocklists={{ recorded: true, state: 'pending', hosts: [], reload_hint: true }} />,
         );
         expect(pending).toContain('Checking extracted link hosts');
+        expect(pending).toContain('updates automatically');
+        expect(pending).not.toContain('Reload');
 
         const noLinks = renderToStaticMarkup(
             <LinkBlocklistsPanel linkBlocklists={{ recorded: true, state: 'no_links', hosts: [] }} />,
@@ -89,10 +92,14 @@ describe('LinkBlocklistsPanel', () => {
                             listings: [{ list_name: 'Spamhaus DBL', zone: 'dbl.spamhaus.org', meaning: 'spam domain' }],
                             issues: [{ list_name: 'URIBL', category: 'Timed out' }],
                         },
+                        { host: 'clean.example', status: 'clean' },
                         {
-                            host: 'clean.example',
-                            status: 'clean',
-                            next_steps: ['Clean on 3 lists.'],
+                            host: 'part.example',
+                            status: 'incomplete',
+                            next_steps: [
+                                'This host may still be listed. Send a new test to check again.',
+                                'Clean on 1 list.',
+                            ],
                         },
                     ],
                 }}
@@ -100,7 +107,7 @@ describe('LinkBlocklistsPanel', () => {
         );
         expect(stacked).toContain('sm:hidden');
         expect(stacked).toContain('Timed out');
-        expect(stacked).toContain('Clean on 3 lists');
+        expect(stacked).toContain('Clean on 1 list');
     });
 
     it('renders pending stale and error host rollups', () => {
