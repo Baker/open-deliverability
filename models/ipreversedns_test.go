@@ -58,7 +58,7 @@ func TestReverseDNSViewFromSkipKinds(t *testing.T) {
 		{netip.MustParseAddr("255.255.255.255"), "broadcast", "broadcast"},
 		{netip.MustParseAddr("203.0.113.5"), "documentation", "documentation"},
 		{netip.MustParseAddr("198.18.0.10"), "benchmarking", "benchmarking"},
-		{netip.MustParseAddr("fec0::1"), "site-local", "site-local"},
+		{netip.MustParseAddr("fec0::1"), "non-public", "isn't a public sending IP"},
 	} {
 		t.Run(tc.kind, func(t *testing.T) {
 			stored := models.IPReverseDNSResultFrom(tc.addr, dnsbl.FCrDNSResult{

@@ -95,10 +95,10 @@ const expects = {
     'never-checked': ['No reverse DNS check yet. Choose Check now to run one.'],
     mismatch: ['does not match this IP'],
     'mismatch-ipv6': ['does not match this IP'],
-    'partial-truncated-error': [
+    'partial-no-match-ipv4': [
         'No match in the first 10 PTR names',
-        'Only the first 10 PTR names were checked',
-        'might still match this IP',
+        'Only the first 10 PTR names were checked, and none resolves back to this IP',
+        'The names under "We did not check" might still match this IP',
         'ptr-v4-10.example.com',
         'We did not check',
     ],
@@ -108,11 +108,15 @@ const expects = {
         'We did not check',
         'resolves to',
     ],
-    'partial-truncated-error-ipv6': [
+    'partial-no-match-ipv6': [
         'No match in the first 10 PTR names',
-        'Only the first 10 PTR names were checked',
+        'Only the first 10 PTR names were checked, and none resolves back to this IP',
+        'The names under "We did not check" might still match this IP',
+        'ptr-v6-10.example.com',
         'We did not check',
     ],
+    'skipped-64ff9b-ipv6': ['Not checked: not a public sending IP', 'reserved address'],
+    'skipped-fec0-ipv6': ['Not checked: not a public sending IP', "isn't a public sending IP"],
     'partial-truncated-confirmed-ipv6': [
         'Reverse DNS confirmed',
         'We checked the first 10 PTR names',

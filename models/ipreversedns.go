@@ -227,8 +227,8 @@ func skipKindLine(kind string, addr netip.Addr) string {
 		return `This address means "this network" and can't send mail.`
 	case "reserved":
 		return "This is a reserved address and can't send mail."
-	case "site-local":
-		return "This is a site-local address and can't send mail on the internet."
+	case "non-public":
+		return "This address isn't a public sending IP."
 	case "broadcast":
 		return "This is the broadcast address, which can't send mail."
 	case "documentation":

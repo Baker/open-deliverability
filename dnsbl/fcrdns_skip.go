@@ -79,7 +79,7 @@ func fcrdnsSkipKind(addr netip.Addr) (kind string, skip bool) {
 			return "reserved", true
 		}
 		if isIPv6SiteLocal(addr) {
-			return "site-local", true
+			return "non-public", true
 		}
 		if isIPv6IPv4CompatibleDeprecated(addr) {
 			return "reserved", true
