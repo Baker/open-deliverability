@@ -422,6 +422,7 @@ func TestCheckSPFVoidViaAMechTarget(t *testing.T) {
 	stub.set(root, dns.TypeTXT, spfTXT(root, "v=spf1 a:miss1.example a:miss2.example a:miss3.example -all"))
 	for _, host := range []string{"miss1.example.", "miss2.example.", "miss3.example."} {
 		stub.set(host, dns.TypeA, dnsReply{rcode: dns.RcodeNameError})
+		stub.set(host, dns.TypeAAAA, dnsReply{rcode: dns.RcodeNameError})
 	}
 
 	got := CheckSPF(context.Background(), dnsbl.RecordNet{}, "avoid.example")
@@ -716,6 +717,9 @@ func TestCheckSPFRedirectIgnoredWhenHardAll(t *testing.T) {
 	if got.Chain != nil && len(got.Chain.Children) > 0 {
 		t.Fatalf("redirect should be ignored, children=%d", len(got.Chain.Children))
 	}
+	if !containsWarn(got.Warnings, models.SPFWarnRedirectIgnored) {
+		t.Fatalf("warnings = %v", got.Warnings)
+	}
 }
 
 func TestCheckSPFRedirectIgnoredWithSoftAll(t *testing.T) {
@@ -820,7 +824,7 @@ func TestCheckSPFMXSixHostsFiveIncludesCountsSix(t *testing.T) {
 		t.Fatalf("root hop = contrib %d cum %d", got.Chain.LookupContribution, got.Chain.CumulativeLookups)
 	}
 	for _, child := range got.Chain.Children {
-		if child.LookupContribution != 0 || child.CumulativeLookups != 0 {
+		if child.LookupContribution != 0 {
 			t.Fatalf("include leaf %s should not repeat lookup stamps: %+v", child.Domain, child)
 		}
 	}
@@ -1195,6 +1199,117 @@ func TestCheckSPFMultipleRecordsStoresAll(t *testing.T) {
 	got := CheckSPF(context.Background(), dnsbl.RecordNet{}, "multiall.example")
 	if got.Reason != models.SPFPermReasonMultiple || len(got.Records) != 2 {
 		t.Fatalf("got = %+v", got)
+	}
+}
+
+func TestCheckSPFRedirectWarningIgnoresIncludePlusAll(t *testing.T) {
+	stub := &recordDNSStub{}
+	server := startRecordDNSStub(t, stub)
+	t.Setenv("DNSBL_NAMESERVER", server)
+	root := "redirinc.example."
+	stub.set(root, dns.TypeTXT, spfTXT(root, "v=spf1 include:c.redirinc.example redirect=r.redirinc.example"))
+	stub.set("c.redirinc.example.", dns.TypeTXT, spfTXT("c.redirinc.example.", "v=spf1 +all"))
+	stub.set("r.redirinc.example.", dns.TypeTXT, spfTXT("r.redirinc.example.", "v=spf1 -all"))
+
+	got := CheckSPF(context.Background(), dnsbl.RecordNet{}, "redirinc.example")
+	if got.Status != models.SPFStatusOK || containsWarn(got.Warnings, models.SPFWarnPlusAll) {
+		t.Fatalf("got = %#v", got)
+	}
+}
+
+func TestCheckSPFRedirectWarningHonorsRedirectPlusAll(t *testing.T) {
+	stub := &recordDNSStub{}
+	server := startRecordDNSStub(t, stub)
+	t.Setenv("DNSBL_NAMESERVER", server)
+	root := "redirplus.example."
+	stub.set(root, dns.TypeTXT, spfTXT(root, "v=spf1 include:c.redirplus.example redirect=r.redirplus.example"))
+	stub.set("c.redirplus.example.", dns.TypeTXT, spfTXT("c.redirplus.example.", "v=spf1 -all"))
+	stub.set("r.redirplus.example.", dns.TypeTXT, spfTXT("r.redirplus.example.", "v=spf1 +all"))
+
+	got := CheckSPF(context.Background(), dnsbl.RecordNet{}, "redirplus.example")
+	if got.Status != models.SPFStatusOK || !containsWarn(got.Warnings, models.SPFWarnPlusAll) {
+		t.Fatalf("got = %#v", got)
+	}
+}
+
+func TestCheckSPFRedirectChainFinalPlusAllWarns(t *testing.T) {
+	stub := &recordDNSStub{}
+	server := startRecordDNSStub(t, stub)
+	t.Setenv("DNSBL_NAMESERVER", server)
+	stub.set("r1.chain.example.", dns.TypeTXT, spfTXT("r1.chain.example.", "v=spf1 redirect=r2.chain.example"))
+	stub.set("r2.chain.example.", dns.TypeTXT, spfTXT("r2.chain.example.", "v=spf1 +all"))
+	stub.set("root.chain.example.", dns.TypeTXT, spfTXT("root.chain.example.", "v=spf1 redirect=r1.chain.example"))
+
+	got := CheckSPF(context.Background(), dnsbl.RecordNet{}, "root.chain.example")
+	if got.Status != models.SPFStatusOK || !containsWarn(got.Warnings, models.SPFWarnPlusAll) {
+		t.Fatalf("got = %#v", got)
+	}
+}
+
+func TestCheckSPFBranchingIncludeCumulativeTotals(t *testing.T) {
+	stub := &recordDNSStub{}
+	server := startRecordDNSStub(t, stub)
+	t.Setenv("DNSBL_NAMESERVER", server)
+	root := "branch.example."
+	stub.set(root, dns.TypeTXT, spfTXT(root, "v=spf1 include:a.branch.example include:b.branch.example -all"))
+	stub.set("a.branch.example.", dns.TypeTXT, spfTXT("a.branch.example.", "v=spf1 -all"))
+	stub.set("b.branch.example.", dns.TypeTXT, spfTXT("b.branch.example.", "v=spf1 -all"))
+
+	got := CheckSPF(context.Background(), dnsbl.RecordNet{}, "branch.example")
+	if got.Status != models.SPFStatusOK || got.LookupCount != 2 || got.Chain == nil {
+		t.Fatalf("got = %#v", got)
+	}
+	if got.Chain.CumulativeLookups != 2 {
+		t.Fatalf("root cumulative = %d", got.Chain.CumulativeLookups)
+	}
+	if got.Chain.Children[0].CumulativeLookups != 1 || got.Chain.Children[1].CumulativeLookups != 2 {
+		t.Fatalf("children cumulative = %#v", got.Chain.Children)
+	}
+}
+
+func TestCheckSPFAMechOnlyAAAANotVoid(t *testing.T) {
+	stub := &recordDNSStub{}
+	server := startRecordDNSStub(t, stub)
+	t.Setenv("DNSBL_NAMESERVER", server)
+	root := "aaaonly.example."
+	stub.set(root, dns.TypeTXT, spfTXT(root, "v=spf1 a -all"))
+	stub.set(root, dns.TypeA, dnsReply{rcode: dns.RcodeNameError})
+	stub.set(root, dns.TypeAAAA, dnsReply{
+		rcode: dns.RcodeSuccess,
+		answers: []dns.RR{&dns.AAAA{
+			Hdr:  dns.RR_Header{Name: root, Rrtype: dns.TypeAAAA, Class: dns.ClassINET},
+			AAAA: net.ParseIP("2001:db8::1"),
+		}},
+	})
+
+	got := CheckSPF(context.Background(), dnsbl.RecordNet{}, "aaaonly.example")
+	if got.Status != models.SPFStatusOK || got.VoidCount != 0 {
+		t.Fatalf("got = %#v", got)
+	}
+}
+
+func TestCheckSPFAMechVoidShowsVoidChild(t *testing.T) {
+	stub := &recordDNSStub{}
+	server := startRecordDNSStub(t, stub)
+	t.Setenv("DNSBL_NAMESERVER", server)
+	root := "avoid2.example."
+	stub.set(root, dns.TypeTXT, spfTXT(root, "v=spf1 a:miss1.example -all"))
+	stub.set("miss1.example.", dns.TypeA, dnsReply{rcode: dns.RcodeNameError})
+	stub.set("miss1.example.", dns.TypeAAAA, dnsReply{rcode: dns.RcodeNameError})
+
+	got := CheckSPF(context.Background(), dnsbl.RecordNet{}, "avoid2.example")
+	if got.Chain == nil {
+		t.Fatal("missing chain")
+	}
+	var voidChild *models.DNSHealthSPFNode
+	for _, c := range got.Chain.Children {
+		if c.Void {
+			voidChild = &c
+			break
+		}
+	}
+	if voidChild == nil {
+		t.Fatalf("children = %#v", got.Chain.Children)
 	}
 }
 

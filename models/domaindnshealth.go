@@ -30,6 +30,8 @@ type DNSHealthChecks struct {
 }
 
 const (
+	DMARCStatusUnchecked = "unchecked"
+
 	DMARCStatusOK       = "ok"
 	DMARCStatusNone     = "none"
 	DMARCStatusMissing  = "missing"
@@ -107,9 +109,10 @@ const (
 	SPFPermReasonIncludeLoop    = "include_loop"
 	SPFPermReasonIncludeNoSPF   = "include_no_spf"
 
-	SPFWarnPlusAll     = "plus_all"
-	SPFWarnQuestionAll = "question_all"
-	SPFWarnNoAll       = "no_all"
+	SPFWarnPlusAll         = "plus_all"
+	SPFWarnQuestionAll     = "question_all"
+	SPFWarnNoAll           = "no_all"
+	SPFWarnRedirectIgnored = "redirect_ignored"
 )
 
 type DNSHealthSPFNode struct {
@@ -224,7 +227,7 @@ func spfReasonSafeForClient(reason string) bool {
 
 func spfWarningSafeForClient(w string) bool {
 	switch w {
-	case SPFWarnPlusAll, SPFWarnQuestionAll, SPFWarnNoAll:
+	case SPFWarnPlusAll, SPFWarnQuestionAll, SPFWarnNoAll, SPFWarnRedirectIgnored:
 		return true
 	default:
 		return false
@@ -253,6 +256,11 @@ func dmarcWarningSafeForClient(w string) bool {
 }
 
 func dnsHealthDMARCClient(dmarc DNSHealthDMARC) DNSHealthDMARC {
+	if dmarc.Status == "" && dmarc.Record == "" && dmarc.Reason == "" && dmarc.LookupHost == "" &&
+		dmarc.LookupSource == "" && dmarc.RecordCount == 0 && dmarc.Parsed == nil && len(dmarc.Warnings) == 0 &&
+		dmarc.LastGood == nil {
+		return DNSHealthDMARC{Status: DMARCStatusUnchecked}
+	}
 	status := dmarc.Status
 	if status == "" {
 		status = DMARCStatusMissing

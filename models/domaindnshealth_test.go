@@ -299,6 +299,34 @@ func TestMergeDNSHealthKeepsLastGoodOnMXError(t *testing.T) {
 	}
 }
 
+func TestDNSHealthViewFromOmitsUncheckedDMARCForLegacyRows(t *testing.T) {
+	row := &models.DomainDNSHealth{
+		Checks: db.NewJSON(models.DNSHealthChecks{
+			MX:  models.DNSHealthMX{Status: models.MXStatusOK},
+			SPF: models.DNSHealthSPF{Status: models.SPFStatusOK, Record: "v=spf1 -all"},
+		}),
+	}
+	view := models.DNSHealthViewFrom(row)
+	if view.Checks.DMARC.Status != models.DMARCStatusUnchecked {
+		t.Fatalf("dmarc = %#v", view.Checks.DMARC)
+	}
+}
+
+func TestDNSHealthViewFromFiltersDMARCWarningsForClient(t *testing.T) {
+	row := &models.DomainDNSHealth{
+		Checks: db.NewJSON(models.DNSHealthChecks{
+			DMARC: models.DNSHealthDMARC{
+				Status:   models.DMARCStatusOK,
+				Warnings: []string{models.DMARCWarnPartialPct, "not_allowed"},
+			},
+		}),
+	}
+	view := models.DNSHealthViewFrom(row)
+	if len(view.Checks.DMARC.Warnings) != 1 || view.Checks.DMARC.Warnings[0] != models.DMARCWarnPartialPct {
+		t.Fatalf("warnings = %#v", view.Checks.DMARC.Warnings)
+	}
+}
+
 func TestDNSHealthViewFromIncludesDMARC(t *testing.T) {
 	row := &models.DomainDNSHealth{
 		Checks: db.NewJSON(models.DNSHealthChecks{
@@ -327,6 +355,23 @@ func TestDNSHealthViewFromOmitsDMARCResolverGarbage(t *testing.T) {
 	}
 	if strings.Contains(string(raw), "not_allowed") {
 		t.Fatalf("leaked reason: %s", raw)
+	}
+}
+
+func TestMergeDNSHealthKeepsPriorDMARCLastGoodOnRepeatedError(t *testing.T) {
+	prevAt := time.Date(2023, 5, 1, 0, 0, 0, 0, time.UTC)
+	prevSnap := &models.DNSHealthDMARCSnap{Status: models.DMARCStatusOK, Record: "v=DMARC1; p=reject"}
+	prev := models.DNSHealthChecks{
+		DMARC: models.DNSHealthDMARC{
+			Status:     models.DMARCStatusError,
+			LastGood:   prevSnap,
+			LastGoodAt: &prevAt,
+		},
+	}
+	next := models.DNSHealthChecks{DMARC: models.DNSHealthDMARC{Status: models.DMARCStatusError}}
+	got := models.MergeDNSHealthChecks(prev, prevAt, next)
+	if got.DMARC.LastGood != prevSnap {
+		t.Fatalf("last good = %#v", got.DMARC.LastGood)
 	}
 }
 
