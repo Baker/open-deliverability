@@ -1,6 +1,9 @@
 package actions
 
-import "testing"
+import (
+	"strings"
+	"testing"
+)
 
 func authFixtureRelaxedSPF() map[string]any {
 	return map[string]any{
@@ -165,16 +168,18 @@ func TestAuthAlignmentMalformedShowsUnknown(t *testing.T) {
 }
 
 func TestAuthAlignmentNoDKIMDetailsReturnsEmptySlice(t *testing.T) {
-	auth := map[string]any{
-		"spf":  map[string]any{"result": "pass", "sender": "x@mail.example.co.uk"},
-		"dkim": map[string]any{"valid": true},
-	}
-	out := DiagnoseSeedAuthAlignment("ada@news.example.co.uk", auth, nil)
-	if out.DKIM == nil {
-		t.Fatal("dkim must be non-nil slice")
-	}
-	if len(out.DKIM) != 0 {
-		t.Fatalf("dkim rows = %d", len(out.DKIM))
+	for _, auth := range []map[string]any{
+		{},
+		{"spf": map[string]any{"result": "pass", "sender": "x@mail.example.co.uk"}},
+		{"spf": map[string]any{"result": "pass"}, "dkim": map[string]any{"valid": true}},
+	} {
+		out := DiagnoseSeedAuthAlignment("ada@news.example.co.uk", auth, nil)
+		if out.DKIM == nil {
+			t.Fatal("dkim must be non-nil slice")
+		}
+		if len(out.DKIM) != 0 {
+			t.Fatalf("dkim rows = %d", len(out.DKIM))
+		}
 	}
 }
 
@@ -248,5 +253,146 @@ func TestAuthAlignmentIDNAUnicodeAndPunycodeAlign(t *testing.T) {
 	fromPuny := DiagnoseSeedAuthAlignment("ada@"+puny, auth2, nil)
 	if fromPuny.SPF.Aligned != AlignAligned {
 		t.Fatalf("puny from: spf = %s", fromPuny.SPF.Aligned)
+	}
+}
+
+func TestAuthAlignmentDMARCRecordFoundOnlyInDetails(t *testing.T) {
+	auth := map[string]any{
+		"spf": map[string]any{"result": "pass", "sender": "x@mail.example.co.uk"},
+		"dmarc": map[string]any{
+			"details":       []any{map[string]any{"record_found": true}},
+			"spf_alignment": "s",
+		},
+	}
+	out := DiagnoseSeedAuthAlignment("ada@news.example.co.uk", auth, nil)
+	if !strings.Contains(out.ComparisonBasis, "DMARC policy") {
+		t.Fatalf("basis = %q", out.ComparisonBasis)
+	}
+	if out.SPFAlignmentMode != AlignmentStrict {
+		t.Fatal("expected strict spf mode from dmarc details")
+	}
+}
+
+func TestAuthAlignmentDKIMWhyWhenNotAligned(t *testing.T) {
+	auth := map[string]any{
+		"dkim": map[string]any{
+			"details": []any{map[string]any{"domain": "other.co.uk", "valid": true}},
+		},
+	}
+	out := DiagnoseSeedAuthAlignment("ada@news.example.co.uk", auth, nil)
+	if out.DKIM[0].Why == "" {
+		t.Fatal("expected dkim why")
+	}
+}
+
+func TestAuthAlignmentSPFWhyWhenNotAligned(t *testing.T) {
+	auth := map[string]any{
+		"spf": map[string]any{"result": "pass", "sender": "x@mail.other.co.uk"},
+		"dmarc": map[string]any{
+			"policy":     "none",
+			"spf_domain": "mail.other.co.uk",
+		},
+	}
+	out := DiagnoseSeedAuthAlignment("ada@news.example.co.uk", auth, nil)
+	if out.SPF.Why == "" {
+		t.Fatal("expected spf why text")
+	}
+}
+
+func TestAuthAlignmentDMARCLookupFailedUnknownMode(t *testing.T) {
+	auth := map[string]any{
+		"spf": map[string]any{"result": "pass", "sender": "x@mail.example.co.uk"},
+		"dmarc": map[string]any{
+			"result": "none",
+			"error":  "NXDOMAIN",
+		},
+	}
+	out := DiagnoseSeedAuthAlignment("ada@news.example.co.uk", auth, nil)
+	if out.ComparisonBasis != dmarcLookupFailedLabel() {
+		t.Fatalf("basis = %q", out.ComparisonBasis)
+	}
+	if out.SPFAlignmentMode != AlignmentUnknown {
+		t.Fatal("expected unknown spf alignment mode")
+	}
+	if out.SPF.Aligned != AlignUnknown {
+		t.Fatalf("spf aligned = %s", out.SPF.Aligned)
+	}
+}
+
+func TestAuthAlignmentDKIMFailedOnlyUsesHeaderPosition(t *testing.T) {
+	auth := map[string]any{
+		"dkim": map[string]any{
+			"details": []any{
+				map[string]any{"valid": false, "error": "signature verification failed"},
+			},
+		},
+	}
+	headers := map[string][]string{
+		"DKIM-Signature": {"v=1; d=sendgrid.net; s=sg;"},
+	}
+	out := DiagnoseSeedAuthAlignment("ada@example.com", auth, headers)
+	if len(out.DKIM) != 1 {
+		t.Fatalf("rows = %d", len(out.DKIM))
+	}
+	if !out.DKIM[0].Failed {
+		t.Fatal("expected failed signature row")
+	}
+	if out.DKIM[0].Domain != "sendgrid.net" || out.DKIM[0].Selector != "sg" {
+		t.Fatalf("row = %+v", out.DKIM[0])
+	}
+	if out.AuthenticatedAlign != nil {
+		t.Fatal("failed signature must not authenticate")
+	}
+}
+
+func TestAuthAlignmentDKIMFailedAndGoodRows(t *testing.T) {
+	auth := map[string]any{
+		"spf": map[string]any{"result": "fail"},
+		"dkim": map[string]any{
+			"details": []any{
+				map[string]any{"valid": false, "error": "body hash did not verify"},
+				map[string]any{"domain": "example.com", "valid": true},
+			},
+		},
+	}
+	headers := map[string][]string{
+		"DKIM-Signature": {
+			"v=1; d=sendgrid.net; s=sg;",
+			"v=1; d=example.com; s=mx;",
+		},
+	}
+	out := DiagnoseSeedAuthAlignment("ada@example.com", auth, headers)
+	if len(out.DKIM) != 2 {
+		t.Fatalf("rows = %d", len(out.DKIM))
+	}
+	if !out.DKIM[0].Failed || out.DKIM[0].Domain != "sendgrid.net" {
+		t.Fatalf("failed row = %+v", out.DKIM[0])
+	}
+	if out.DKIM[1].Failed || out.DKIM[1].Selector != "mx" {
+		t.Fatalf("good row = %+v", out.DKIM[1])
+	}
+	if out.AuthenticatedAlign == nil || !out.AuthenticatedAlign.DKIM {
+		t.Fatal("expected dkim authenticated alignment from good signature")
+	}
+}
+
+func TestAuthAlignmentDKIMHeaderCountMismatchUnknownSelector(t *testing.T) {
+	auth := map[string]any{
+		"dkim": map[string]any{
+			"details": []any{
+				map[string]any{"valid": false, "error": "bad sig"},
+				map[string]any{"domain": "example.com", "valid": true},
+			},
+		},
+	}
+	headers := map[string][]string{
+		"DKIM-Signature": {"v=1; d=sendgrid.net; s=sg;"},
+	}
+	out := DiagnoseSeedAuthAlignment("ada@example.com", auth, headers)
+	if len(out.DKIM) != 2 {
+		t.Fatalf("rows = %d", len(out.DKIM))
+	}
+	if out.DKIM[0].Domain != "" || out.DKIM[0].Selector != "unknown" {
+		t.Fatalf("first row = %+v", out.DKIM[0])
 	}
 }
