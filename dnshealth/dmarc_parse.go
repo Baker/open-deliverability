@@ -9,9 +9,14 @@ import (
 )
 
 // ParseDMARCRecord parses a DMARC TXT value with go-msgauth/dmarc, matching the
-// invalid-error shapes used for seed-message DMARC checks.
+// invalid-error shapes used for seed-message DMARC checks. Tag names and
+// enumerated values are normalized per RFC 7489 before parsing.
 func ParseDMARCRecord(txt string) (*dmarc.Record, string) {
-	rec, err := dmarc.Parse(txt)
+	normalized, reason := dmarcPrepareRecordForParse(txt)
+	if reason != "" {
+		return nil, reason
+	}
+	rec, err := dmarc.Parse(normalized)
 	if err == nil {
 		return rec, ""
 	}

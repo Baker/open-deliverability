@@ -25,6 +25,51 @@ func TestDMARCParseReasonVariants(t *testing.T) {
 	}
 }
 
+func TestDMARCParseCaseInsensitive(t *testing.T) {
+	cases := []struct {
+		raw    string
+		policy string
+	}{
+		{"V=DMARC1; p=reject", "reject"},
+		{"v=DMARC1; P=REJECT", "reject"},
+		{"v=DMARC1; p=Reject", "reject"},
+		{"v=DMARC1; p=reject; SP=NONE", "reject"},
+	}
+	for _, tc := range cases {
+		rec, reason := ParseDMARCRecord(tc.raw)
+		if reason != "" || rec == nil || string(rec.Policy) != tc.policy {
+			t.Fatalf("Parse(%q) rec=%#v reason=%q", tc.raw, rec, reason)
+		}
+	}
+}
+
+func TestDMARCParseDuplicatePTag(t *testing.T) {
+	_, reason := ParseDMARCRecord("v=DMARC1; p=none; p=reject")
+	if reason != models.DMARCInvalidReasonDuplicateP {
+		t.Fatalf("reason = %q", reason)
+	}
+}
+
+func TestDMARCParseTabEscape(t *testing.T) {
+	raw := `v=DMARC1; p=reject\009`
+	rec, reason := ParseDMARCRecord(raw)
+	if reason != "" || rec == nil || string(rec.Policy) != "reject" {
+		t.Fatalf("rec=%#v reason=%q", rec, reason)
+	}
+}
+
+func TestDMARCPrepareKeepsDisplayRecord(t *testing.T) {
+	raw := "V=DMARC1; P=REJECT"
+	rec, reason := ParseDMARCRecord(raw)
+	if reason != "" || rec == nil {
+		t.Fatalf("parse failed: %q", reason)
+	}
+	// evaluateDMARCAt keeps TXT bytes; ensure normalize path accepts mixed case input.
+	if string(rec.Policy) != "reject" {
+		t.Fatalf("policy = %q", rec.Policy)
+	}
+}
+
 func TestDMARCParseReasonAllBranches(t *testing.T) {
 	for _, tc := range []struct {
 		txt    string
