@@ -2,6 +2,7 @@ import { Link } from '@inertiajs/react';
 import type { ReactNode } from 'react';
 
 import { pageLayout } from '../../components/Layout';
+import { AuthAlignmentPanel, type SeedAuthAlignmentData } from '../../components/AuthAlignment';
 import { PlacementSummaryPanel, type PlacementSummaryData } from '../../components/PlacementSummary';
 import Status from '../../components/Status';
 import { Time } from '../../components/TimeCell';
@@ -41,11 +42,16 @@ type SeedTestPlacementSummary = {
     by_provider: Record<string, PlacementSummaryData>;
 };
 
-type Props = { test: SeedTest; placements: Placement[]; placement_summary: SeedTestPlacementSummary };
+type Props = {
+    test: SeedTest;
+    placements: Placement[];
+    placement_summary: SeedTestPlacementSummary;
+    auth_alignment: SeedAuthAlignmentData;
+};
 
 const providerOrder = ['gmail', 'outlook', 'imap'];
 
-export default function Show({ test, placements, placement_summary }: Props) {
+export default function Show({ test, placements, placement_summary, auth_alignment }: Props) {
     const auth = test.authentication_results ?? {};
 
     return (
@@ -88,6 +94,7 @@ export default function Show({ test, placements, placement_summary }: Props) {
                     <Auth label="DKIM2" value={authValue(auth.dkim2)} />
                     <Auth label="DMARC" value={authValue(auth.dmarc)} />
                 </dl>
+                <AuthAlignmentPanel alignment={auth_alignment} />
                 {test.text_preview && (
                     <p className="mt-4 text-sm whitespace-pre-wrap text-stone-700 dark:text-stone-300">
                         {test.text_preview}

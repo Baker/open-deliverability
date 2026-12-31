@@ -6,6 +6,7 @@ Seed tests lists the team's placement tests. On a fresh verification server the 
 
 - `seed-tests-empty` shows that tests appear after Inbound Parse receives mail.
 - `seed-tests-list` opens the seed list from this page.
+- `seed-test-auth-alignment` on a test detail page shows SPF/DKIM alignment with the From domain, inbound DMARC pass/fail unchanged, and an authenticated-alignment summary when SPF or DKIM both pass and align.
 
 ## How to get to it (user POV)
 
@@ -32,3 +33,4 @@ Preconditions:
 
 - A completed placement needs Inbound Parse and a mailbox. This harness has neither. Do not invent a webhook call to stand in for either system.
 - The empty sentence is the baseline, not a failure.
+- `seed-test-auth-alignment` needs a stored seed test row. Seed one with the inbound-parse webhook and basic auth (`inbound` / launch env) if the run documents alignment; otherwise report the precondition as unmet.
