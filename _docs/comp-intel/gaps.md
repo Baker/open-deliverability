@@ -42,8 +42,8 @@ We have no alert of any kind. The README leaves alerts out on purpose. Every mon
 
 | Gap | Us | Who has it | Status |
 | --- | --- | --- | --- |
-| Alert on new listing | Dashboard only | HetrixTools, BlacklistMaster, 250ok, GlockApps, MXToolbox, EmailGuard, Sender Audit, Inbox Monster | Missing |
-| Alert on delist | None | HetrixTools, BlacklistMaster | Missing |
+| Alert on new listing (partly: [#28](https://github.com/Baker/open-deliverability/pull/28)) | Dashboard only | HetrixTools, BlacklistMaster, 250ok, GlockApps, MXToolbox, EmailGuard, Sender Audit, Inbox Monster | Missing |
+| Alert on delist (partly: [#28](https://github.com/Baker/open-deliverability/pull/28)) | None | HetrixTools, BlacklistMaster | Missing |
 | Alert on placement drop | None | 250ok, GlockApps, Folderly Pulse, Warmy, Inbox Monster, Unspam scheduled tests | Missing |
 | Alert on DNS change | None | GlockApps, Sender Audit, Validity | Missing |
 | Alert on rDNS change or missing PTR | None | 250ok, Validity | Missing |
@@ -82,7 +82,7 @@ The checker itself is in good shape. The gaps are around the checker: ranges, he
 | PhishTank or URLhaus on domains and links | None | HetrixTools, Mailook | Missing |
 | Cisco Talos reputation | None | HetrixTools | Missing |
 | AbuseIPDB | None | Sender Audit | Missing |
-| Content-link blocklist scan | Domain monitors only, not body links | GlockApps, Inbox Monster, MailGenius, Unspam | Missing |
+| ~~Content-link blocklist scan~~ ([#41](https://github.com/Baker/open-deliverability/pull/41)) | Domain monitors only, not body links | GlockApps, Inbox Monster, MailGenius, Unspam | Missing |
 | Spamhaus called out separately | Same row style as every other list | Inbox Monster | Missing |
 | Drill-down reports across a fleet | Groups, no summary report | BlacklistMaster | Missing |
 | Check frequency the user can set | Fixed 30 minutes | HetrixTools by plan | Missing |
@@ -98,9 +98,9 @@ We record where a copy landed. We do not report it the way the placement product
 | Per-inbox folder | Yes | GlockApps, GMass, Warmy, MailReach | Ahead on operator-owned IMAP |
 | Gmail tabs | Promotions, social, updates | GlockApps, GMass, Inbox Monster, Warmy | Ahead of tools that only say inbox or spam |
 | Outlook Focused vs Other | Left out on purpose | Unspam | Missing |
-| Missing / unreceived as a rate | Per-inbox status after deadline | Warmy, GlockApps, Inbox Monster | Partial |
-| Placement percentage, overall and by provider | Counts on the dashboard, no rate | Warmy, GlockApps, Inbox Monster, Validity | Missing |
-| Provider split | Provider name on the inbox row | All placement products | Partial |
+| ~~Missing / unreceived as a rate~~ ([#29](https://github.com/Baker/open-deliverability/pull/29)) | Per-inbox status after deadline | Warmy, GlockApps, Inbox Monster | Partial |
+| ~~Placement percentage, overall and by provider~~ ([#29](https://github.com/Baker/open-deliverability/pull/29)) | Counts on the dashboard, no rate | Warmy, GlockApps, Inbox Monster, Validity | Missing |
+| ~~Provider split~~ ([#29](https://github.com/Baker/open-deliverability/pull/29)) | Provider name on the inbox row | All placement products | Partial |
 | Placement trend over time | List of tests | Inbox Monster, Validity, Folderly Pulse, Warmy | Missing |
 | Weighted placement by list mix | None | Inbox Monster, GreenArrow, Validity | Missing |
 | Live placement as mail arrives | Poll until deadline | GMass | Partial |
@@ -124,13 +124,13 @@ This is the widest gap. The seed page answers where the copy landed. The testers
 | Gap | Us | Who has it | Status |
 | --- | --- | --- | --- |
 | SPF / DKIM / DMARC pass or fail on the copy | Yes | Everyone who receives a message | Partial |
-| SPF include chain, lookup count, syntax | None | SPF-Lookup, Mailook, Unspam, Sender Audit | Missing |
-| DKIM selector, domain, alignment with From | Pass/fail only | GlockApps, MailGenius, Unspam, AboutMy.email | Missing |
+| ~~SPF include chain, lookup count, syntax~~ ([#44](https://github.com/Baker/open-deliverability/pull/44)) | None | SPF-Lookup, Mailook, Unspam, Sender Audit | Missing |
+| ~~DKIM selector, domain, alignment with From~~ ([#33](https://github.com/Baker/open-deliverability/pull/33)) | Pass/fail only | GlockApps, MailGenius, Unspam, AboutMy.email | Missing |
 | DMARC policy tag, not only pass/fail | Pass/fail only | Unspam, Mailook, Sender Audit | Missing |
-| DMARC alignment | None | MailGenius, Unspam, Sender Audit | Missing |
+| ~~DMARC alignment~~ ([#33](https://github.com/Baker/open-deliverability/pull/33)) | None | MailGenius, Unspam, Sender Audit | Missing |
 | BIMI record, certificate, image | None | MailGenius, Unspam, AboutMy.email, Sender Audit | Missing |
 | Sending IP | None | AboutMy.email, Warmy, GlockApps | Missing |
-| Reverse DNS and forward-confirm | None | MailGenius, Unspam, Mailook, GlockApps, Folderly Lens | Missing |
+| Reverse DNS and forward-confirm (partly: [#42](https://github.com/Baker/open-deliverability/pull/42)) | None | MailGenius, Unspam, Mailook, GlockApps, Folderly Lens | Missing |
 | HELO / EHLO and alignment with rDNS | None | MailGenius, Unspam, GlockApps | Missing |
 | SMTP session | None | AboutMy.email | Missing |
 | TLS on delivery | None | AboutMy.email, Sender Audit, Roundtrip | Missing |
@@ -140,11 +140,11 @@ This is the widest gap. The seed page answers where the copy landed. The testers
 | List-Id | Headers stored, not checked | AboutMy.email | Partial |
 | Body unsubscribe link | None | AboutMy.email | Missing |
 | Message size and Gmail 102 KB clipping | Size on the placement row | AboutMy.email, Roundtrip | Partial |
-| Links extracted by host | None | AboutMy.email, GlockApps, Unspam | Missing |
-| Link hosts aligned with From | None | AboutMy.email | Missing |
+| ~~Links extracted by host~~ ([#40](https://github.com/Baker/open-deliverability/pull/40)) | None | AboutMy.email, GlockApps, Unspam | Missing |
+| ~~Link hosts aligned with From~~ ([#40](https://github.com/Baker/open-deliverability/pull/40)) | None | AboutMy.email | Missing |
 | Broken links | None | MailGenius, Unspam | Missing |
 | Short URLs | None | MailGenius, Unspam | Missing |
-| Body links on URI blocklists | None | GlockApps, MailGenius, Unspam, Inbox Monster | Missing |
+| ~~Body links on URI blocklists~~ ([#41](https://github.com/Baker/open-deliverability/pull/41)) | None | GlockApps, MailGenius, Unspam, Inbox Monster | Missing |
 | Images by host, size, geometry, alt text | None | AboutMy.email, Analyze.email | Missing |
 | HTML body practices, text-to-image ratio | HTML dropped | MailGenius, Unspam | Missing |
 | MIME structure | None | AboutMy.email | Missing |
@@ -170,9 +170,9 @@ We watch blocklists on a domain. We do not watch the DNS that mailbox providers 
 
 | Gap | Us | Who has it | Status |
 | --- | --- | --- | --- |
-| MX records | None | MXToolbox, Sender Audit | Missing |
-| SPF standing check, no message required | None | SPF-Lookup, MXToolbox, EmailGuard, Sender Audit | Missing |
-| SPF: is this sending IP authorized | None | SPF-Lookup | Missing |
+| ~~MX records~~ ([#39](https://github.com/Baker/open-deliverability/pull/39)) | None | MXToolbox, Sender Audit | Missing |
+| ~~SPF standing check, no message required~~ ([#44](https://github.com/Baker/open-deliverability/pull/44)) | None | SPF-Lookup, MXToolbox, EmailGuard, Sender Audit | Missing |
+| SPF: is this sending IP authorized (partly: [#44](https://github.com/Baker/open-deliverability/pull/44)) | None | SPF-Lookup | Missing |
 | DKIM selector lookup | None | MXToolbox, EmailGuard, Sender Audit | Missing |
 | DMARC record and policy | None | MXToolbox, EmailGuard, Sender Audit, GlockApps | Missing |
 | BIMI standing check | None | MXToolbox, Sender Audit | Missing |
@@ -181,7 +181,7 @@ We watch blocklists on a domain. We do not watch the DNS that mailbox providers 
 | DANE / TLSA | None | SPF-Lookup sidebar, Sender Audit | Missing |
 | DNSSEC | None | Sender Audit, SPF-Lookup sidebar | Missing |
 | CAA | None | SPF-Lookup sidebar | Missing |
-| PTR on a monitored IP | None | MailGenius, Folderly Lens, MXToolbox | Missing |
+| ~~PTR on a monitored IP~~ ([#42](https://github.com/Baker/open-deliverability/pull/42)) | None | MailGenius, Folderly Lens, MXToolbox | Missing |
 | SMTP connect, open relay, banner, timing | None | MXToolbox | Missing |
 | DNS drift: record changed since last check | None | Sender Audit, Roundtrip, GlockApps | Missing |
 | Record generators: SPF, DMARC | None | Sender Audit, Warmy, EmailGuard | Missing |
@@ -242,7 +242,7 @@ A seed copy shows whether that one message passed. Aggregate reports show who is
 | Gap | Us | Who has it | Status |
 | --- | --- | --- | --- |
 | Dashboard of listed monitors and recent tests | Yes | Most products | Partial |
-| Placement rates on the dashboard | Counts, not rates | Inbox Monster, Warmy, Validity | Missing |
+| Placement rates on the dashboard (partly: [#29](https://github.com/Baker/open-deliverability/pull/29)) | Counts, not rates | Inbox Monster, Warmy, Validity | Missing |
 | Domain and IP trend charts | History tables | Inbox Monster notes, Validity | Missing |
 | Campaign analysis: auth, content, lists, placement on one send | Placement and auth only | Inbox Monster, GlockApps | Partial |
 | Custom dashboards | None | Inbox Monster, Validity | Missing |
@@ -303,11 +303,11 @@ What each product has that we do not. A blank is not a claim that they lack it. 
 
 ## Gaps we should close, in order
 
-1. Listing and delist alerts.
-2. Seed test diagnosis: sending path, alignment, unsubscribe, size, links.
-3. Body-link blocklist pass.
-4. Domain DNS health and PTR.
-5. Placement rates, provider split, and a short trend.
+1. Listing and delist alerts. (partly: [#28](https://github.com/Baker/open-deliverability/pull/28))
+2. Seed test diagnosis: sending path, alignment, unsubscribe, size, links. (partly: [#33](https://github.com/Baker/open-deliverability/pull/33), [#40](https://github.com/Baker/open-deliverability/pull/40), [#41](https://github.com/Baker/open-deliverability/pull/41))
+3. ~~Body-link blocklist pass.~~ ([#41](https://github.com/Baker/open-deliverability/pull/41))
+4. Domain DNS health and PTR. (partly: [#39](https://github.com/Baker/open-deliverability/pull/39), [#42](https://github.com/Baker/open-deliverability/pull/42), [#44](https://github.com/Baker/open-deliverability/pull/44))
+5. Placement rates, provider split, and a short trend. (partly: [#29](https://github.com/Baker/open-deliverability/pull/29))
 6. Postmaster and SNDS.
 7. Share links and a read-only API.
 8. Zone health, mute, and severity on the catalog.

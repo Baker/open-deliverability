@@ -1,5 +1,7 @@
 # Features to add
 
+Status as of Dec 31, 2026: struck items are closed by the linked PR (draft PRs await merge).
+
 This is the build list. The full inventory is in [feature gaps](gaps.md). The app already watches public blocklists and records where a seed copy landed. The next work is diagnosis, alerts, and the reputation sources DNS cannot see.
 
 Do not start by adding more obscure DNSBLs. The catalog already covers the lists that move Gmail, Microsoft, and Yahoo, plus a long tail. HetrixTools still publishes dead or redundant zones such as CBL and the Spamhaus component lists. Copying that table would make a clean IP look listed.
@@ -12,7 +14,7 @@ These fit the current monitors and seed tests. Most of the data is already on th
 
 Every monitor product in this folder treats a new listing as something that should reach a person. HetrixTools, BlacklistMaster, 250ok, GlockApps, and MXToolbox all do this. Our sweep runs every 30 minutes and then waits for someone to open the dashboard.
 
-Ship email on new list and on delist, scoped to a monitor or a group. Add a webhook next. Slack can wait.
+Ship email on new list and on delist, scoped to a monitor or a group. Add a webhook next. Slack can wait. (partly: [#28](https://github.com/Baker/open-deliverability/pull/28))
 
 This reopens a README exception. Alerts were left out on purpose. A blocklist monitor without a notification is a log.
 
@@ -23,30 +25,30 @@ The seed page answers where the copy landed. GlockApps, MailGenius, Unspam, Mail
 Inbound Parse already posts HTML, headers, and authentication results. The app keeps a 2,000-character text preview and drops the HTML. Use what is already on the webhook:
 
 - Sending IP, reverse DNS, and HELO
-- SPF and DKIM alignment with the From domain
+- ~~SPF and DKIM alignment with the From domain~~ ([#33](https://github.com/Baker/open-deliverability/pull/33))
 - List-Unsubscribe and List-Unsubscribe-Post
 - Message size, with a Gmail clipping warning around 102 KB
-- Hosts extracted from links in the text and HTML
+- ~~Hosts extracted from links in the text and HTML~~ ([#40](https://github.com/Baker/open-deliverability/pull/40))
 
 Keep dropping attachments. Keep dropping the stored full body if we still want that. The checks can run on the inbound copy without keeping it forever.
 
-### Link blocklist pass
+### ~~Link blocklist pass~~ ([#41](https://github.com/Baker/open-deliverability/pull/41))
 
-A clean sending domain can still fail because a tracker or short link is on Spamhaus DBL, SURBL, or URIBL. GlockApps documents this as the link checker. Inbox Monster scans content links. After a seed test, query each extracted host against the domain catalog and show hits on the test page.
+~~A clean sending domain can still fail because a tracker or short link is on Spamhaus DBL, SURBL, or URIBL. GlockApps documents this as the link checker. Inbox Monster scans content links. After a seed test, query each extracted host against the domain catalog and show hits on the test page.~~
 
 ### Domain DNS health
 
-SPF-Lookup, MXToolbox, Folderly Lens, EmailGuard, and Sender Audit start here. A listed IP is often a symptom. On each monitored domain, check MX, SPF (including the 10-lookup limit), DMARC policy, and BIMI. Optional DKIM if the operator supplies a selector. Recheck on the same 30-minute sweep as the blocklists.
+SPF-Lookup, MXToolbox, Folderly Lens, EmailGuard, and Sender Audit start here. A listed IP is often a symptom. On each monitored domain, check MX, SPF (including the 10-lookup limit), DMARC policy, and BIMI. Optional DKIM if the operator supplies a selector. Recheck on the same 30-minute sweep as the blocklists. (partly: [#39](https://github.com/Baker/open-deliverability/pull/39), [#44](https://github.com/Baker/open-deliverability/pull/44))
 
 SPF-Lookup's useful trick is testing a specific sending IP against the record, including the include chain. Attach that to a domain monitor when the operator also has the IP.
 
-### PTR on monitored IPs
+### ~~PTR on monitored IPs~~ ([#42](https://github.com/Baker/open-deliverability/pull/42))
 
-MailGenius, Unspam, Mailook, and GlockApps treat missing or mismatched reverse DNS as a delivery fault. Store the PTR, flag a missing name, and flag a name that does not forward-confirm. Show it on the IP page.
+~~MailGenius, Unspam, Mailook, and GlockApps treat missing or mismatched reverse DNS as a delivery fault. Store the PTR, flag a missing name, and flag a name that does not forward-confirm. Show it on the IP page.~~
 
 ### Placement summary
 
-The dashboard lists seed tests by subject. Competitors lead with inbox, spam, and missing rates, split by provider. Show those rates on the test and on the dashboard, and keep a short history so a slow slide is visible.
+The dashboard lists seed tests by subject. Competitors lead with inbox, spam, and missing rates, split by provider. Show those rates on the test and on the dashboard, and keep a short history so a slow slide is visible. (partly: [#29](https://github.com/Baker/open-deliverability/pull/29))
 
 ## Next
 
@@ -132,9 +134,9 @@ SpamSpike's idea without the Klaviyo lock-in: store Feedback-IDs from Postmaster
 
 ## Sequence
 
-1. Listing alerts.
-2. Make a seed test explain itself, including link checks.
-3. Watch DNS on monitored domains and PTR on IPs.
+1. Listing alerts. (partly: [#28](https://github.com/Baker/open-deliverability/pull/28))
+2. Make a seed test explain itself, including link checks. (partly: [#33](https://github.com/Baker/open-deliverability/pull/33), [#40](https://github.com/Baker/open-deliverability/pull/40), [#41](https://github.com/Baker/open-deliverability/pull/41))
+3. Watch DNS on monitored domains and PTR on IPs. (partly: [#39](https://github.com/Baker/open-deliverability/pull/39), [#42](https://github.com/Baker/open-deliverability/pull/42), [#44](https://github.com/Baker/open-deliverability/pull/44))
 4. Postmaster and SNDS.
 5. Share links, API, optional SpamAssassin.
 
