@@ -434,8 +434,7 @@ function mxExplanation(mx: DNSHealthMX): string | null {
 }
 
 function DNSHealthSection({ dnsHealth }: { dnsHealth: DNSHealth | null }) {
-    const intro =
-        'Checked automatically every 30 minutes and when you choose Check now.';
+    const intro = 'Checked automatically every 30 minutes and when you choose Check now.';
 
     if (!dnsHealth) {
         return (
@@ -497,9 +496,7 @@ function DNSHealthSection({ dnsHealth }: { dnsHealth: DNSHealth | null }) {
                                     >
                                         {row.host}
                                     </td>
-                                    <td
-                                        className={`${cellClass} text-stone-600 tabular-nums dark:text-stone-400`}
-                                    >
+                                    <td className={`${cellClass} text-stone-600 tabular-nums dark:text-stone-400`}>
                                         {row.priority}
                                     </td>
                                 </tr>
