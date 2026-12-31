@@ -255,16 +255,6 @@ func markSuppressed(ctx context.Context, events []models.ListingEvent, now time.
 	return err
 }
 
-func filterEvents(events []models.ListingEvent, kind string) []models.ListingEvent {
-	out := make([]models.ListingEvent, 0, len(events))
-	for _, event := range events {
-		if event.Kind == kind {
-			out = append(out, event)
-		}
-	}
-	return out
-}
-
 func eventIDs(events []models.ListingEvent) []int64 {
 	ids := make([]int64, len(events))
 	for i, event := range events {
