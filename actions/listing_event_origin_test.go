@@ -34,6 +34,24 @@ func TestShouldEmailLiveAndInitial(t *testing.T) {
 	}
 }
 
+func TestShouldEmailUnknownSourceDefaultsOn(t *testing.T) {
+	ok, err := shouldEmailListingEvent(context.Background(), models.ListingEvent{Source: "legacy"})
+	if err != nil || !ok {
+		t.Fatalf("ok=%v err=%v", ok, err)
+	}
+}
+
+func TestShouldEmailBackfillOutsideGrace(t *testing.T) {
+	ok, err := shouldEmailListingEvent(context.Background(), models.ListingEvent{
+		Source:     models.ListingEventSourceBackfill,
+		OccurredAt: time.Now().Add(-2 * time.Hour),
+		DetectedAt: time.Now(),
+	})
+	if err != nil || ok {
+		t.Fatalf("ok=%v err=%v", ok, err)
+	}
+}
+
 func TestListedHeadlineForInitialSource(t *testing.T) {
 	event := models.ListingEvent{Source: models.ListingEventSourceInitial, OccurredAt: time.Now(), DetectedAt: time.Now()}
 	headline, _ := listedHeadlineAndDuration(event, event.DetectedAt)
