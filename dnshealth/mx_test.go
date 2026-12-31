@@ -12,6 +12,13 @@ import (
 	"app/models"
 )
 
+func fallbackStates(got models.DNSHealthMX) (a, aaaa string) {
+	if got.Fallback == nil {
+		return "", ""
+	}
+	return got.Fallback.A.State, got.Fallback.AAAA.State
+}
+
 func TestCheckMXOK(t *testing.T) {
 	stub := &recordDNSStub{}
 	server := startRecordDNSStub(t, stub)
@@ -53,10 +60,16 @@ func TestCheckMXNoneNoData(t *testing.T) {
 	t.Setenv("DNSBL_NAMESERVER", server)
 	zone := "nodata.example."
 	stub.set(zone, dns.TypeMX, dnsReply{rcode: dns.RcodeSuccess})
+	stub.set(zone, dns.TypeA, dnsReply{rcode: dns.RcodeSuccess})
+	stub.set(zone, dns.TypeAAAA, dnsReply{rcode: dns.RcodeSuccess})
 
 	got := CheckMX(context.Background(), dnsbl.RecordNet{}, "nodata.example")
 	if got.Status != models.MXStatusNone || got.Reason != models.MXNoneReasonNoData {
 		t.Fatalf("status = %+v", got)
+	}
+	a, aaaa := fallbackStates(got)
+	if a != models.FallbackFamilyAbsent || aaaa != models.FallbackFamilyAbsent {
+		t.Fatalf("fallback = %#v", got.Fallback)
 	}
 }
 
@@ -73,13 +86,148 @@ func TestCheckMXNoDataReportsAFallback(t *testing.T) {
 			A:   net.IPv4(203, 0, 113, 5).To4(),
 		}},
 	})
+	stub.set(zone, dns.TypeAAAA, dnsReply{rcode: dns.RcodeSuccess})
 
 	got := CheckMX(context.Background(), dnsbl.RecordNet{}, "fallback.example")
-	if got.Status != models.MXStatusNone || got.Reason != models.MXNoneReasonNoData {
-		t.Fatalf("status = %+v", got)
+	a, aaaa := fallbackStates(got)
+	if a != models.FallbackFamilyPresent || aaaa != models.FallbackFamilyAbsent {
+		t.Fatalf("fallback = %#v", got.Fallback)
 	}
-	if got.FallbackKind != models.MXFallbackA || got.FallbackAddr != "203.0.113.5" {
-		t.Fatalf("fallback = %q %q", got.FallbackKind, got.FallbackAddr)
+	if len(got.Fallback.A.Addrs) != 1 || got.Fallback.A.Addrs[0] != "203.0.113.5" {
+		t.Fatalf("addrs = %#v", got.Fallback.A.Addrs)
+	}
+}
+
+func TestCheckMXNoDataFallbackAAAAOnly(t *testing.T) {
+	stub := &recordDNSStub{}
+	server := startRecordDNSStub(t, stub)
+	t.Setenv("DNSBL_NAMESERVER", server)
+	zone := "fallback-v6.example."
+	stub.set(zone, dns.TypeMX, dnsReply{rcode: dns.RcodeSuccess})
+	stub.set(zone, dns.TypeA, dnsReply{rcode: dns.RcodeSuccess})
+	stub.set(zone, dns.TypeAAAA, dnsReply{
+		rcode: dns.RcodeSuccess,
+		answers: []dns.RR{&dns.AAAA{
+			Hdr:  dns.RR_Header{Name: zone, Rrtype: dns.TypeAAAA, Class: dns.ClassINET},
+			AAAA: net.ParseIP("2001:db8::1"),
+		}},
+	})
+
+	got := CheckMX(context.Background(), dnsbl.RecordNet{}, "fallback-v6.example")
+	a, aaaa := fallbackStates(got)
+	if a != models.FallbackFamilyAbsent || aaaa != models.FallbackFamilyPresent {
+		t.Fatalf("fallback = %#v", got.Fallback)
+	}
+	if got.Fallback.AAAA.Addrs[0] != "2001:db8::1" {
+		t.Fatalf("aaaa = %#v", got.Fallback.AAAA.Addrs)
+	}
+}
+
+func TestCheckMXNoDataFallbackBothServFail(t *testing.T) {
+	stub := &recordDNSStub{}
+	server := startRecordDNSStub(t, stub)
+	t.Setenv("DNSBL_NAMESERVER", server)
+	zone := "both-servfail.example."
+	stub.set(zone, dns.TypeMX, dnsReply{rcode: dns.RcodeSuccess})
+	stub.set(zone, dns.TypeA, dnsReply{rcode: dns.RcodeServerFailure})
+	stub.set(zone, dns.TypeAAAA, dnsReply{rcode: dns.RcodeServerFailure})
+
+	got := CheckMX(context.Background(), dnsbl.RecordNet{}, "both-servfail.example")
+	a, aaaa := fallbackStates(got)
+	if a != models.FallbackFamilyUnchecked || aaaa != models.FallbackFamilyUnchecked {
+		t.Fatalf("fallback = %#v", got.Fallback)
+	}
+}
+
+func TestCheckMXNoDataFallbackARefused(t *testing.T) {
+	stub := &recordDNSStub{}
+	server := startRecordDNSStub(t, stub)
+	t.Setenv("DNSBL_NAMESERVER", server)
+	zone := "a-refused.example."
+	stub.set(zone, dns.TypeMX, dnsReply{rcode: dns.RcodeSuccess})
+	stub.set(zone, dns.TypeA, dnsReply{rcode: dns.RcodeRefused})
+	stub.set(zone, dns.TypeAAAA, dnsReply{rcode: dns.RcodeSuccess})
+
+	got := CheckMX(context.Background(), dnsbl.RecordNet{}, "a-refused.example")
+	a, aaaa := fallbackStates(got)
+	if a != models.FallbackFamilyUnchecked || aaaa != models.FallbackFamilyAbsent {
+		t.Fatalf("fallback = %#v", got.Fallback)
+	}
+}
+
+func TestCheckMXNoDataFallbackUnknownOnATimeout(t *testing.T) {
+	stub := &recordDNSStub{}
+	server := startRecordDNSStub(t, stub)
+	t.Setenv("DNSBL_NAMESERVER", server)
+	zone := "fallback-timeout.example."
+	stub.set(zone, dns.TypeMX, dnsReply{rcode: dns.RcodeSuccess})
+	stub.set(zone, dns.TypeA, dnsReply{rcode: dns.RcodeSuccess, delay: 5 * time.Second})
+	stub.set(zone, dns.TypeAAAA, dnsReply{rcode: dns.RcodeSuccess})
+
+	start := time.Now()
+	got := CheckMX(context.Background(), dnsbl.RecordNet{}, "fallback-timeout.example")
+	if time.Since(start) < 3*time.Second {
+		t.Fatalf("expected fallback lookup timeout, elapsed %s", time.Since(start))
+	}
+	a, aaaa := fallbackStates(got)
+	if a != models.FallbackFamilyUnchecked || aaaa != models.FallbackFamilyAbsent {
+		t.Fatalf("fallback = %#v", got.Fallback)
+	}
+}
+
+func TestCheckMXNoDataFallbackAAAAServFailOnly(t *testing.T) {
+	stub := &recordDNSStub{}
+	server := startRecordDNSStub(t, stub)
+	t.Setenv("DNSBL_NAMESERVER", server)
+	zone := "aaaa-servfail.example."
+	stub.set(zone, dns.TypeMX, dnsReply{rcode: dns.RcodeSuccess})
+	stub.set(zone, dns.TypeA, dnsReply{rcode: dns.RcodeSuccess})
+	stub.set(zone, dns.TypeAAAA, dnsReply{rcode: dns.RcodeServerFailure})
+
+	got := CheckMX(context.Background(), dnsbl.RecordNet{}, "aaaa-servfail.example")
+	a, aaaa := fallbackStates(got)
+	if a != models.FallbackFamilyAbsent || aaaa != models.FallbackFamilyUnchecked {
+		t.Fatalf("fallback = %#v", got.Fallback)
+	}
+}
+
+func TestCheckMXNoDataFallbackPartialAFailAAAAOK(t *testing.T) {
+	stub := &recordDNSStub{}
+	server := startRecordDNSStub(t, stub)
+	t.Setenv("DNSBL_NAMESERVER", server)
+	zone := "partial-v6.example."
+	stub.set(zone, dns.TypeMX, dnsReply{rcode: dns.RcodeSuccess})
+	stub.set(zone, dns.TypeA, dnsReply{rcode: dns.RcodeServerFailure})
+	stub.set(zone, dns.TypeAAAA, dnsReply{
+		rcode: dns.RcodeSuccess,
+		answers: []dns.RR{&dns.AAAA{
+			Hdr:  dns.RR_Header{Name: zone, Rrtype: dns.TypeAAAA, Class: dns.ClassINET},
+			AAAA: net.ParseIP("2001:db8::9"),
+		}},
+	})
+
+	got := CheckMX(context.Background(), dnsbl.RecordNet{}, "partial-v6.example")
+	a, aaaa := fallbackStates(got)
+	if a != models.FallbackFamilyUnchecked || aaaa != models.FallbackFamilyPresent {
+		t.Fatalf("fallback = %#v", got.Fallback)
+	}
+}
+
+func TestCheckMXNoDataFallbackTruncatedA(t *testing.T) {
+	stub := &recordDNSStub{}
+	server := startRecordDNSStub(t, stub)
+	t.Setenv("DNSBL_NAMESERVER", server)
+	zone := "trunc-a.example."
+	stub.set(zone, dns.TypeMX, dnsReply{rcode: dns.RcodeSuccess})
+	stub.set(zone, dns.TypeA, dnsReply{rcode: dns.RcodeSuccess})
+	stub.set(zone, dns.TypeAAAA, dnsReply{rcode: dns.RcodeSuccess})
+	stub.setTruncateUDP(zone, dns.TypeA)
+	stub.setTruncateTCP(zone, dns.TypeA)
+
+	got := CheckMX(context.Background(), dnsbl.RecordNet{}, "trunc-a.example")
+	a, aaaa := fallbackStates(got)
+	if a != models.FallbackFamilyUnchecked || aaaa != models.FallbackFamilyAbsent {
+		t.Fatalf("fallback = %#v", got.Fallback)
 	}
 }
 

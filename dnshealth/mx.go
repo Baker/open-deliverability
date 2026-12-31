@@ -4,6 +4,7 @@ import (
 	"context"
 	"log/slog"
 	"net"
+	"net/netip"
 	"sort"
 	"strings"
 
@@ -20,12 +21,11 @@ func CheckMX(ctx context.Context, lookup dnsbl.RecordLookup, domain string) mode
 	case dnsbl.OutcomeNXDomain:
 		return models.DNSHealthMX{Status: models.MXStatusNone, Reason: models.MXNoneReasonNXDomain}
 	case dnsbl.OutcomeNoData:
-		kind, addr := mailFallback(ctx, lookup, domain)
+		fallback := mailFallback(ctx, lookup, domain)
 		return models.DNSHealthMX{
-			Status:       models.MXStatusNone,
-			Reason:       models.MXNoneReasonNoData,
-			FallbackKind: kind,
-			FallbackAddr: addr,
+			Status:   models.MXStatusNone,
+			Reason:   models.MXNoneReasonNoData,
+			Fallback: &fallback,
 		}
 	case dnsbl.OutcomeOK:
 		return classifyMXRecords(answer.Records)
@@ -37,6 +37,14 @@ func CheckMX(ctx context.Context, lookup dnsbl.RecordLookup, domain string) mode
 
 func logMXLookupFailure(ctx context.Context, domain string, answer dnsbl.MXAnswer) {
 	slog.InfoContext(ctx, "MX DNS health check failed.", "domain", domain, "outcome", answer.Outcome, "reason", answer.ErrReason)
+}
+
+func logMailFallbackFailure(ctx context.Context, domain string, a dnsbl.AAnswer, aaaa dnsbl.AAAAAnswer) {
+	slog.InfoContext(ctx, "MX no-data fallback check failed.",
+		"domain", domain,
+		"a_outcome", a.Outcome, "a_reason", a.ErrReason,
+		"aaaa_outcome", aaaa.Outcome, "aaaa_reason", aaaa.ErrReason,
+	)
 }
 
 func classifyMXRecords(records []*net.MX) models.DNSHealthMX {
@@ -62,6 +70,9 @@ func classifyMXRecords(records []*net.MX) models.DNSHealthMX {
 		return models.DNSHealthMX{Status: models.MXStatusNullMX}
 	}
 	hosts := mxHosts(records)
+	if len(hosts) == 0 {
+		return models.DNSHealthMX{Status: models.MXStatusError}
+	}
 	for _, h := range hosts {
 		if h.Host == "" {
 			return models.DNSHealthMX{Status: models.MXStatusError, Reason: models.MXErrorReasonInvalidNullMX}
@@ -75,16 +86,68 @@ func isNullMXHost(host string) bool {
 	return host == "" || host == "."
 }
 
-func mailFallback(ctx context.Context, lookup dnsbl.RecordLookup, domain string) (kind, addr string) {
+func mailFallback(ctx context.Context, lookup dnsbl.RecordLookup, domain string) models.DNSHealthMXFallback {
 	a := lookup.LookupA(ctx, domain)
-	if a.IsOK() && len(a.Addrs) > 0 {
-		return models.MXFallbackA, a.Addrs[0].String()
-	}
 	aaaa := lookup.LookupAAAA(ctx, domain)
-	if aaaa.IsOK() && len(aaaa.Addrs) > 0 {
-		return models.MXFallbackAAAA, aaaa.Addrs[0].String()
+	fb := models.DNSHealthMXFallback{
+		A:    fallbackFamilyFromA(a),
+		AAAA: fallbackFamilyFromAAAA(aaaa),
 	}
-	return models.MXFallbackNone, ""
+	if fb.A.State == models.FallbackFamilyUnchecked || fb.AAAA.State == models.FallbackFamilyUnchecked {
+		logMailFallbackFailure(ctx, domain, a, aaaa)
+	}
+	return fb
+}
+
+func fallbackFamilyFromA(a dnsbl.AAnswer) models.DNSHealthMXFallbackFamily {
+	if a.IsOK() && len(a.Addrs) > 0 {
+		return models.DNSHealthMXFallbackFamily{
+			State: models.FallbackFamilyPresent,
+			Addrs: addrStrings(a.Addrs),
+		}
+	}
+	if recordLookupAbsent(a) {
+		return models.DNSHealthMXFallbackFamily{State: models.FallbackFamilyAbsent}
+	}
+	return models.DNSHealthMXFallbackFamily{State: models.FallbackFamilyUnchecked}
+}
+
+func fallbackFamilyFromAAAA(a dnsbl.AAAAAnswer) models.DNSHealthMXFallbackFamily {
+	if a.IsOK() && len(a.Addrs) > 0 {
+		return models.DNSHealthMXFallbackFamily{
+			State: models.FallbackFamilyPresent,
+			Addrs: addrStrings(a.Addrs),
+		}
+	}
+	if recordLookupAbsent6(a) {
+		return models.DNSHealthMXFallbackFamily{State: models.FallbackFamilyAbsent}
+	}
+	return models.DNSHealthMXFallbackFamily{State: models.FallbackFamilyUnchecked}
+}
+
+func addrStrings(addrs []netip.Addr) []string {
+	if len(addrs) == 0 {
+		return nil
+	}
+	out := make([]string, len(addrs))
+	for i, addr := range addrs {
+		out[i] = addr.String()
+	}
+	return out
+}
+
+func recordLookupAbsent(a dnsbl.AAnswer) bool {
+	if a.IsNXDomain() || a.IsNoData() {
+		return true
+	}
+	return a.IsOK() && len(a.Addrs) == 0
+}
+
+func recordLookupAbsent6(a dnsbl.AAAAAnswer) bool {
+	if a.IsNXDomain() || a.IsNoData() {
+		return true
+	}
+	return a.IsOK() && len(a.Addrs) == 0
 }
 
 func mxHosts(records []*net.MX) []models.DNSHealthMXHost {

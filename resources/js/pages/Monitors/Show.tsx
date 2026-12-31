@@ -40,13 +40,32 @@ type Listing = {
 
 type DNSHealthMXHost = { host: string; priority: number };
 
+type DNSHealthMXFallbackFamily = {
+    state: 'present' | 'absent' | 'unchecked';
+    addrs?: string[];
+};
+
+type DNSHealthMXFallback = {
+    a: DNSHealthMXFallbackFamily;
+    aaaa: DNSHealthMXFallbackFamily;
+};
+
 type DNSHealthMX = {
     status: string;
     reason?: string;
     records?: DNSHealthMXHost[];
-    fallback_kind?: string;
-    fallback_addr?: string;
+    fallback?: DNSHealthMXFallback;
 };
+
+const mxAddRecordsHint = ' Add MX records for your mail provider, or a null MX if this domain should not receive mail.';
+
+const mxFallbackUnknownText =
+    "No MX records. We couldn't check whether this domain has an A or AAAA record, so we can't tell if senders can deliver mail. We'll retry on the next check.";
+
+const mxNoneUnrecognizedText = 'No MX records were found. Choose Check now to update this result.';
+
+const mxInvalidNullMXText =
+    'Remove the null MX to receive mail through your regular mail servers, or keep only the null MX with priority 0 if this domain accepts no mail.';
 
 type DNSHealth = {
     checked_at: string;
@@ -402,6 +421,60 @@ export default function Show({ kind, monitor, groups = [], checks, listings = []
 
 Show.layout = (page: ReactNode) => pageLayout(page);
 
+function fallbackPresent(family: DNSHealthMXFallbackFamily | undefined): family is DNSHealthMXFallbackFamily & {
+    addrs: string[];
+} {
+    return family?.state === 'present' && !!family.addrs?.length;
+}
+
+function mxNodataExplanation(mx: DNSHealthMX): string {
+    const fb = mx.fallback;
+    if (!fb) {
+        return mxNoneUnrecognizedText;
+    }
+    const aPresent = fallbackPresent(fb.a);
+    const aaaaPresent = fallbackPresent(fb.aaaa);
+    const aAbsent = fb.a.state === 'absent';
+    const aaaaAbsent = fb.aaaa.state === 'absent';
+    const aUnchecked = fb.a.state === 'unchecked';
+    const aaaaUnchecked = fb.aaaa.state === 'unchecked';
+
+    if (aAbsent && aaaaAbsent) {
+        return `No MX records and there's no A or AAAA record either, so mail can't be delivered.${mxAddRecordsHint}`;
+    }
+    if (aUnchecked && aaaaUnchecked) {
+        return mxFallbackUnknownText;
+    }
+    if ((aUnchecked && aaaaAbsent && !aaaaPresent) || (aaaaUnchecked && aAbsent && !aPresent)) {
+        return mxFallbackUnknownText;
+    }
+    if (aPresent && aaaaUnchecked) {
+        const addrs = fb.a.addrs!.join(', ');
+        return `No MX records. Mail may fall back to this domain's A record (${addrs}). We couldn't check whether this domain has an AAAA record.${mxAddRecordsHint}`;
+    }
+    if (aaaaPresent && aUnchecked) {
+        const addrs = fb.aaaa.addrs!.join(', ');
+        return `No MX records. Mail may fall back to this domain's AAAA record (${addrs}). We couldn't check whether this domain has an A record.${mxAddRecordsHint}`;
+    }
+    if (aPresent && aaaaPresent) {
+        return `No MX records. Mail may fall back to this domain's A record (${fb.a.addrs!.join(', ')}) and AAAA record (${fb.aaaa.addrs!.join(', ')}).${mxAddRecordsHint}`;
+    }
+    if (aPresent && aaaaAbsent) {
+        return `No MX records. Mail falls back to this domain's A record (${fb.a.addrs!.join(', ')}).${mxAddRecordsHint}`;
+    }
+    if (aaaaPresent && aAbsent) {
+        return `No MX records. Mail falls back to this domain's AAAA record (${fb.aaaa.addrs!.join(', ')}).${mxAddRecordsHint}`;
+    }
+    return mxFallbackUnknownText;
+}
+
+function mxBadgeLabel(mx: DNSHealthMX): string {
+    if (mx.status === 'error' && (mx.reason === 'mixed_null_mx' || mx.reason === 'invalid_null_mx')) {
+        return 'Invalid MX records';
+    }
+    return mxStatusBadgeLabels[mx.status] ?? mx.status;
+}
+
 function mxExplanation(mx: DNSHealthMX): string | null {
     if (mx.status === 'ok') {
         return 'Mail to this domain goes to the lowest priority number first.';
@@ -413,22 +486,19 @@ function mxExplanation(mx: DNSHealthMX): string | null {
         return "This domain doesn't exist in DNS. Check the spelling and registration.";
     }
     if (mx.status === 'none' && mx.reason === 'nodata') {
-        if (mx.fallback_kind === 'a' && mx.fallback_addr) {
-            return `No MX records. Mail falls back to this domain's A record (${mx.fallback_addr}). Add MX records for your mail provider, or a null MX if this domain should not receive mail.`;
-        }
-        if (mx.fallback_kind === 'aaaa' && mx.fallback_addr) {
-            return `No MX records. Mail falls back to this domain's AAAA record (${mx.fallback_addr}). Add MX records for your mail provider, or a null MX if this domain should not receive mail.`;
-        }
-        return "No MX records and there's no A or AAAA record either, so mail can't be delivered. Add MX records for your mail provider, or a null MX if this domain should not receive mail.";
+        return mxNodataExplanation(mx);
+    }
+    if (mx.status === 'none' && !mx.reason) {
+        return mxNoneUnrecognizedText;
     }
     if (mx.status === 'error') {
-        if (mx.reason === 'mixed_null_mx') {
-            return 'Invalid MX setup: a null MX record is mixed with regular MX records.';
-        }
-        if (mx.reason === 'invalid_null_mx') {
-            return 'Invalid MX setup: a null MX must use priority 0 and be the only MX record.';
+        if (mx.reason === 'mixed_null_mx' || mx.reason === 'invalid_null_mx') {
+            return mxInvalidNullMXText;
         }
         return "Couldn't check MX records (DNS lookup failed or timed out). We'll retry on the next check.";
+    }
+    if (!mxStatusBadgeLabels[mx.status]) {
+        return mxNoneUnrecognizedText;
     }
     return null;
 }
@@ -469,7 +539,7 @@ function DNSHealthSection({ dnsHealth }: { dnsHealth: DNSHealth | null }) {
                         <h3 className="text-base font-medium text-stone-900 sm:text-sm dark:text-stone-100">
                             Mail servers (MX)
                         </h3>
-                        <Status value={mx.status} label={mxStatusBadgeLabels[mx.status] ?? mx.status} />
+                        <Status value={mx.status} label={mxBadgeLabel(mx)} />
                     </div>
                     <p className="text-base text-stone-500 sm:text-sm dark:text-stone-400">
                         Checked <Time value={dnsHealth.checked_at} />
