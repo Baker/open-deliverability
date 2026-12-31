@@ -34,4 +34,4 @@ Preconditions:
 - `QUEUE_CONNECTION=sync` runs blocklist and DNS health jobs inside the Check now request. Wait for the MX line to appear after submit.
 - The verification DNS stub does not publish MX records. A live Check now on a fresh domain usually stores MX status `none`, not `ok`. Seed `domain_dns_health` in the isolated database to prove `ok`, `null_mx`, or `error` in screenshots.
 - Domain Check now toast reads `Checks queued.` Blocklist-only copy was `Blocklist check queued.`
-- The DNS health section appears only on domain monitors, not IP monitors.
+- The DNS health section appears only on domain monitors, not IP monitors. IP monitors show Reverse DNS instead; see [IP reverse DNS](./ip-reverse-dns.md).

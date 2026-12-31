@@ -50,6 +50,19 @@ type DNSHealth = {
     };
 };
 
+type ReverseDNSForward = { name: string; addrs?: string[] };
+
+type ReverseDNS = {
+    checked_at: string;
+    status: string;
+    label: string;
+    detail: string;
+    names?: string[];
+    confirmed?: string;
+    forwards?: ReverseDNSForward[];
+    truncated?: boolean;
+};
+
 type Props = {
     kind: 'ip' | 'domain';
     monitor: Monitor;
@@ -57,6 +70,7 @@ type Props = {
     checks: Check[];
     listings?: Listing[];
     dns_health?: DNSHealth | null;
+    reverse_dns?: ReverseDNS | null;
 };
 
 const headClass =
@@ -66,7 +80,15 @@ const cellClass =
 const linkClass =
     'text-stone-500 hover:text-stone-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-500 dark:text-stone-400 dark:hover:text-stone-200';
 
-export default function Show({ kind, monitor, groups = [], checks, listings = [], dns_health = null }: Props) {
+export default function Show({
+    kind,
+    monitor,
+    groups = [],
+    checks,
+    listings = [],
+    dns_health = null,
+    reverse_dns = null,
+}: Props) {
     const target = kind === 'ip' ? monitor.address : monitor.domain;
     const base = kind === 'ip' ? `/monitored-ips/${monitor.id}` : `/monitored-domains/${monitor.id}`;
     const watched = kind === 'ip' ? 'IP' : 'domain';
@@ -219,6 +241,7 @@ export default function Show({ kind, monitor, groups = [], checks, listings = []
             )}
 
             {kind === 'domain' && <DNSHealthSection dnsHealth={dns_health} />}
+            {kind === 'ip' && <ReverseDNSSection reverseDNS={reverse_dns} />}
 
             <section className="flex flex-col gap-4">
                 <div className="flex flex-col gap-2">
@@ -389,6 +412,71 @@ export default function Show({ kind, monitor, groups = [], checks, listings = []
 }
 
 Show.layout = (page: ReactNode) => pageLayout(page);
+
+function ReverseDNSSection({ reverseDNS }: { reverseDNS: ReverseDNS | null }) {
+    if (!reverseDNS) {
+        return (
+            <section className="flex flex-col gap-4">
+                <div className="flex flex-col gap-2">
+                    <h2 className="font-serif text-2xl tracking-tight text-balance">Reverse DNS</h2>
+                    <p className="max-w-[56ch] text-base/7 text-pretty text-stone-600 sm:text-sm/6 dark:text-stone-400">
+                        PTR and forward-confirmed reverse DNS for this sending IP. Checked on each sweep and when you
+                        choose Check now.
+                    </p>
+                </div>
+                <p className="text-base/7 text-pretty text-stone-500 sm:text-sm/6 dark:text-stone-400">
+                    No reverse DNS check yet.
+                </p>
+            </section>
+        );
+    }
+
+    return (
+        <section className="flex flex-col gap-4">
+            <div className="flex flex-col gap-2">
+                <h2 className="font-serif text-2xl tracking-tight text-balance">Reverse DNS</h2>
+                <p className="max-w-[56ch] text-base/7 text-pretty text-stone-600 sm:text-sm/6 dark:text-stone-400">
+                    PTR and forward-confirmed reverse DNS for this sending IP. Checked on each sweep and when you choose
+                    Check now.
+                </p>
+            </div>
+            <div className="flex flex-col gap-3">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                    <Status value={reverseDNS.status} label={reverseDNS.label} />
+                    <p className="text-base text-stone-500 sm:text-sm dark:text-stone-400">
+                        Checked <Time value={reverseDNS.checked_at} />
+                    </p>
+                </div>
+                {reverseDNS.detail && (
+                    <p className="text-base/7 text-pretty text-stone-600 sm:text-sm/6 dark:text-stone-400">
+                        {reverseDNS.detail}
+                    </p>
+                )}
+                {reverseDNS.status === 'forward_confirmed' && reverseDNS.names && reverseDNS.names.length > 0 && (
+                    <DataTable>
+                        <thead>
+                            <tr>
+                                <th className={headClass}>PTR name</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {reverseDNS.names.map((name) => (
+                                <tr key={name}>
+                                    <td
+                                        className={`${cellClass} font-medium text-stone-900 dark:text-stone-100 ${name === reverseDNS.confirmed ? '' : 'text-stone-600 dark:text-stone-400'}`}
+                                    >
+                                        {name}
+                                        {name === reverseDNS.confirmed ? ' (confirmed)' : ''}
+                                    </td>
+                                </tr>
+                            ))}
+                        </tbody>
+                    </DataTable>
+                )}
+            </div>
+        </section>
+    );
+}
 
 function DNSHealthSection({ dnsHealth }: { dnsHealth: DNSHealth | null }) {
     if (!dnsHealth) {
