@@ -11,10 +11,16 @@ const playwright = await import(pathToFileURL(playwrightEntry).href);
 const { chromium } = playwright.default ?? playwright;
 const outDir = path.join(root, '_docs/screenshots/m9');
 
+const viewports = [
+    { width: 1280, height: 900 },
+    { width: 390, height: 844 },
+];
+
 async function login(page, baseURL) {
-    await page.goto(`${baseURL}/login`);
-    await page.getByRole('textbox', { name: 'Email' }).fill('admin@example.com');
-    await page.getByLabel('Password').fill('password');
+    await page.goto(`${baseURL}/login`, { waitUntil: 'networkidle', timeout: 60_000 });
+    await page.locator('input[name="email"]').waitFor({ state: 'visible', timeout: 60_000 });
+    await page.locator('input[name="email"]').fill('admin@example.com');
+    await page.locator('input[name="password"]').fill('password');
     await page.getByRole('button', { name: 'Log in' }).click();
     await page.getByRole('heading', { name: 'Dashboard' }).waitFor();
 }
@@ -24,20 +30,16 @@ async function openCatalog(page, baseURL) {
     await page.getByRole('heading', { name: 'Blocklists' }).waitFor();
 }
 
-async function scrollListsIntoView(page) {
+async function scrollBlocklists(page) {
     const lists = page.locator('#blocklists');
     await lists.scrollIntoViewIfNeeded();
     await page.evaluate(() => {
         const el = document.getElementById('blocklists');
         if (el) {
-            el.scrollIntoView({ block: 'start' });
-        }
-        window.scrollTo(0, document.body.scrollHeight);
-        if (el) {
-            el.scrollIntoView({ block: 'start' });
+            el.scrollTop = 120;
         }
     });
-    await page.waitForTimeout(300);
+    await page.waitForTimeout(200);
 }
 
 async function filterTo(page, query) {
@@ -57,20 +59,18 @@ async function rowShot(page, fileName, rowLabel, width) {
     return file;
 }
 
-async function fullShot(page, name, width) {
+async function listsViewportShot(page, name, width) {
+    await scrollBlocklists(page);
     const file = path.join(outDir, `${name}-${width}.png`);
-    await scrollListsIntoView(page);
-    const main = page.locator('main').first();
-    await main.waitFor({ state: 'visible' });
-    await main.screenshot({ path: file });
+    await page.locator('#blocklists').screenshot({ path: file });
     return file;
 }
 
 async function captureRowShots(browser, { baseURL, shots }) {
     const page = await browser.newPage();
     await login(page, baseURL);
-    for (const width of [1280, 390]) {
-        await page.setViewportSize({ width, height: 900 });
+    for (const { width, height } of viewports) {
+        await page.setViewportSize({ width, height });
         for (const { fileName, rowLabel, query } of shots) {
             await openCatalog(page, baseURL);
             await filterTo(page, query);
@@ -84,21 +84,32 @@ async function captureRowShots(browser, { baseURL, shots }) {
 async function captureEditValidation(browser, baseURL) {
     const page = await browser.newPage();
     await login(page, baseURL);
-    for (const width of [1280, 390]) {
-        await page.setViewportSize({ width, height: 900 });
+    for (const { width, height } of viewports) {
+        await page.setViewportSize({ width, height });
         await openCatalog(page, baseURL);
-        await page.getByRole('button', { name: 'Add a list' }).click();
+        await filterTo(page, 'PSBL');
+        await page.getByRole('button', { name: 'Edit' }).first().click();
         const dialog = page.locator('dialog[open]').last();
-        await dialog.locator('input[name="name"]').fill('Validation screenshot list');
-        await dialog.locator('select[name="kind"]').selectOption('ipv4');
-        await dialog.locator('input[name="zone"]').fill('screenshot.invalid.example');
+        await dialog.getByRole('heading', { name: /Edit PSBL/ }).waitFor();
         await dialog.locator('input[name="test_target"]').fill('127.0.0.1');
-        await dialog.getByRole('button', { name: 'Add list' }).click();
+        await dialog.getByRole('button', { name: 'Save' }).click();
         await dialog.getByText(/must-not-be-listed/i).waitFor({ state: 'visible', timeout: 15_000 });
-        const file = path.join(outDir, `edit-test-target-validation-error-${width}.png`);
+        const file = path.join(outDir, `edit-test-target-negative-probe-${width}.png`);
         await dialog.screenshot({ path: file });
         console.log('wrote', file);
         await dialog.getByRole('button', { name: 'Cancel' }).click();
+
+        await openCatalog(page, baseURL);
+        await filterTo(page, 'Spamhaus ZEN IPv6');
+        await page.getByRole('button', { name: 'Edit' }).first().click();
+        const dialog2 = page.locator('dialog[open]').last();
+        await dialog2.locator('input[name="test_target"]').fill('127.0.0.2');
+        await dialog2.getByRole('button', { name: 'Save' }).click();
+        await dialog2.getByText(/valid ipv6 address/i).waitFor({ state: 'visible', timeout: 15_000 });
+        const file2 = path.join(outDir, `edit-test-target-wrong-family-${width}.png`);
+        await dialog2.screenshot({ path: file2 });
+        console.log('wrote', file2);
+        await dialog2.getByRole('button', { name: 'Cancel' }).click();
     }
     await page.close();
 }
@@ -122,24 +133,24 @@ async function main() {
         { fileName: 'skipped-keyed-abusix', rowLabel: 'Abusix Spam', query: 'Abusix Spam' },
     ];
 
-    for (const width of [1280, 390]) {
+    {
         const page = await browser.newPage();
-        await page.setViewportSize({ width, height: 900 });
         await login(page, beforeURL);
-        await openCatalog(page, beforeURL);
-        await scrollListsIntoView(page);
-        console.log('wrote', await fullShot(page, 'before', width));
+        for (const { width, height } of viewports) {
+            await page.setViewportSize({ width, height });
+            await openCatalog(page, beforeURL);
+            console.log('wrote', await listsViewportShot(page, 'before', width));
+        }
         await page.close();
     }
 
     {
         const page = await browser.newPage();
         await login(page, afterURL);
-        for (const width of [1280, 390]) {
-            await page.setViewportSize({ width, height: 900 });
+        for (const { width, height } of viewports) {
+            await page.setViewportSize({ width, height });
             await openCatalog(page, afterURL);
-            await scrollListsIntoView(page);
-            console.log('wrote', await fullShot(page, 'zone-health-states', width));
+            console.log('wrote', await listsViewportShot(page, 'zone-health-states', width));
         }
         await page.close();
     }

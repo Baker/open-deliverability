@@ -118,8 +118,8 @@ func TestZoneHealthIPv6ListCanBeHealthy(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := model.Update(client.Context(), &zen, db.Values{"test_target": catalog.DefaultTestTarget(zen.Zone, zen.Kind)}); err != nil {
-		t.Fatal(err)
+	if zen.TestTarget != catalog.DefaultTestTarget(zen.Zone, zen.Kind) {
+		t.Fatalf("seeded ipv6 test_target = %q", zen.TestTarget)
 	}
 	positive, err := catalog.QueryHost(zen.Kind, zen.Zone, zen.TestTarget)
 	if err != nil {
@@ -399,12 +399,37 @@ func TestCheckZoneHealthIsScheduledHourly(t *testing.T) {
 func TestBlocklistsZoneHealthDemoSeedsScreenshotRows(t *testing.T) {
 	client := tests.New(t, laraveltest.Env(map[string]string{"APP_ENV": "local"}))
 	client.Command("blocklists:zone-health-demo").AssertSuccessful()
-	zen, err := model.Query[models.Blocklist]().WhereEq("zone", "zen.spamhaus.org").WhereEq("kind", "ipv4").First(client.Context())
-	if err != nil || zen.ZoneHealthStatus != models.ZoneHealthHealthy || zen.ZoneHealthTestedAt == nil {
-		t.Fatalf("zen demo = %#v err=%v", zen, err)
+	zenV4, err := model.Query[models.Blocklist]().WhereEq("zone", "zen.spamhaus.org").WhereEq("kind", "ipv4").First(client.Context())
+	if err != nil || zenV4.ZoneHealthStatus != models.ZoneHealthHealthy || zenV4.ZoneHealthTestedAt == nil {
+		t.Fatalf("zen ipv4 demo = %#v err=%v", zenV4, err)
+	}
+	zenV6, err := model.Query[models.Blocklist]().WhereEq("zone", "zen.spamhaus.org").WhereEq("kind", "ipv6").First(client.Context())
+	if err != nil || zenV6.TestTarget != "::ffff:7f00:2" || zenV6.ZoneHealthStatus != models.ZoneHealthHealthy {
+		t.Fatalf("zen ipv6 demo = %#v err=%v", zenV6, err)
+	}
+	drone, err := model.Query[models.Blocklist]().WhereEq("zone", "dnsbl.dronebl.org").WhereEq("kind", "ipv4").First(client.Context())
+	if err != nil || drone.ZoneHealthReason == nil || *drone.ZoneHealthReason != models.ZoneHealthReasonWildcard {
+		t.Fatalf("dronebl demo = %#v err=%v", drone, err)
 	}
 	unknown, err := model.Query[models.Blocklist]().WhereEq("zone", "multi.surbl.org").WhereEq("kind", "domain").First(client.Context())
 	if err != nil || unknown.ZoneHealthStatus != models.ZoneHealthUnknown || unknown.ZoneHealthTestedAt != nil {
 		t.Fatalf("unknown demo = %#v err=%v", unknown, err)
 	}
+}
+
+func TestBlocklistKindChangeRejectsCrossFamilyTestTarget(t *testing.T) {
+	client := tests.New(t)
+	admin, _ := member(client, true)
+	psbl, err := model.Query[models.Blocklist]().WhereEq("zone", "psbl.surriel.com").WhereEq("kind", "ipv4").First(client.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	values := url.Values{
+		"name":        {psbl.Name},
+		"kind":        {"ipv6"},
+		"zone":        {psbl.Zone},
+		"test_target": {psbl.TestTarget},
+	}
+	client.ActingAs(&admin).Post("/admin/blocklists/"+itoa(psbl.ID)+"/edit", values).
+		AssertInvalidIn("edit-"+itoa(psbl.ID), "test_target")
 }

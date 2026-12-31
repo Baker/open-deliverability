@@ -64,6 +64,9 @@ func (f *ListForm) normalize() {
 	f.Zone = strings.Trim(strings.ToLower(strings.TrimSpace(f.Zone)), ".")
 	f.Kind = strings.ToLower(strings.TrimSpace(f.Kind))
 	f.TestTarget = strings.TrimSpace(f.TestTarget)
+	if f.TestTarget == "" && f.Zone != "" && f.Kind != "" {
+		f.TestTarget = catalog.DefaultTestTarget(f.Zone, f.Kind)
+	}
 	f.QueryZone = normalizeZone(f.QueryZone)
 	if f.DelistURL != nil {
 		link := strings.TrimSpace(*f.DelistURL)

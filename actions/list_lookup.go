@@ -14,18 +14,41 @@ import (
 	"app/services"
 )
 
-// QueryList runs the same DNSBL lookup the monitor sweep uses for one list.
+// QueryList runs the DNSBL lookup the monitor sweep uses for one list (dnsbl.Host names).
 func QueryList(ctx context.Context, list models.Blocklist, target string) dnsbl.Result {
 	resolver := services.From(ctx).DNS
-	return queryList(ctx, resolver, list.Kind, list.Zone, queryZoneText(list.QueryZone), target)
+	return queryListMonitor(ctx, resolver, list.Kind, list.Zone, queryZoneText(list.QueryZone), target)
 }
 
-func queryList(ctx context.Context, resolver dnsbl.Resolver, kind, zone, queryZone, target string) dnsbl.Result {
-	lookupZone := zone
+func queryListMonitor(ctx context.Context, resolver dnsbl.Resolver, kind, zone, queryZone, target string) dnsbl.Result {
+	return dnsbl.Query(ctx, resolver, kind, monitorLookupZone(zone, queryZone), queryZone, target)
+}
+
+func monitorLookupZone(zone, queryZone string) string {
 	if strings.Trim(strings.TrimSpace(queryZone), ".") != "" {
-		lookupZone = queryZone
+		return queryZone
 	}
-	host, err := catalog.QueryHost(kind, lookupZone, target)
+	return zone
+}
+
+// MonitorLookupHost builds the DNS name monitor sweeps use (dnsbl.Host).
+func MonitorLookupHost(kind, zone, queryZone, target string) (string, error) {
+	return dnsbl.Host(kind, monitorLookupZone(zone, queryZone), target)
+}
+
+// ZoneHealthLookupHost builds the DNS name zone-health probes use (catalog.QueryHost).
+func ZoneHealthLookupHost(kind, zone, queryZone, target string) (string, error) {
+	return catalog.QueryHost(kind, monitorLookupZone(zone, queryZone), target)
+}
+
+// QueryZoneHealthProbe looks up one zone-health probe host (catalog.QueryHost, RFC 5782 IPv6-mapped tests).
+func QueryZoneHealthProbe(ctx context.Context, list models.Blocklist, target string) dnsbl.Result {
+	resolver := services.From(ctx).DNS
+	return queryZoneHealthProbe(ctx, resolver, list.Kind, list.Zone, queryZoneText(list.QueryZone), target)
+}
+
+func queryZoneHealthProbe(ctx context.Context, resolver dnsbl.Resolver, kind, zone, queryZone, target string) dnsbl.Result {
+	host, err := catalog.QueryHost(kind, monitorLookupZone(zone, queryZone), target)
 	if err != nil {
 		return dnsbl.Result{Status: dnsbl.Error, Error: "invalid target"}
 	}

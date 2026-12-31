@@ -82,12 +82,15 @@ func ProbeZoneHealth(ctx context.Context, list *models.Blocklist) error {
 			"zone_health_tested_at": nil,
 		})
 	}
-	target := strings.TrimSpace(list.TestTarget)
-	if target == "" {
-		target = catalog.DefaultTestTarget(list.Zone, list.Kind)
+	target := catalog.RepairTestTarget(list.Zone, list.Kind, list.TestTarget)
+	if target != strings.TrimSpace(list.TestTarget) {
+		if err := model.Update(ctx, list, db.Values{"test_target": target}); err != nil {
+			return err
+		}
+		list.TestTarget = target
 	}
-	positive := QueryList(ctx, *list, target)
-	negative := QueryList(ctx, *list, catalog.NegativeTestTarget(list.Zone, list.Kind))
+	positive := QueryZoneHealthProbe(ctx, *list, target)
+	negative := QueryZoneHealthProbe(ctx, *list, catalog.NegativeTestTarget(list.Zone, list.Kind))
 	status, reason := ClassifyZoneHealthProbes(list.Zone, positive, negative)
 	now := date.Now(ctx)
 	values := db.Values{

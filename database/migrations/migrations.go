@@ -29,4 +29,5 @@ var All = []db.Migration{
 	{Name: "0001_01_01_000023_add_dismissed_import_ids_to_users_table", Run: addDismissedImportIDsToUsersTable},
 	{Name: "0001_01_01_000024_harden_monitor_and_delist_urls", Run: HardenMonitorAndDelistURLs},
 	{Name: "0001_01_01_000035_add_blocklist_zone_health", Run: addBlocklistZoneHealth},
+	{Name: "0001_01_01_000036_repair_blocklist_test_targets", Run: repairBlocklistTestTargets},
 }

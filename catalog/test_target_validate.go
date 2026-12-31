@@ -45,3 +45,12 @@ func ValidateTestTarget(kind, target string) error {
 	}
 	return nil
 }
+
+// RepairTestTarget returns current when valid for kind, otherwise DefaultTestTarget.
+func RepairTestTarget(zone, kind, current string) string {
+	current = strings.TrimSpace(current)
+	if current != "" && ValidateTestTarget(kind, current) == nil {
+		return current
+	}
+	return DefaultTestTarget(zone, kind)
+}
