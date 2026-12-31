@@ -139,6 +139,23 @@ const seedEnv = {
     DATABASE_URL: `sqlite:${launch.home}/database.sqlite`,
 };
 const ids = parseS3Ids(run('go', ['run', '.', 'dev:link-hosts-s3-demo'], { env: seedEnv }));
+const s2Stdout = run('go', ['run', '.', 'dev:auth-alignment-s2-demo'], { env: seedEnv });
+
+function parseDemoId(stdout, key) {
+    const match = stdout.match(new RegExp(`^\\s*${key}=(\\d+)`, 'm'));
+    if (!match) {
+        throw new Error(`demo output missing ${key}:\n${stdout}`);
+    }
+    return Number(match[1]);
+}
+
+async function shotAlignmentSection(page, baseUrl, testId, file) {
+    await page.setViewportSize(defaultViewport);
+    await page.goto(`${baseUrl}/seed-tests/${testId}`, { waitUntil: 'networkidle' });
+    const section = page.locator('section').filter({ hasText: 'SPF and DKIM alignment with From' }).first();
+    await section.waitFor();
+    await section.screenshot({ path: path.join(outDir, file) });
+}
 
 const browser = await chromium.launch({ headless: true });
 const page = await browser.newPage();
@@ -153,6 +170,13 @@ for (const [key, file, tall] of [
     ['truncated', 'truncated-over-50.png', true],
 ]) {
     await shotLinkHosts(page, launch.url, ids[key], file, { tall });
+}
+for (const [key, file] of [
+    ['dkim_failed_only', 'alignment-dkim-failed-from-header.png'],
+    ['dmarc_unrecognized_alignment', 'alignment-dmarc-unrecognized.png'],
+    ['from_idn', 'alignment-from-idn.png'],
+]) {
+    await shotAlignmentSection(page, launch.url, parseDemoId(s2Stdout, key), file);
 }
 await browser.close();
 run(control, ['cleanup'], {});

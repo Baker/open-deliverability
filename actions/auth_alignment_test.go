@@ -201,7 +201,7 @@ func TestAuthAlignmentDKIMDetailWithoutValidFieldUnknown(t *testing.T) {
 	}
 }
 
-func TestAuthAlignmentMalformedDMARCTagsUseDefaultComparisonLabel(t *testing.T) {
+func TestAuthAlignmentMalformedDMARCTagsUseUnrecognizedLabel(t *testing.T) {
 	auth := map[string]any{
 		"spf": map[string]any{"result": "pass", "sender": "x@mail.example.co.uk"},
 		"dmarc": map[string]any{
@@ -211,11 +211,53 @@ func TestAuthAlignmentMalformedDMARCTagsUseDefaultComparisonLabel(t *testing.T) 
 		},
 	}
 	out := DiagnoseSeedAuthAlignment("ada@news.example.co.uk", auth, nil)
-	if out.ComparisonBasis != defaultComparisonLabel() {
+	if out.ComparisonBasis != dmarcUnrecognizedAlignmentLabel() {
 		t.Fatalf("basis = %q", out.ComparisonBasis)
 	}
 	if out.SPFAlignmentMode != AlignmentRelaxed {
 		t.Fatal("expected relaxed spf mode for malformed tag")
+	}
+}
+
+func TestAuthAlignmentDMARCDetailErrorLookupFailed(t *testing.T) {
+	auth := map[string]any{
+		"spf": map[string]any{"result": "pass", "sender": "x@mail.example.co.uk"},
+		"dmarc": map[string]any{
+			"details": []any{map[string]any{"error": "NXDOMAIN"}},
+		},
+	}
+	out := DiagnoseSeedAuthAlignment("ada@news.example.co.uk", auth, nil)
+	if out.ComparisonBasis != dmarcLookupFailedLabel() {
+		t.Fatalf("basis = %q", out.ComparisonBasis)
+	}
+}
+
+func TestAuthAlignmentDKIMPositionalDomainMismatchUsesElimination(t *testing.T) {
+	auth := map[string]any{
+		"dkim": map[string]any{
+			"details": []any{map[string]any{"domain": "example.com", "valid": true}},
+		},
+	}
+	headers := map[string][]string{
+		"DKIM-Signature": {"v=1; d=other.com; s=wrong;"},
+	}
+	out := DiagnoseSeedAuthAlignment("a@example.com", auth, headers)
+	if out.DKIM[0].Selector != "unknown" {
+		t.Fatalf("selector = %q, want unknown when positional d= mismatches", out.DKIM[0].Selector)
+	}
+}
+
+func TestAuthAlignmentFromDomainUnicodeAndPunycode(t *testing.T) {
+	idnDomain := "bücher.example"
+	puny := "xn--bcher-kva.example"
+	out := DiagnoseSeedAuthAlignment("ada@"+idnDomain, map[string]any{
+		"spf": map[string]any{"result": "pass", "sender": "bounce@" + puny},
+	}, nil)
+	if out.FromDomain != puny {
+		t.Fatalf("from_domain = %q", out.FromDomain)
+	}
+	if out.FromDomainUnicode != "bücher.example" {
+		t.Fatalf("unicode = %q", out.FromDomainUnicode)
 	}
 }
 
@@ -339,6 +381,9 @@ func TestAuthAlignmentDKIMFailedOnlyUsesHeaderPosition(t *testing.T) {
 	}
 	if out.DKIM[0].Domain != "sendgrid.net" || out.DKIM[0].Selector != "sg" {
 		t.Fatalf("row = %+v", out.DKIM[0])
+	}
+	if !out.DKIM[0].DomainFromHeader || !out.DKIM[0].SelectorFromHeader {
+		t.Fatal("expected header attribution on failed row")
 	}
 	if out.AuthenticatedAlign != nil {
 		t.Fatal("failed signature must not authenticate")

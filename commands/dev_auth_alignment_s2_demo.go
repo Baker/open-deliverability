@@ -51,6 +51,8 @@ func (*DevAuthAlignmentS2Demo) Run(ctx context.Context, c *console.Console) erro
 		{"dkim_failed_only", demoDKIMFailedOnlySubject, demoDKIMFailedOnlyAuth(), demoDKIMFailedOnlyHeaders(), "ada@news.example.co.uk"},
 		{"dkim_failed_and_good", demoDKIMFailedAndGoodSubject, demoDKIMFailedAndGoodAuth(), demoDKIMFailedAndGoodHeaders(), "ada@news.example.co.uk"},
 		{"dmarc_lookup_failed", demoDMARCLookupFailedSubject, demoDMARCLookupFailedAuth(), nil, "ada@news.example.co.uk"},
+		{"dmarc_unrecognized_alignment", demoDMARCUnrecognizedSubject, demoDMARCUnrecognizedAuth(), nil, "ada@bücher.example"},
+		{"from_idn", demoFromIDNSubject, demoFromIDNAuth(), nil, "ada@bücher.example"},
 	}
 
 	c.Line("S2 auth-alignment demo seed tests (user team):")
@@ -73,7 +75,9 @@ const (
 	demoNoDKIMKeySubject         = "S2 demo — no dkim key"
 	demoDKIMFailedOnlySubject    = "S2 demo — dkim failed only"
 	demoDKIMFailedAndGoodSubject = "S2 demo — dkim failed and good"
-	demoDMARCLookupFailedSubject = "S2 demo — dmarc lookup failed"
+	demoDMARCLookupFailedSubject      = "S2 demo — dmarc lookup failed"
+	demoDMARCUnrecognizedSubject      = "S2 demo — dmarc unrecognized alignment"
+	demoFromIDNSubject                = "S2 demo — IDN from domain"
 )
 
 func demoAlignedAuth() map[string]any {
@@ -193,6 +197,27 @@ func demoDKIMFailedAndGoodHeaders() map[string][]string {
 		"DKIM-Signature": {
 			"v=1; d=sendgrid.net; s=sg;",
 			"v=1; d=example.co.uk; s=mx;",
+		},
+	}
+}
+
+func demoDMARCUnrecognizedAuth() map[string]any {
+	return map[string]any{
+		"spf": map[string]any{"result": "pass", "sender": "bounce@xn--bcher-kva.example"},
+		"dmarc": map[string]any{
+			"policy":        "none",
+			"spf_alignment": "bad-tag",
+			"spf_domain":    "xn--bcher-kva.example",
+		},
+	}
+}
+
+func demoFromIDNAuth() map[string]any {
+	return map[string]any{
+		"spf": map[string]any{"result": "pass", "sender": "bounce@xn--bcher-kva.example"},
+		"dmarc": map[string]any{
+			"policy":     "none",
+			"spf_domain": "xn--bcher-kva.example",
 		},
 	}
 }

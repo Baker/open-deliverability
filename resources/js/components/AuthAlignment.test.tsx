@@ -129,6 +129,34 @@ describe('AuthAlignmentPanel', () => {
         expect(html).toContain('Domain matches, but SPF softfail');
     });
 
+    it('renders IDN from domain and header attribution', () => {
+        const html = renderToStaticMarkup(
+            <AuthAlignmentPanel
+                alignment={{
+                    ...base,
+                    from_domain: 'xn--bcher-kva.example',
+                    from_domain_unicode: 'bücher.example',
+                    dkim: [
+                        {
+                            domain: 'sendgrid.net',
+                            selector: 'sg',
+                            valid: false,
+                            valid_known: true,
+                            failed: true,
+                            error: 'signature verification failed',
+                            aligned: 'unknown',
+                            domain_from_header: true,
+                            selector_from_header: true,
+                        },
+                    ],
+                }}
+            />,
+        );
+        expect(html).toContain('bücher.example');
+        expect(html).toContain('xn--bcher-kva.example');
+        expect(html).toContain('(from header)');
+    });
+
     it('renders failed signature', () => {
         const html = renderToStaticMarkup(
             <AuthAlignmentPanel

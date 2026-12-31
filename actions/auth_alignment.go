@@ -4,6 +4,8 @@ import (
 	"fmt"
 	"net/mail"
 	"strings"
+
+	"golang.org/x/net/idna"
 )
 
 // AlignState is whether an identifier aligns with the From domain for DMARC purposes.
@@ -26,14 +28,16 @@ const (
 
 // SeedDKIMAlignment is one DKIM signature row on the seed test page.
 type SeedDKIMAlignment struct {
-	Domain     string     `json:"domain"`
-	Selector   string     `json:"selector"`
-	Valid      bool       `json:"valid"`
-	ValidKnown bool       `json:"valid_known"`
-	Failed     bool       `json:"failed"`
-	Error      string     `json:"error,omitempty"`
-	Aligned    AlignState `json:"aligned"`
-	Why        string     `json:"why,omitempty"`
+	Domain             string     `json:"domain"`
+	Selector           string     `json:"selector"`
+	Valid              bool       `json:"valid"`
+	ValidKnown         bool       `json:"valid_known"`
+	Failed             bool       `json:"failed"`
+	Error              string     `json:"error,omitempty"`
+	Aligned            AlignState `json:"aligned"`
+	Why                string     `json:"why,omitempty"`
+	DomainFromHeader   bool       `json:"domain_from_header,omitempty"`
+	SelectorFromHeader bool       `json:"selector_from_header,omitempty"`
 }
 
 // SeedSPFAlignment is SPF authentication and alignment with the From domain.
@@ -54,6 +58,7 @@ type SeedAuthenticatedAlignment struct {
 // SeedAuthAlignment diagnoses SPF/DKIM alignment from stored inbound data (no DNS).
 type SeedAuthAlignment struct {
 	FromDomain         string                      `json:"from_domain"`
+	FromDomainUnicode  string                      `json:"from_domain_unicode,omitempty"`
 	ComparisonBasis    string                      `json:"comparison_basis"`
 	SPFAlignmentMode   AlignmentMode               `json:"spf_alignment_mode"`
 	DKIMAlignmentMode  AlignmentMode               `json:"dkim_alignment_mode"`
@@ -73,12 +78,13 @@ func DiagnoseSeedAuthAlignment(fromAddress string, auth map[string]any, headers 
 		},
 		DKIM: []SeedDKIMAlignment{},
 	}
-	fromDomain := domainFromAddress(fromAddress)
+	fromDomain, fromUnicode := fromDomainPresentation(fromAddress)
 	if fromDomain == "" {
 		out.ComparisonBasis = defaultComparisonLabel()
 		return out
 	}
 	out.FromDomain = fromDomain
+	out.FromDomainUnicode = fromUnicode
 
 	dmarc := mapValue(auth, "dmarc")
 	lookupFailed := dmarcLookupFailed(dmarc)
@@ -87,8 +93,12 @@ func DiagnoseSeedAuthAlignment(fromAddress string, auth map[string]any, headers 
 		out.ComparisonBasis = dmarcLookupFailedLabel()
 		out.SPFAlignmentMode = AlignmentUnknown
 		out.DKIMAlignmentMode = AlignmentUnknown
-	} else if !hasRecord || !dmarcAlignmentTagsRecognized(dmarc) {
+	} else if !hasRecord {
 		out.ComparisonBasis = defaultComparisonLabel()
+		out.SPFAlignmentMode = AlignmentRelaxed
+		out.DKIMAlignmentMode = AlignmentRelaxed
+	} else if !dmarcAlignmentTagsRecognized(dmarc) {
+		out.ComparisonBasis = dmarcUnrecognizedAlignmentLabel()
 		out.SPFAlignmentMode = AlignmentRelaxed
 		out.DKIMAlignmentMode = AlignmentRelaxed
 	} else {
@@ -146,19 +156,23 @@ func diagnoseSPF(fromDomain string, spf, dmarc map[string]any, spfMode Alignment
 	}
 	row.Domain = normalizeDomainHost(spfDomain)
 	row.Aligned = alignmentBetween(fromDomain, row.Domain, spfMode)
-	row.Why = spfAlignmentWhy(fromDomain, row)
+	row.Why = spfAlignmentWhy(fromDomain, row, spfMode)
 	return row
 }
 
-func spfAlignmentWhy(fromDomain string, row SeedSPFAlignment) string {
+func spfAlignmentWhy(fromDomain string, row SeedSPFAlignment, mode AlignmentMode) string {
 	if row.Aligned != AlignNotAligned || row.Domain == "" {
 		return ""
 	}
-	return fmt.Sprintf(
-		"%s does not match From %s. Sign with your own domain, or set a custom return path.",
+	why := fmt.Sprintf(
+		"MAIL FROM domain %s does not match From %s. Sign with your own domain, or set a custom return path.",
 		row.Domain,
 		fromDomain,
 	)
+	if mode == AlignmentStrict {
+		why += " Strict alignment requires an exact match of the From domain."
+	}
+	return why
 }
 
 type dkimSigHeader struct {
@@ -188,20 +202,28 @@ func diagnoseDKIM(fromDomain string, dkim map[string]any, headers map[string][]s
 		errText := strings.TrimSpace(stringField(detail, "error"))
 		domain := normalizeDomainHost(stringField(detail, "domain"))
 		selector := "unknown"
-		if domain == "" && positional {
+		domainFromHeader := false
+		selectorFromHeader := false
+		failed := errText != "" || (validKnown && !valid && stringField(detail, "domain") == "")
+		if positional && i < len(headerSigs) {
 			h := headerSigs[i]
-			domain = h.domain
-			if h.selector != "" {
+			headerDomain := normalizeDomainHost(h.domain)
+			if failed && domain == "" {
+				if headerDomain != "" {
+					domain = headerDomain
+					domainFromHeader = true
+				}
+				if h.selector != "" {
+					selector = h.selector
+					selectorFromHeader = true
+				}
+			} else if !failed && domain != "" && headerDomain == domain && h.selector != "" {
 				selector = h.selector
 			}
-		} else if domain != "" {
-			if positional && i < len(headerSigs) && headerSigs[i].selector != "" {
-				selector = headerSigs[i].selector
-			} else {
-				selector = matchDKIMSelector(domain, byDomain)
-			}
 		}
-		failed := errText != "" || (validKnown && !valid && stringField(detail, "domain") == "")
+		if selector == "unknown" && domain != "" {
+			selector = matchDKIMSelector(domain, byDomain)
+		}
 		if failed {
 			validKnown = true
 			valid = false
@@ -211,29 +233,35 @@ func diagnoseDKIM(fromDomain string, dkim map[string]any, headers map[string][]s
 			aligned = alignmentBetween(fromDomain, domain, mode)
 		}
 		sig := SeedDKIMAlignment{
-			Domain:     domain,
-			Selector:   selector,
-			Valid:      validKnown && valid,
-			ValidKnown: validKnown,
-			Failed:     failed,
-			Error:      errText,
-			Aligned:    aligned,
+			Domain:             domain,
+			Selector:           selector,
+			Valid:              validKnown && valid,
+			ValidKnown:         validKnown,
+			Failed:             failed,
+			Error:              errText,
+			Aligned:            aligned,
+			DomainFromHeader:   domainFromHeader,
+			SelectorFromHeader: selectorFromHeader,
 		}
-		sig.Why = dkimAlignmentWhy(fromDomain, sig)
+		sig.Why = dkimAlignmentWhy(fromDomain, sig, mode)
 		out = append(out, sig)
 	}
 	return out
 }
 
-func dkimAlignmentWhy(fromDomain string, sig SeedDKIMAlignment) string {
+func dkimAlignmentWhy(fromDomain string, sig SeedDKIMAlignment, mode AlignmentMode) string {
 	if sig.Aligned != AlignNotAligned || sig.Domain == "" {
 		return ""
 	}
-	return fmt.Sprintf(
-		"DKIM signed by %s, which doesn't match From %s. Sign with your own domain, or set a custom return path.",
+	why := fmt.Sprintf(
+		"DKIM signed by %s, which doesn't match From %s. Sign with your From domain, or use a DKIM key for that domain.",
 		sig.Domain,
 		fromDomain,
 	)
+	if mode == AlignmentStrict {
+		why += " Strict alignment requires an exact match of the From domain."
+	}
+	return why
 }
 
 func alignmentBetween(fromDomain, otherDomain string, mode AlignmentMode) AlignState {
@@ -289,6 +317,17 @@ func dmarcLookupFailed(dmarc map[string]any) bool {
 	if result == "none" && strings.TrimSpace(stringField(dmarc, "error")) != "" {
 		return true
 	}
+	if details, ok := dmarc["details"].([]any); ok {
+		for _, item := range details {
+			detail, ok := item.(map[string]any)
+			if !ok {
+				continue
+			}
+			if strings.TrimSpace(stringField(detail, "error")) != "" {
+				return true
+			}
+		}
+	}
 	return false
 }
 
@@ -338,8 +377,33 @@ func defaultComparisonLabel() string {
 	return "No DMARC record found, so relaxed alignment (organizational domain) is used."
 }
 
+func dmarcUnrecognizedAlignmentLabel() string {
+	return "DMARC record found, alignment setting not recognized, so relaxed alignment is used."
+}
+
 func dmarcLookupFailedLabel() string {
 	return "DMARC lookup failed, alignment mode unknown"
+}
+
+func fromDomainPresentation(address string) (canonical, unicodeLabel string) {
+	raw := domainFromAddress(address)
+	if raw == "" {
+		return "", ""
+	}
+	ascii, err := idna.ToASCII(raw)
+	if err != nil {
+		return raw, ""
+	}
+	canonical = strings.Trim(strings.ToLower(ascii), ".")
+	uni, err := idna.ToUnicode(canonical)
+	if err != nil {
+		return canonical, ""
+	}
+	uni = strings.Trim(uni, ".")
+	if !strings.EqualFold(uni, canonical) {
+		unicodeLabel = uni
+	}
+	return canonical, unicodeLabel
 }
 
 func domainFromAddress(address string) string {
