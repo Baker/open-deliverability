@@ -405,7 +405,7 @@ func TestDomainDNSHealthMXNoDataFallbackUnknownOnTimeout(t *testing.T) {
 	if row.Checks.V.MX.Fallback == nil || row.Checks.V.MX.Fallback.A.State != models.FallbackFamilyUnchecked {
 		t.Fatalf("fallback = %#v", row.Checks.V.MX.Fallback)
 	}
-	client.ActingAs(&user).Get("/monitored-domains/" + itoa(domain.ID)).AssertOK().AssertInertia("Monitors/Show").
+	client.ActingAs(&user).Get("/monitored-domains/"+itoa(domain.ID)).AssertOK().AssertInertia("Monitors/Show").
 		AssertProp("dns_health.checks.mx.fallback.a.state", "unchecked")
 }
 

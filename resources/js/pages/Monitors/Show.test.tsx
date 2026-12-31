@@ -223,7 +223,7 @@ describe('dns health', () => {
             },
         });
 
-        expect(html).toContain("mail can&#x27;t be delivered");
+        expect(html).toContain('mail can&#x27;t be delivered');
     });
 
     it('shows unrecognized none copy', () => {
