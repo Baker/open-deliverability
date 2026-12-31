@@ -303,10 +303,11 @@ func TestSeedLinkBlocklistJobStubResolverListings(t *testing.T) {
 	zen := enableBlocklist(t, client, "zen.spamhaus.org", "ipv4")
 	uce2 := enableBlocklist(t, client, "dnsbl-2.uceprotect.net", "ipv4")
 	inval := enableBlocklist(t, client, "uri.invaluement.com", "domain")
+	sem := enableBlocklist(t, client, "uribl.spameatingmonkey.net", "domain")
 	fmb := enableBlocklist(t, client, "bl.fmb.la", "domain")
 	dbl := enableBlocklist(t, client, "dbl.spamhaus.org", "domain")
 
-	_, team := member(client, false)
+	user, team := member(client, false)
 	address := models.SeedAddress{TeamID: team.ID, Address: "job-stub@seed.test", Active: true}
 	if err := model.Create(client.Context(), &address); err != nil {
 		t.Fatal(err)
@@ -316,7 +317,7 @@ func TestSeedLinkBlocklistJobStubResolverListings(t *testing.T) {
 		LinkHosts: &models.SeedLinkHosts{Hosts: []models.SeedLinkHost{
 			{Host: "203.0.113.31", Count: 1, IsIP: true},
 			{Host: "203.0.113.32", Count: 1, IsIP: true},
-			{Host: "stub-listed.example", Count: 1},
+			{Host: "stub-sem.example", Count: 1},
 			{Host: "stub-inval.example", Count: 1},
 			{Host: "stub-fmb.example", Count: 1},
 			{Host: "stub-dbl-bad.example", Count: 1},
@@ -344,6 +345,14 @@ func TestSeedLinkBlocklistJobStubResolverListings(t *testing.T) {
 	add("ipv4", zen.Zone, "203.0.113.31", "127.0.0.4")
 	add("ipv4", zen.Zone, "203.0.113.32", "127.0.0.3")
 	add("ipv4", uce2.Zone, "203.0.113.31", "127.0.0.2")
+	add("domain", sem.Zone, "stub-sem.example", "127.0.0.2")
+	for _, list := range []*models.Blocklist{dbl, fmb, inval} {
+		q, err := dnsbl.Host("domain", list.Zone, "stub-sem.example")
+		if err != nil {
+			t.Fatal(err)
+		}
+		stub[q] = nil
+	}
 	add("domain", inval.Zone, "stub-inval.example", "127.0.0.2")
 	add("domain", fmb.Zone, "stub-fmb.example", "127.0.0.2")
 	add("domain", dbl.Zone, "stub-dbl-bad.example", "127.0.1.99")
@@ -351,7 +360,7 @@ func TestSeedLinkBlocklistJobStubResolverListings(t *testing.T) {
 	client.Attempt(jobs.CheckSeedLinkBlocklists{SeedTestID: test.ID}).AssertSucceeded()
 
 	byZone := map[string]int64{
-		zen.Zone: zen.ID, uce2.Zone: uce2.ID, inval.Zone: inval.ID, fmb.Zone: fmb.ID, dbl.Zone: dbl.ID,
+		zen.Zone: zen.ID, uce2.Zone: uce2.ID, inval.Zone: inval.ID, sem.Zone: sem.ID, fmb.Zone: fmb.ID, dbl.Zone: dbl.ID,
 	}
 	assertListing := func(host, zone, wantStatus, wantCode string) {
 		t.Helper()
@@ -373,9 +382,15 @@ func TestSeedLinkBlocklistJobStubResolverListings(t *testing.T) {
 	assertListing("203.0.113.31", zen.Zone, dnsbl.Listed, "127.0.0.4")
 	assertListing("203.0.113.32", zen.Zone, dnsbl.Listed, "127.0.0.3")
 	assertListing("203.0.113.31", uce2.Zone, dnsbl.Listed, "127.0.0.2")
+	assertListing("stub-sem.example", sem.Zone, dnsbl.Listed, "127.0.0.2")
 	assertListing("stub-inval.example", inval.Zone, dnsbl.Listed, "127.0.0.2")
 	assertListing("stub-fmb.example", fmb.Zone, dnsbl.Listed, "127.0.0.2")
 	assertListing("stub-dbl-bad.example", dbl.Zone, dnsbl.Error, "127.0.1.99")
+
+	client.ActingAs(&user).Get("/seed-tests/"+itoa(test.ID)).AssertOK().
+		AssertProp("link_blocklists.hosts.2.status", "listed").
+		AssertProp("link_blocklists.hosts.2.listings.0.return_code", "127.0.0.2").
+		AssertProp("link_blocklists.hosts.2.listings.0.meaning", "127.0.0.2")
 }
 
 func TestInboundWebhookRetriesLinkBlocklistEnqueue(t *testing.T) {
