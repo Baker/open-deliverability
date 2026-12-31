@@ -3,6 +3,7 @@ package actions
 import (
 	"context"
 	"fmt"
+	"log/slog"
 	"sync"
 	"time"
 
@@ -38,6 +39,7 @@ func checkTarget(ctx context.Context, kind, target string, parent any) error {
 	results := queryLists(ctx, kind, target, lists)
 	now := date.Now(ctx)
 	statuses := make([]string, 0, len(results))
+	newChecks := make(map[int64]int64, len(results))
 	for _, result := range results {
 		statuses = append(statuses, result.outcome.Status)
 		check := models.BlocklistCheck{
@@ -55,6 +57,14 @@ func checkTarget(ctx context.Context, kind, target string, parent any) error {
 		}
 		if err := createCheck(ctx, parent, &check); err != nil {
 			return err
+		}
+		newChecks[result.list.ID] = check.ID
+	}
+
+	targetType, targetID, ok := blocklistTarget(parent)
+	if ok {
+		if err := SyncListingEvents(ctx, targetType, targetID, newChecks); err != nil {
+			slog.ErrorContext(ctx, "Listing event sync failed.", "target_type", targetType, "target_id", targetID, "error", err)
 		}
 	}
 
@@ -205,6 +215,17 @@ func queryZoneText(zone *crypt.Encrypted[string]) string {
 		return ""
 	}
 	return zone.Value
+}
+
+func blocklistTarget(parent any) (targetType string, targetID int64, ok bool) {
+	switch record := parent.(type) {
+	case *models.MonitoredIP:
+		return record.MorphName(), record.ID, true
+	case *models.MonitoredDomain:
+		return record.MorphName(), record.ID, true
+	default:
+		return "", 0, false
+	}
 }
 
 func createCheck(ctx context.Context, parent any, check *models.BlocklistCheck) error {
