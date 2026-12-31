@@ -1,8 +1,10 @@
 package actions
 
 import (
+	"fmt"
 	"strings"
 	"testing"
+	"unicode/utf8"
 )
 
 func passAuthDKIM(headersSigned []any) map[string]any {
@@ -153,7 +155,7 @@ func TestDiagnoseSeedUnsubscribeDKIMMixedCaseHeadersSigned(t *testing.T) {
 	}
 }
 
-func TestDiagnoseSeedUnsubscribeFailedDKIMSigningBothStillWarns(t *testing.T) {
+func TestDiagnoseSeedUnsubscribeDKIMNoPassingSignature(t *testing.T) {
 	headers := map[string][]string{
 		"List-Unsubscribe":      {"<https://example.com/unsub>"},
 		"List-Unsubscribe-Post": {"List-Unsubscribe=One-Click"},
@@ -173,8 +175,54 @@ func TestDiagnoseSeedUnsubscribeFailedDKIMSigningBothStillWarns(t *testing.T) {
 		},
 	}
 	out := DiagnoseSeedUnsubscribe(headers, auth, true)
-	if out.WarningCode != "dkim_unsigned" {
-		t.Fatalf("expected dkim_unsigned, got %+v", out)
+	if out.WarningCode != "dkim_no_passing" {
+		t.Fatalf("expected dkim_no_passing, got %+v", out)
+	}
+}
+
+func TestDiagnoseSeedUnsubscribeDKIMHeadersSignedNotRecordedNeutral(t *testing.T) {
+	headers := map[string][]string{
+		"List-Unsubscribe":      {"<https://example.com/unsub>"},
+		"List-Unsubscribe-Post": {"List-Unsubscribe=One-Click"},
+	}
+	auth := map[string]any{
+		"dkim": map[string]any{
+			"details": []any{
+				map[string]any{"valid": true, "domain": "example.com"},
+			},
+		},
+	}
+	out := DiagnoseSeedUnsubscribe(headers, auth, true)
+	if out.Status != UnsubscribeStatusUnknown || out.Label != "One-click headers present" {
+		t.Fatalf("got %+v", out)
+	}
+	if out.WarningCode != "" {
+		t.Fatal("neutral should not warn")
+	}
+}
+
+func TestDiagnoseSeedUnsubscribeTooManyStoredHeadersNeutral(t *testing.T) {
+	headers := map[string][]string{}
+	for i := 0; i < seedStoredHeaderNamesCap; i++ {
+		headers[fmt.Sprintf("X-Header-%d", i)] = []string{"1"}
+	}
+	out := DiagnoseSeedUnsubscribe(headers, nil, true)
+	if out.Status != UnsubscribeStatusUnknown || !strings.Contains(out.Message, "too many headers") {
+		t.Fatalf("got %+v", out)
+	}
+}
+
+func TestDiagnoseSeedUnsubscribeClippedListValueNeutral(t *testing.T) {
+	suffix := "<https://ex.com"
+	prefixLen := seedStoredHeaderValueRunesCap - utf8.RuneCountInString(suffix)
+	clipped := strings.Repeat("x", prefixLen) + suffix
+	if utf8.RuneCountInString(clipped) != seedStoredHeaderValueRunesCap {
+		t.Fatalf("rune len = %d", utf8.RuneCountInString(clipped))
+	}
+	headers := map[string][]string{"List-Unsubscribe": {clipped}}
+	out := DiagnoseSeedUnsubscribe(headers, nil, true)
+	if out.Status != UnsubscribeStatusUnknown || !strings.Contains(out.Message, "clipped") {
+		t.Fatalf("got %+v", out)
 	}
 }
 

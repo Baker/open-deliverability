@@ -158,7 +158,40 @@ func TestSeedShowUnsubscribeFailedDKIMStillWarns(t *testing.T) {
 		"List-Unsubscribe-Post": {"List-Unsubscribe=One-Click"},
 	}, auth)
 	client.ActingAs(&user).Get("/seed-tests/"+itoa(test.ID)).AssertOK().
-		AssertProp("unsubscribe_check.warning_code", "dkim_unsigned")
+		AssertProp("unsubscribe_check.warning_code", "dkim_no_passing")
+}
+
+func TestSeedShowUnsubscribeDKIMHeadersSignedUnknownNeutral(t *testing.T) {
+	client := tests.New(t)
+	user, team := member(client, false)
+	auth := map[string]any{
+		"dkim": map[string]any{
+			"details": []any{
+				map[string]any{"valid": true, "domain": "example.com"},
+			},
+		},
+	}
+	test := seedUnsubscribeTest(t, client, user, team, "Unsub dkim unknown", map[string][]string{
+		"List-Unsubscribe":      {"<https://example.com/unsub>"},
+		"List-Unsubscribe-Post": {"List-Unsubscribe=One-Click"},
+	}, auth)
+	client.ActingAs(&user).Get("/seed-tests/"+itoa(test.ID)).AssertOK().
+		AssertProp("unsubscribe_check.status", "unknown").
+		AssertProp("unsubscribe_check.label", "One-click headers present").
+		AssertPropMissing("unsubscribe_check.warning_code")
+}
+
+func TestSeedShowUnsubscribeTooManyHeadersNeutral(t *testing.T) {
+	client := tests.New(t)
+	user, team := member(client, false)
+	headers := map[string][]string{}
+	for i := 0; i < 100; i++ {
+		headers[fmt.Sprintf("Hdr-%d", i)] = []string{"v"}
+	}
+	test := seedUnsubscribeTest(t, client, user, team, "Unsub header cap", headers, map[string]any{})
+	client.ActingAs(&user).Get("/seed-tests/"+itoa(test.ID)).AssertOK().
+		AssertProp("unsubscribe_check.status", "unknown").
+		AssertSee("too many headers")
 }
 
 func TestSeedShowUnsubscribeNotRecorded(t *testing.T) {

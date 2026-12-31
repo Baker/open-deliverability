@@ -1,5 +1,5 @@
 export type SeedUnsubscribeCheckData = {
-    status: 'pass' | 'warning' | 'not_recorded';
+    status: 'pass' | 'warning' | 'not_recorded' | 'unknown';
     label: string;
     warning_code?: string;
     message?: string;
@@ -29,6 +29,13 @@ export function UnsubscribeCheckPanel({ check }: Props) {
                         HTTPS List-Unsubscribe URL, List-Unsubscribe-Post one-click header, and a passing DKIM signature
                         covering both headers.
                     </p>
+                </div>
+            )}
+
+            {check.status === 'unknown' && (
+                <div className="mt-3 rounded-md border border-stone-200 bg-white px-3 py-2 text-sm text-stone-800 dark:border-stone-700 dark:bg-stone-900 dark:text-stone-200">
+                    <p className="font-medium">{check.label}</p>
+                    {check.message && <p className="mt-1 text-stone-600 dark:text-stone-300">{check.message}</p>}
                 </div>
             )}
 

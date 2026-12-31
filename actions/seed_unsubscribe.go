@@ -3,15 +3,21 @@ package actions
 import (
 	"fmt"
 	"strings"
+	"unicode/utf8"
 )
 
 const (
 	UnsubscribeStatusPass        = "pass"
 	UnsubscribeStatusWarning     = "warning"
 	UnsubscribeStatusNotRecorded = "not_recorded"
+	UnsubscribeStatusUnknown     = "unknown"
 	UnsubscribeOneClickPostValue = "List-Unsubscribe=One-Click"
 	unsubscribeBulkSenderNote    = "Gmail and Yahoo require a one-click unsubscribe (RFC 8058) for bulk senders who deliver 5,000 or more messages per day."
 	unsubscribeRFC8058Next       = "RFC 8058: add a List-Unsubscribe header with an HTTPS URL in angle brackets, and List-Unsubscribe-Post: List-Unsubscribe=One-Click, with both headers included in a passing DKIM signature."
+
+	// Mirror actions/seeds.go clip limits without importing clip behavior.
+	seedStoredHeaderNamesCap      = 100
+	seedStoredHeaderValueRunesCap = 2000
 )
 
 // SeedUnsubscribeCheck is the List-Unsubscribe / one-click diagnosis for a seed test.
@@ -49,7 +55,20 @@ func DiagnoseSeedUnsubscribe(headers map[string][]string, auth map[string]any, h
 	postValues := headerValuesCI(headers, "List-Unsubscribe-Post")
 
 	if len(listValues) == 0 {
+		if storedHeaderNamesAtCap(headers) {
+			return neutralUnsubscribe(
+				"Couldn't check",
+				"Couldn't check: too many headers were stored to be sure.",
+			)
+		}
 		return warnUnsubscribe("absent", "List-Unsubscribe is missing.", absentNextStep())
+	}
+
+	if listUnsubscribeValuePossiblyClipped(listValues) {
+		return neutralUnsubscribe(
+			"Couldn't check",
+			"Couldn't check: the stored List-Unsubscribe value may have been clipped.",
+		)
 	}
 
 	uris := parseAngleBracketURIs(listValues)
@@ -76,17 +95,48 @@ func DiagnoseSeedUnsubscribe(headers map[string][]string, auth map[string]any, h
 		)
 	}
 
-	if missing := dkimUnsignedUnsubscribeHeaders(auth, "List-Unsubscribe", "List-Unsubscribe-Post"); len(missing) > 0 {
+	switch cov, missing := evaluateDKIMUnsubscribeCoverage(auth, "List-Unsubscribe", "List-Unsubscribe-Post"); cov {
+	case dkimCoveragePass:
+		return SeedUnsubscribeCheck{
+			Status: UnsubscribeStatusPass,
+			Label:  "One-click unsubscribe",
+		}
+	case dkimCoverageNoPassingSig:
+		return warnUnsubscribe(
+			"dkim_no_passing",
+			"No passing DKIM signature, so the one-click headers aren't signed.",
+			dkimNoPassingNextStep(),
+		)
+	case dkimCoverageHeadersSignedUnknown:
+		return neutralUnsubscribe(
+			"One-click headers present",
+			"Couldn't confirm DKIM covers them (signed header list not recorded for this test).",
+		)
+	case dkimCoverageUnsigned:
 		msg := fmt.Sprintf(
 			"One-click headers are present, but a passing DKIM signature does not cover %s.",
 			strings.Join(missing, " and "),
 		)
 		return warnUnsubscribe("dkim_unsigned", msg, dkimUnsignedNextStep(missing))
+	default:
+		return neutralUnsubscribe("One-click headers present", "Couldn't confirm DKIM covers them.")
 	}
+}
 
+type dkimUnsubscribeCoverage int
+
+const (
+	dkimCoveragePass dkimUnsubscribeCoverage = iota
+	dkimCoverageNoPassingSig
+	dkimCoverageHeadersSignedUnknown
+	dkimCoverageUnsigned
+)
+
+func neutralUnsubscribe(label, message string) SeedUnsubscribeCheck {
 	return SeedUnsubscribeCheck{
-		Status: UnsubscribeStatusPass,
-		Label:  "One-click unsubscribe",
+		Status:  UnsubscribeStatusUnknown,
+		Label:   label,
+		Message: message,
 	}
 }
 
@@ -120,6 +170,10 @@ func missingOneClickNextStep() string {
 	return "RFC 8058: send List-Unsubscribe-Post: List-Unsubscribe=One-Click alongside the HTTPS List-Unsubscribe URL. " + unsubscribeBulkSenderNote
 }
 
+func dkimNoPassingNextStep() string {
+	return "RFC 8058: sign the message with a DKIM signature that verifies (pass) and includes List-Unsubscribe and List-Unsubscribe-Post in the h= tag. " + unsubscribeBulkSenderNote
+}
+
 func dkimUnsignedNextStep(missing []string) string {
 	which := strings.Join(missing, " and ")
 	return fmt.Sprintf(
@@ -127,6 +181,22 @@ func dkimUnsignedNextStep(missing []string) string {
 		which,
 		unsubscribeBulkSenderNote,
 	)
+}
+
+func storedHeaderNamesAtCap(headers map[string][]string) bool {
+	return len(headers) >= seedStoredHeaderNamesCap
+}
+
+func listUnsubscribeValuePossiblyClipped(values []string) bool {
+	for _, value := range values {
+		if utf8.RuneCountInString(value) != seedStoredHeaderValueRunesCap {
+			continue
+		}
+		if strings.Contains(value, "<") && !strings.Contains(value, ">") {
+			return true
+		}
+	}
+	return false
 }
 
 func headerValuesCI(headers map[string][]string, name string) []string {
@@ -191,32 +261,41 @@ func listUnsubscribePostOneClick(values []string) bool {
 	return false
 }
 
-func dkimUnsignedUnsubscribeHeaders(auth map[string]any, required ...string) []string {
-	signed := passingDKIMHeadersSigned(auth)
-	if len(signed) == 0 {
-		return required
+func evaluateDKIMUnsubscribeCoverage(auth map[string]any, required ...string) (dkimUnsubscribeCoverage, []string) {
+	passing := passingDKIMDetails(auth)
+	if len(passing) == 0 {
+		return dkimCoverageNoPassingSig, nil
 	}
-	want := make(map[string]struct{}, len(required))
-	for _, name := range required {
-		want[strings.ToLower(name)] = struct{}{}
-	}
-	covered := map[string]struct{}{}
-	for name := range signed {
-		if _, ok := want[name]; ok {
-			covered[name] = struct{}{}
+
+	recorded := false
+	signed := map[string]struct{}{}
+	for _, detail := range passing {
+		if dkimDetailHasHeadersSignedKey(detail) {
+			recorded = true
+		}
+		for _, raw := range dkimDetailHeadersSigned(detail) {
+			signed[strings.ToLower(strings.TrimSpace(raw))] = struct{}{}
 		}
 	}
+
+	if !recorded {
+		return dkimCoverageHeadersSignedUnknown, nil
+	}
+
 	var missing []string
 	for _, name := range required {
-		if _, ok := covered[strings.ToLower(name)]; !ok {
+		if _, ok := signed[strings.ToLower(name)]; !ok {
 			missing = append(missing, name)
 		}
 	}
-	return missing
+	if len(missing) > 0 {
+		return dkimCoverageUnsigned, missing
+	}
+	return dkimCoveragePass, nil
 }
 
-func passingDKIMHeadersSigned(auth map[string]any) map[string]struct{} {
-	out := map[string]struct{}{}
+func passingDKIMDetails(auth map[string]any) []map[string]any {
+	var out []map[string]any
 	if auth == nil {
 		return out
 	}
@@ -235,20 +314,17 @@ func passingDKIMHeadersSigned(auth map[string]any) map[string]struct{} {
 		}
 		valid, validKnown := boolField(detail, "valid")
 		errText := strings.TrimSpace(stringField(detail, "error"))
-		if errText != "" || (validKnown && !valid) {
+		if errText != "" || (validKnown && !valid) || !validKnown {
 			continue
 		}
-		if validKnown && !valid {
-			continue
-		}
-		if !validKnown {
-			continue
-		}
-		for _, raw := range dkimDetailHeadersSigned(detail) {
-			out[strings.ToLower(strings.TrimSpace(raw))] = struct{}{}
-		}
+		out = append(out, detail)
 	}
 	return out
+}
+
+func dkimDetailHasHeadersSignedKey(detail map[string]any) bool {
+	raw, ok := detail["headers_signed"]
+	return ok && raw != nil
 }
 
 func dkimDetailHeadersSigned(detail map[string]any) []string {

@@ -61,6 +61,14 @@ func (*DevUnsubscribeS6Demo) Run(ctx context.Context, c *console.Console) error 
 			auth:    map[string]any{},
 		},
 		{
+			key: "dkim_headers_unknown", subject: demoUnsubDKIMUnknownSubject,
+			headers: map[string][]string{
+				"List-Unsubscribe":      {"<https://example.com/unsub>"},
+				"List-Unsubscribe-Post": {"List-Unsubscribe=One-Click"},
+			},
+			auth: demoUnsubDKIMUnknownAuth(),
+		},
+		{
 			key: "dkim_unsigned", subject: demoUnsubDKIMUnsignedSubject,
 			headers: map[string][]string{
 				"List-Unsubscribe":      {"<https://example.com/unsub>"},
@@ -98,6 +106,7 @@ const (
 	demoUnsubMailtoSubject       = "S6 demo — mailto only"
 	demoUnsubHTTPSubject         = "S6 demo — http only"
 	demoUnsubNoPostSubject       = "S6 demo — no one-click post"
+	demoUnsubDKIMUnknownSubject  = "S6 demo — dkim headers unknown"
 	demoUnsubDKIMUnsignedSubject = "S6 demo — dkim unsigned"
 	demoUnsubNotRecordedSubject  = "S6 demo — not recorded"
 )
@@ -111,6 +120,16 @@ func demoUnsubPassAuth() map[string]any {
 					"domain":         "example.com",
 					"headers_signed": []any{"from", "list-unsubscribe", "list-unsubscribe-post"},
 				},
+			},
+		},
+	}
+}
+
+func demoUnsubDKIMUnknownAuth() map[string]any {
+	return map[string]any{
+		"dkim": map[string]any{
+			"details": []any{
+				map[string]any{"valid": true, "domain": "example.com"},
 			},
 		},
 	}

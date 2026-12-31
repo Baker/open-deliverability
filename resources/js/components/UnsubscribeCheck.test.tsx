@@ -22,6 +22,20 @@ describe('UnsubscribeCheckPanel', () => {
         expect(html).toContain('List-Unsubscribe-Post');
     });
 
+    it('renders unknown neutral state', () => {
+        const html = renderToStaticMarkup(
+            <UnsubscribeCheckPanel
+                check={{
+                    status: 'unknown',
+                    label: 'One-click headers present',
+                    message: "Couldn't confirm DKIM covers them (signed header list not recorded for this test).",
+                }}
+            />,
+        );
+        expect(html).toContain('One-click headers present');
+        expect(html).not.toContain('RFC 8058');
+    });
+
     it('renders warning with message and next step', () => {
         const html = renderToStaticMarkup(
             <UnsubscribeCheckPanel

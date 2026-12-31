@@ -58,7 +58,8 @@ function readVerifyState(home) {
 }
 
 function parseS6Ids(stdout) {
-    const keys = 'pass|absent|malformed|mailto_only|http_only|no_one_click|dkim_unsigned|not_recorded';
+    const keys =
+        'pass|absent|malformed|mailto_only|http_only|no_one_click|dkim_headers_unknown|dkim_unsigned|not_recorded';
     const ids = {};
     for (const line of stdout.split('\n')) {
         const match = line.trim().match(new RegExp(`^(${keys})=(\\d+)`));
@@ -168,6 +169,7 @@ const shots = [
     ['mailto_only', 'mailto-only'],
     ['http_only', 'http-only'],
     ['no_one_click', 'no-one-click'],
+    ['dkim_headers_unknown', 'dkim-headers-unknown'],
     ['dkim_unsigned', 'dkim-not-signed'],
     ['not_recorded', 'not-recorded'],
 ];
