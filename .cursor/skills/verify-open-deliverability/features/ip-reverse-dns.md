@@ -1,6 +1,6 @@
 # IP reverse DNS (PTR / FCrDNS)
 
-IP monitors show a Reverse DNS section with the latest PTR and forward-confirmed reverse DNS outcome: confirmed PTR, missing PTR, mismatch with forward detail, lookup errors, skipped non-public sending addresses, and incomplete checks when more than ten PTR names exist. Checks run on the 30-minute sweep and when the user chooses Check now on an IP.
+IP monitors show a Reverse DNS section with the latest PTR and forward-confirmed reverse DNS outcome: confirmed PTR, missing PTR, mismatch with forward detail, **partial_no_match** when only the first ten PTR names were checked and none match (unchecked names may still confirm), lookup errors, skipped non-public sending addresses, and truncated lists with unchecked-name chips. Checks run on the 30-minute sweep and when the user chooses Check now on an IP.
 
 ## Sub-features
 

@@ -40,7 +40,11 @@ func TestForwardConfirmedReverseDNSSkipsAdditionalSpecialRanges(t *testing.T) {
 	}{
 		{"3fff::1", "documentation"},
 		{"100::1", "reserved"},
-		{"fec0::1", "reserved"},
+		{"fec0::1", "non-public"},
+		{"::ffff:93.184.216.20", "reserved"},
+		{"64:ff9b:1::1", "reserved"},
+		{"2001:10::1", "reserved"},
+		{"5f00::1", "reserved"},
 		{"::192.0.2.1", "reserved"},
 		{"192.0.0.5", "reserved"},
 		{"192.88.99.1", "reserved"},

@@ -95,19 +95,37 @@ const expects = {
     'never-checked': ['No reverse DNS check yet. Choose Check now to run one.'],
     mismatch: ['does not match this IP'],
     'mismatch-ipv6': ['does not match this IP'],
-    'partial-truncated-error': [
-        'does not match this IP',
-        'We checked these PTR names',
+    'partial-no-match-ipv4': [
+        'No match in the first 10 PTR names',
+        'Only the first 10 PTR names were checked, and none resolves back to this IP',
+        '2 more names were not checked.',
+        'The names under "We did not check" might still match this IP',
         'ptr-v4-10.example.com',
-        'Check again after removing unused PTR records',
+        'We did not check',
     ],
-    'partial-truncated-confirmed': ['Reverse DNS confirmed', 'We checked these PTR names', 'resolves to'],
-    'partial-truncated-error-ipv6': [
-        'does not match this IP',
-        'We checked these PTR names',
-        'Check again after removing unused PTR records',
+    'partial-truncated-confirmed': [
+        'Reverse DNS confirmed',
+        'We checked the first 10 PTR names',
+        'We did not check',
+        'resolves to',
     ],
-    'partial-truncated-confirmed-ipv6': ['Reverse DNS confirmed', 'We checked these PTR names'],
+    'partial-no-match-ipv6': [
+        'No match in the first 10 PTR names',
+        'Only the first 10 PTR names were checked, and none resolves back to this IP',
+        '2 more names were not checked.',
+        'The names under "We did not check" might still match this IP',
+        'ptr-v6-10.example.com',
+        'We did not check',
+    ],
+    'skipped-64ff9b-ipv6': ['Not checked: not a public sending IP', 'reserved address'],
+    'skipped-fec0-ipv6': ['Not checked: not a public sending IP', "isn't a public sending IP"],
+    'partial-truncated-confirmed-ipv6': [
+        'Reverse DNS confirmed',
+        'We checked the first 10 PTR names',
+        'We did not check',
+    ],
+    'skipped-ipv4-mapped': ['Not checked: not a public sending IP', 'reserved address'],
+    'legacy-forward-missing-outcome': ['not recorded', 'Check now to refresh'],
     'root-ptr-mismatch': ['DNS root', 'mailbox providers'],
     'root-ptr-with-confirm': ['Reverse DNS confirmed', 'DNS root', 'mail-root-ok.example.com'],
     'skipped-broadcast': ["broadcast address, which can't send mail"],
@@ -123,7 +141,6 @@ const expects = {
     ],
     'aaaa-only-ipv4': ['has no IPv4 (A) address', 'aaaa-only.example.com'],
     'a-only-ipv6': ['has no IPv6 (AAAA) address', 'a-only.example.com'],
-    'ipv4-mapped': ['93.184.216.20', 'mail-mapped.example.com'],
     error: ["We'll retry on the next check"],
     'error-ipv6': ["We'll retry on the next check"],
 };
@@ -135,13 +152,34 @@ async function shot(page, baseUrl, ipId, outPath, sceneFile, expectHeading) {
         await page.getByRole('heading', { name: expectHeading, level: 1 }).waitFor();
     }
     for (const needle of expects[sceneFile] ?? []) {
-        await page.waitForFunction((n) => document.body.innerText.includes(n), needle, { timeout: 15000 });
+        try {
+            await page.waitForFunction((n) => document.body.innerText.includes(n), needle, { timeout: 15000 });
+        } catch (err) {
+            throw new Error(`scene ${sceneFile} missing text ${JSON.stringify(needle)}: ${err.message}`);
+        }
     }
+    await page.evaluate(() => {
+        const el = document.querySelector('.flex-1.overflow-y-auto');
+        if (el instanceof HTMLElement) {
+            el.style.overflow = 'visible';
+            el.style.maxHeight = 'none';
+            el.style.height = 'auto';
+        }
+    });
     await page.screenshot({ path: outPath, fullPage: true });
 }
 
 async function main() {
-    const scenes = loadScenes();
+    let scenes = loadScenes();
+    const only = process.env.M4_SCENES?.split(',')
+        .map((s) => s.trim())
+        .filter(Boolean);
+    if (only?.length) {
+        scenes = scenes.filter((s) => only.includes(s.file));
+        if (scenes.length === 0) {
+            throw new Error(`M4_SCENES matched no scenes: ${process.env.M4_SCENES}`);
+        }
+    }
     const latest = readLatest();
     const dbPath = latest.database;
     const baseUrl = latest.url;
@@ -152,7 +190,7 @@ async function main() {
         for (const width of [1280, 390]) {
             const suffix = width === 390 ? '-mobile-390' : '-desktop';
             const context = await browser.newContext({
-                viewport: { width, height: width === 390 ? 844 : 800 },
+                viewport: { width, height: width === 390 ? 2800 : 800 },
             });
             const page = await context.newPage();
             await login(page, baseUrl);
@@ -160,7 +198,7 @@ async function main() {
             for (const scene of scenes) {
                 const ipId = await ensureIp(dbPath, scene.ip);
                 await seedRow(dbPath, ipId, scene.row ?? null);
-                const expectHeading = scene.file === 'ipv4-mapped' ? '93.184.216.20' : undefined;
+                const expectHeading = undefined;
                 await shot(
                     page,
                     baseUrl,

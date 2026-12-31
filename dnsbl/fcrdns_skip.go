@@ -14,6 +14,9 @@ import "net/netip"
 //   - RFC 3879: fec0::/10 deprecated site-local
 //   - RFC 4291: ::/96 deprecated IPv4-compatible (excluding :: and ::1, handled as unspecified/loopback)
 func fcrdnsSkipKind(addr netip.Addr) (kind string, skip bool) {
+	if isIPv4MappedPrefix(addr) {
+		return "reserved", true
+	}
 	addr = addr.Unmap()
 	if !addr.IsValid() || addr.IsUnspecified() {
 		return "unspecified", true
@@ -57,23 +60,57 @@ func fcrdnsSkipKind(addr netip.Addr) (kind string, skip bool) {
 		return "private", true
 	}
 	if addr.Is6() {
+		if isIPv6WellKnownPrefix(addr) {
+			return "reserved", true
+		}
 		if isIPv6Documentation(addr) || isIPv6Documentation3fff(addr) {
 			return "documentation", true
 		}
 		if isIPv6Benchmarking(addr) {
 			return "benchmarking", true
 		}
-		if isIPv6Discard(addr) {
+		if isIPv6Discard(addr) || isIPv6ExtendedDiscard(addr) {
+			return "reserved", true
+		}
+		if isIPv6ORCHID(addr) {
+			return "reserved", true
+		}
+		if isIPv6SegmentRouting(addr) {
 			return "reserved", true
 		}
 		if isIPv6SiteLocal(addr) {
-			return "reserved", true
+			return "non-public", true
 		}
 		if isIPv6IPv4CompatibleDeprecated(addr) {
 			return "reserved", true
 		}
 	}
 	return "", false
+}
+
+func isIPv4MappedPrefix(addr netip.Addr) bool {
+	// IPv4-mapped IPv6 (::ffff:x.x.x.x). RFC 6890 documents this as ::ffff:0:0/96.
+	return addr.Is4In6()
+}
+
+func isIPv6WellKnownPrefix(addr netip.Addr) bool {
+	prefix, err := netip.ParsePrefix("64:ff9b:1::/48")
+	return err == nil && prefix.Contains(addr)
+}
+
+func isIPv6ExtendedDiscard(addr netip.Addr) bool {
+	prefix, err := netip.ParsePrefix("100:0:0:1::/64")
+	return err == nil && prefix.Contains(addr)
+}
+
+func isIPv6ORCHID(addr netip.Addr) bool {
+	prefix, err := netip.ParsePrefix("2001:10::/28")
+	return err == nil && prefix.Contains(addr)
+}
+
+func isIPv6SegmentRouting(addr netip.Addr) bool {
+	prefix, err := netip.ParsePrefix("5f00::/16")
+	return err == nil && prefix.Contains(addr)
 }
 
 func isIPv4Benchmarking(addr netip.Addr) bool {
