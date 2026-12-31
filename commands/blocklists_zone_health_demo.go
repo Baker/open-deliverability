@@ -29,13 +29,13 @@ func (*BlocklistsZoneHealthDemo) Run(ctx context.Context, c *console.Console) er
 	now := date.Now(ctx)
 	stale := now.Add(-3 * time.Hour)
 	type row struct {
-		zone      string
-		kind      string
-		status    string
-		reason    *string
-		skip      bool
-		off       bool
-		testedAt  *time.Time
+		zone     string
+		kind     string
+		status   string
+		reason   *string
+		skip     bool
+		off      bool
+		testedAt *time.Time
 	}
 	clean := models.ZoneHealthReasonClean
 	timeout := models.ZoneHealthReasonTimeout
