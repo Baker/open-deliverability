@@ -133,6 +133,11 @@ func mxNull(zoneName string, pref uint16) dnsReply {
 	}
 }
 
+func stubHealthyMX(stub *seedDNSStub, domain string) {
+	host := "mx." + strings.TrimSuffix(domain, ".")
+	stub.set(zone(domain), dns.TypeMX, mxHost(domain, host, 10))
+}
+
 func mxHost(zoneName, host string, pref uint16) dnsReply {
 	z := zone(zoneName)
 	return dnsReply{
@@ -183,7 +188,7 @@ func main() {
 	staleAt := time.Date(2026, 12, 31, 8, 0, 0, 0, time.UTC)
 	var scenes []scene
 
-	scenes = append(scenes, scene{File: "never-checked", Domain: domainSpec{Domain: "never-checked.example.com", Label: "Never checked"}, SkipInsert: true})
+	scenes = append(scenes, scene{File: "never-checked", Domain: domainSpec{Domain: "never-checked.example.com"}, SkipInsert: true})
 
 	// SPF ok + nested include (same domain)
 	{
@@ -192,15 +197,16 @@ func main() {
 		stub.set(zone("send.spf-ok.example.com"), dns.TypeTXT, txt("send.spf-ok.example.com", "v=spf1 -all"))
 		stub.set(zone("spf-ok.example.com"), dns.TypeMX, mxHost("spf-ok.example.com", "mx.spf-ok.example.com", 10))
 		c := checkWithStub(stub, "spf-ok.example.com")
-		scenes = append(scenes, sceneFromChecks("spf-ok", "spf-ok.example.com", "SPF ok", now, c))
+		scenes = append(scenes, sceneFromChecks("spf-ok", "spf-ok.example.com", "", now, c))
 	}
 
 	{
 		stub := &seedDNSStub{}
 		stub.set(zone("spf-nested.example.com"), dns.TypeTXT, txt("spf-nested.example.com", "v=spf1 include:inner.spf-nested.example.com -all"))
 		stub.set(zone("inner.spf-nested.example.com"), dns.TypeTXT, txt("inner.spf-nested.example.com", "v=spf1 -all"))
+		stubHealthyMX(stub, "spf-nested.example.com")
 		c := checkWithStub(stub, "spf-nested.example.com")
-		scenes = append(scenes, sceneFromChecks("spf-nested-include", "spf-nested.example.com", "SPF nested", now, c))
+		scenes = append(scenes, sceneFromChecks("spf-nested-include", "spf-nested.example.com", "", now, c))
 	}
 
 	for _, spec := range []struct {
@@ -270,8 +276,18 @@ func main() {
 	} {
 		stub := &seedDNSStub{}
 		spec.setup(stub)
+		stubHealthyMX(stub, spec.domain)
 		c := checkWithStub(stub, spec.domain)
-		scenes = append(scenes, sceneFromChecks(spec.file, spec.domain, spec.file, now, c))
+		scenes = append(scenes, sceneFromChecks(spec.file, spec.domain, "", now, c))
+	}
+
+	{
+		stub := &seedDNSStub{}
+		stub.set(zone("spf-redirect.example.com"), dns.TypeTXT, txt("spf-redirect.example.com", "v=spf1 redirect=targets.spf-redirect.example.com"))
+		stub.set(zone("targets.spf-redirect.example.com"), dns.TypeTXT, txt("targets.spf-redirect.example.com", "v=spf1 -all"))
+		stubHealthyMX(stub, "spf-redirect.example.com")
+		c := checkWithStub(stub, "spf-redirect.example.com")
+		scenes = append(scenes, sceneFromChecks("spf-redirect", "spf-redirect.example.com", "", now, c))
 	}
 
 	// SPF error with last good
@@ -287,15 +303,20 @@ func main() {
 		badStub.set(zone("spf-timeout.example.com"), dns.TypeTXT, txt("spf-timeout.example.com", "v=spf1 include:stable.example -all"))
 		next := checkWithStub(badStub, "spf-timeout.example.com")
 		merged := models.MergeDNSHealthChecks(prev, prevAt, next)
-		scenes = append(scenes, sceneFromChecks("spf-error-last-good", "spf-timeout.example.com", "SPF error last good", now, merged))
+		merged.MX = models.DNSHealthMX{
+			Status:  models.MXStatusOK,
+			Records: []models.DNSHealthMXHost{{Host: "mx.spf-timeout.example.com", Priority: 10}},
+		}
+		scenes = append(scenes, sceneFromChecks("spf-error-last-good", "spf-timeout.example.com", "", now, merged))
 	}
 
 	// Stale (old checked_at, still valid checks)
 	{
 		stub := &seedDNSStub{}
 		stub.set(zone("spf-stale.example.com"), dns.TypeTXT, txt("spf-stale.example.com", "v=spf1 ~all"))
+		stubHealthyMX(stub, "spf-stale.example.com")
 		c := checkWithStub(stub, "spf-stale.example.com")
-		scenes = append(scenes, sceneFromChecks("spf-stale", "spf-stale.example.com", "SPF stale", staleAt, c))
+		scenes = append(scenes, sceneFromChecks("spf-stale", "spf-stale.example.com", "", staleAt, c))
 	}
 
 	// MX invalid copy states

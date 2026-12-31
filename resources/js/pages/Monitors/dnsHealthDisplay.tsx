@@ -1,4 +1,5 @@
 import DNSHealthCheckBlock, { dnsUnrecognizedText } from '../../components/DNSHealthCheckBlock';
+import { dnsHealthBadgeTone } from '../../components/Status';
 
 export type DNSHealthMXHost = { host: string; priority: number };
 
@@ -193,14 +194,18 @@ export function spfUnrecognized(spf: DNSHealthSPF): boolean {
     return !spfStatusBadgeLabels[spf.status];
 }
 
-function spfWarningLines(warnings: string[] | undefined): string[] {
+function spfWarningCopy(warnings: string[] | undefined): string[] {
     if (!warnings?.length) return [];
     const lines: string[] = [];
     if (warnings.includes('plus_all')) {
-        lines.push('This record ends with +all, which lets anyone send mail claiming to be from this domain.');
+        lines.push(
+            '+all lets any server send mail as this domain. Change it to -all or ~all so only the hosts you list may send.',
+        );
     }
     if (warnings.includes('question_all')) {
-        lines.push('This record ends with ?all, which is unusually permissive.');
+        lines.push(
+            '?all is unusually permissive. Use ~all or -all if you want receivers to treat unknown senders as suspicious.',
+        );
     }
     if (warnings.includes('no_all')) {
         lines.push('There is no all or redirect, so receivers treat unknown senders as neutral.');
@@ -208,66 +213,143 @@ function spfWarningLines(warnings: string[] | undefined): string[] {
     return lines;
 }
 
+function spfLookupSummary(spf: DNSHealthSPFSnap): string | null {
+    const n = spf.lookup_count;
+    if (n == null || n === 0) {
+        return null;
+    }
+    if (spf.status === 'permerror' && spf.reason === 'too_many_void_lookups') {
+        return null;
+    }
+    if (spf.status === 'permerror' && spf.reason === 'too_many_lookups') {
+        return `This record needs ${n} DNS lookups. SPF allows at most 10, so receivers may reject it.`;
+    }
+    if (spf.status === 'ok' || (spf.status === 'permerror' && spf.reason !== 'too_many_lookups')) {
+        return `This record uses ${n} of 10 allowed DNS lookups.`;
+    }
+    return null;
+}
+
+function spfSyntaxHint(record: string | undefined): string {
+    if (!record) {
+        return 'Fix unknown mechanisms, modifiers, or malformed parts in the SPF record.';
+    }
+    const parts = record.split(/\s+/).filter((p) => p && !/^v=spf1$/i.test(p));
+    for (const part of parts) {
+        if (/^(?:[+\-~?])?all(?::|$)/i.test(part)) {
+            continue;
+        }
+        if (/^(?:[+\-~?])?(ip4|ip6|a|mx|ptr|exists|include)(?::|$)/i.test(part)) {
+            continue;
+        }
+        if (/^(?:redirect|exp)=/i.test(part)) {
+            continue;
+        }
+        const token =
+            part
+                .replace(/^[+\-~?]/, '')
+                .split(':')[0]
+                ?.split('/')[0] ?? part;
+        if (token.length > 0 && token.length < 40 && /^[a-z0-9._%-]+$/i.test(token)) {
+            return `This record uses an unknown or malformed term (${token}). Remove it or fix the spelling.`;
+        }
+    }
+    return 'Fix unknown mechanisms, modifiers, or malformed parts in the SPF record.';
+}
+
 export function spfExplanation(spf: DNSHealthSPF): string | null {
-    const warns = spfWarningLines(spf.warnings);
+    const lookupLine = spfLookupSummary(spf);
+    const warns = spfWarningCopy(spf.warnings);
+    const join = (parts: (string | null | undefined)[]) => parts.filter(Boolean).join(' ');
+
     if (spf.status === 'none') {
         return 'Publish a TXT record starting with v=spf1 so receivers know which servers may send for this domain.';
     }
     if (spf.status === 'permerror') {
         switch (spf.reason) {
             case 'multiple_spf':
-                return 'Only one SPF TXT record is allowed. Merge them into a single v=spf1 record.';
+                return join([
+                    lookupLine,
+                    'This domain has more than one SPF TXT record. Receivers treat that as an error. Merge them into one v=spf1 record.',
+                ]);
             case 'syntax':
-                return 'Fix unknown mechanisms, modifiers, or malformed parts in the SPF record.';
+                return join([lookupLine, spfSyntaxHint(spf.record)]);
             case 'too_many_lookups':
-                return 'SPF allows at most 10 DNS lookups in the evaluated chain. Reduce includes or replace nested lookups.';
+                return join([
+                    lookupLine,
+                    'Remove includes you no longer use, or ask your email providers for a flatter SPF include.',
+                ]);
             case 'too_many_void_lookups':
-                return 'Too many DNS lookups returned no record (void lookups). Fix or remove broken includes and mechanisms.';
+                return join([
+                    lookupLine,
+                    'Several DNS lookups in this chain came back empty (void lookups). Fix or remove broken includes and mechanisms that point at missing names.',
+                ]);
             default:
-                return dnsUnrecognizedText;
+                return lookupLine ?? dnsUnrecognizedText;
         }
     }
     if (spf.status === 'error') {
-        return "Couldn't check SPF (DNS lookup failed or timed out). We'll retry on the next check.";
+        return "Couldn't check SPF. DNS lookup failed. We'll retry on the next check, or choose Check now.";
     }
     if (spf.status === 'ok') {
-        const base =
-            spf.lookup_count != null
-                ? `This record uses ${spf.lookup_count} of 10 allowed DNS lookups in its chain.`
-                : 'SPF tells receivers which hosts may send mail for this domain.';
-        if (warns.length === 0) return base;
-        return [base, ...warns].join(' ');
+        return join([lookupLine ?? 'SPF tells receivers which hosts may send mail for this domain.', ...warns]);
     }
     if (!spfStatusBadgeLabels[spf.status]) {
         return dnsUnrecognizedText;
     }
-    return warns.length ? warns.join(' ') : null;
+    return warns.length ? warns.join(' ') : lookupLine;
 }
 
-function SpfRecordLine({ record }: { record: string }) {
+export function spfBadgeTone(spf: DNSHealthSPF): string {
+    if (spf.status === 'permerror') {
+        return 'permerror';
+    }
+    if (spf.status === 'ok' && (spf.warnings?.includes('plus_all') || spf.warnings?.includes('question_all'))) {
+        return 'warning';
+    }
+    return dnsHealthBadgeTone(spf.status);
+}
+
+function SpfRecordBlock({ record }: { record: string }) {
     return (
-        <p className="min-w-0 font-mono text-sm break-all whitespace-normal text-stone-800 dark:text-stone-200">
-            {record}
-        </p>
+        <div className="max-w-full overflow-x-auto rounded-md border border-stone-950/10 bg-stone-50/80 px-3 py-2 dark:border-white/10 dark:bg-stone-900/40">
+            <pre className="m-0 font-mono text-sm whitespace-pre text-stone-800 dark:text-stone-200">{record}</pre>
+        </div>
     );
 }
 
-function SpfChainNode({ node, depth = 0 }: { node: DNSHealthSPFNode; depth?: number }) {
+function SpfChainNode({
+    node,
+    depth = 0,
+    showRecord = true,
+}: {
+    node: DNSHealthSPFNode;
+    depth?: number;
+    showRecord?: boolean;
+}) {
     const pad = depth > 0 ? { paddingLeft: `${Math.min(depth, 6) * 0.75}rem` } : undefined;
+    const showLookupHere = depth > 0 && node.lookup_contribution != null && node.lookup_contribution > 0;
     return (
         <li className="min-w-0 list-none" style={pad}>
             <p className="text-sm font-medium text-stone-800 dark:text-stone-100">{node.domain}</p>
-            {node.record && <SpfRecordLine record={node.record} />}
-            {node.lookup_contribution != null && node.lookup_contribution > 0 && (
+            {showRecord && node.record && <SpfRecordBlock record={node.record} />}
+            {showLookupHere && (
                 <p className="text-sm text-stone-500 dark:text-stone-400">
                     {node.lookup_contribution} lookup{node.lookup_contribution === 1 ? '' : 's'} here
                 </p>
             )}
-            {node.error && <p className="text-sm text-red-700 dark:text-red-300">Problem at this hop in the chain.</p>}
+            {node.error && (
+                <p className="text-sm text-red-700 dark:text-red-300">Problem at this hop in the include chain.</p>
+            )}
             {node.children && node.children.length > 0 && (
                 <ul className="mt-2 flex min-w-0 flex-col gap-3 border-l border-stone-200 pl-3 dark:border-stone-700">
                     {node.children.map((child) => (
-                        <SpfChainNode key={`${child.domain}-${child.record ?? ''}`} node={child} depth={depth + 1} />
+                        <SpfChainNode
+                            key={`${child.domain}-${child.record ?? ''}`}
+                            node={child}
+                            depth={depth + 1}
+                            showRecord
+                        />
                     ))}
                 </ul>
             )}
@@ -278,23 +360,24 @@ function SpfChainNode({ node, depth = 0 }: { node: DNSHealthSPFNode; depth?: num
 export function SpfChain({ chain }: { chain: DNSHealthSPFNode }) {
     return (
         <ul className="flex min-w-0 flex-col gap-3">
-            <SpfChainNode node={chain} />
+            <SpfChainNode node={chain} showRecord />
         </ul>
     );
 }
 
 export function SpfDetailBody({ spf }: { spf: DNSHealthSPFSnap }) {
-    return (
-        <>
-            {spf.record && (
-                <div>
-                    <p className="text-sm text-stone-500 dark:text-stone-400">Record</p>
-                    <SpfRecordLine record={spf.record} />
-                </div>
-            )}
-            {spf.chain && <SpfChain chain={spf.chain} />}
-        </>
-    );
+    if (spf.chain) {
+        return <SpfChain chain={spf.chain} />;
+    }
+    if (spf.record) {
+        return (
+            <div>
+                <p className="text-sm text-stone-500 dark:text-stone-400">Record</p>
+                <SpfRecordBlock record={spf.record} />
+            </div>
+        );
+    }
+    return null;
 }
 
 export function MxRecordsTable({ records }: { records: DNSHealthMXHost[] }) {
@@ -348,6 +431,13 @@ export function MxRecordsTable({ records }: { records: DNSHealthMXHost[] }) {
     );
 }
 
+export function mxBadgeTone(mx: DNSHealthMX): string {
+    if (mx.status === 'error' && (mx.reason === 'mixed_null_mx' || mx.reason === 'invalid_null_mx')) {
+        return 'permerror';
+    }
+    return dnsHealthBadgeTone(mx.status);
+}
+
 export function MxCheckBlock({ mx, stale }: { mx: DNSHealthMX; stale?: boolean }) {
     const snapshot = mx.status === 'error' && mx.last_good ? mx.last_good : mx;
     return (
@@ -355,6 +445,7 @@ export function MxCheckBlock({ mx, stale }: { mx: DNSHealthMX; stale?: boolean }
             title="Mail servers (MX)"
             status={mx.status}
             badgeLabel={mxBadgeLabel(mx)}
+            badgeTone={mxBadgeTone(mx)}
             unrecognized={mxUnrecognized(mx)}
             detail={mxExplanation(mx)}
             stale={stale}
@@ -373,19 +464,21 @@ export function MxCheckBlock({ mx, stale }: { mx: DNSHealthMX; stale?: boolean }
 }
 
 export function SpfCheckBlock({ spf, stale }: { spf: DNSHealthSPF; stale?: boolean }) {
-    const snapshot = spf.status === 'error' && spf.last_good ? spf.last_good : spf;
+    const showCurrentDetail = spf.status !== 'error';
+    const snapshot = showCurrentDetail ? spf : null;
     return (
         <DNSHealthCheckBlock
             title="Sender policy (SPF)"
             status={spf.status}
             badgeLabel={spfBadgeLabel(spf)}
+            badgeTone={spfBadgeTone(spf)}
             unrecognized={spfUnrecognized(spf)}
             detail={spfExplanation(spf)}
             stale={stale}
             lastGoodAt={spf.status === 'error' && spf.last_good ? spf.last_good_at : undefined}
             lastGood={spf.status === 'error' && spf.last_good ? <SpfDetailBody spf={spf.last_good} /> : undefined}
         >
-            {(snapshot.record || snapshot.chain) && <SpfDetailBody spf={snapshot} />}
+            {snapshot && (snapshot.record || snapshot.chain) && <SpfDetailBody spf={snapshot} />}
         </DNSHealthCheckBlock>
     );
 }

@@ -14,7 +14,7 @@ describe('dns health display blocks', () => {
                 }}
             />,
         );
-        expect(perm).toContain('Too many void DNS lookups');
+        expect(perm).toContain('void lookups');
 
         const nested = renderToStaticMarkup(
             <SpfCheckBlock
@@ -111,12 +111,12 @@ describe('dns health display blocks', () => {
         expect(unknown).toContain('isn&#x27;t recognized');
 
         const err = renderToStaticMarkup(<SpfCheckBlock spf={{ status: 'error' }} />);
-        expect(err).toContain('check SPF');
+        expect(err).toContain('Couldn&#x27;t check SPF. DNS lookup failed');
 
         const lookups = renderToStaticMarkup(
             <SpfCheckBlock spf={{ status: 'ok', record: 'v=spf1 ~all', lookup_count: 4 }} />,
         );
-        expect(lookups).toContain('4 of 10 allowed DNS lookups');
+        expect(lookups).toContain('uses 4 of 10 allowed DNS lookups');
     });
 
     it('covers mx nxdomain, aaaa-only fallback, and spf warning lines', () => {
@@ -140,7 +140,7 @@ describe('dns health display blocks', () => {
         const plus = renderToStaticMarkup(
             <SpfCheckBlock spf={{ status: 'ok', record: 'v=spf1 +all', warnings: ['plus_all'] }} />,
         );
-        expect(plus).toContain('lets anyone send');
+        expect(plus).toContain('+all lets any server');
 
         const noAll = renderToStaticMarkup(
             <SpfCheckBlock spf={{ status: 'ok', record: 'v=spf1 ip4:203.0.113.0/24', warnings: ['no_all'] }} />,

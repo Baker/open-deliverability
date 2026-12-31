@@ -236,7 +236,7 @@ export default function Show({
                         <Form
                             action={`${base}/checks`}
                             method="post"
-                            onSuccess={() => {
+                            onStart={() => {
                                 if (kind === 'domain') {
                                     dnsCheckedAtBeforePoll.current = dns_health?.checked_at ?? null;
                                     setDnsCheckPending(true);
@@ -274,7 +274,7 @@ export default function Show({
                 </div>
             )}
 
-            {kind === 'domain' && <DNSHealthSection dnsHealth={dns_health} loading={dnsCheckPending && !dns_health} />}
+            {kind === 'domain' && <DNSHealthSection dnsHealth={dns_health} loading={dnsCheckPending} />}
             {kind === 'ip' && <ReverseDNSSection reverseDNS={reverse_dns} />}
 
             <section className="flex flex-col gap-4">

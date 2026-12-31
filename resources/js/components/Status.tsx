@@ -18,7 +18,22 @@ const tones: Record<string, string> = {
     unknown: 'bg-stone-100 text-stone-600 dark:bg-stone-800 dark:text-stone-300',
     open: 'bg-sky-100 text-sky-900 dark:bg-sky-950 dark:text-sky-200',
     complete: 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-200',
+    permerror: 'bg-amber-100 text-amber-900 dark:bg-amber-950 dark:text-amber-200',
+    warning: 'bg-amber-100 text-amber-900 dark:bg-amber-950 dark:text-amber-200',
 };
+
+export function dnsHealthBadgeTone(status: string, permerror?: boolean, warn?: boolean): string {
+    if (permerror || status === 'permerror') {
+        return 'permerror';
+    }
+    if (warn) {
+        return 'warning';
+    }
+    if (status === 'error') {
+        return 'error';
+    }
+    return status;
+}
 
 export default function Status({ value, label }: { value: string; label?: string }) {
     return (

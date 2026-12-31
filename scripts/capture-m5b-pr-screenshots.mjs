@@ -92,21 +92,23 @@ async function login(page, baseUrl) {
 
 const expects = {
     'never-checked': ['The first check runs within 30 minutes, or choose Check now.'],
-    'spf-ok': ['SPF record found', 'send.spf-ok.example.com'],
-    'spf-missing': ['No SPF record'],
-    'spf-multiple': ['More than one SPF record'],
-    'spf-syntax-error': ['SPF syntax error'],
-    'spf-too-many-lookups': ['Too many DNS lookups'],
-    'spf-void-lookups': ['Too many void DNS lookups'],
-    'spf-plus-all': ['Allows any sender (+all)'],
-    'spf-question-all': ['unusually permissive'],
-    'spf-nested-include': ['inner.spf-nested.example.com', 'lookup here'],
-    'spf-error-last-good': ["Couldn't check", 'Last successful check'],
+    'spf-ok': ['SPF record found', 'Mail servers found', 'send.spf-ok.example.com', 'uses 1 of 10'],
+    'spf-missing': ['No SPF record', 'Mail servers found'],
+    'spf-multiple': ['More than one SPF record', 'Merge them into one'],
+    'spf-syntax-error': ['SPF syntax error', 'notreal'],
+    'spf-too-many-lookups': ['needs', 'receivers may reject', '1 lookup here'],
+    'spf-void-lookups': ['void lookups'],
+    'spf-plus-all': ['Allows any sender (+all)', '+all lets any server'],
+    'spf-question-all': ['?all is unusually permissive'],
+    'spf-nested-include': ['inner.spf-nested.example.com', 'uses 1 of 10', 'Mail servers found'],
+    'spf-redirect': ['targets.spf-redirect.example.com', 'Mail servers found'],
+    'spf-error-last-good': ["Couldn't check SPF. DNS lookup failed", 'Last successful check'],
     'spf-stale': ['Stale', 'SPF record found'],
-    'mx-invalid-mixed-null': ['A null MX record is mixed with regular MX records.'],
-    'mx-invalid-null-priority': ['A null MX must use priority 0 and be the only MX record.'],
+    'mx-invalid-mixed-null': ['null MX record is mixed'],
+    'mx-invalid-null-priority': ['null MX must use priority 0'],
     'dns-unrecognized-status': ["This DNS check result isn't recognized"],
     'before-parent': ['Mail servers found', 'mx.before.example.com'],
+    'dns-check-loading': ['Updating DNS health', 'Checking', 'Sender policy (SPF)'],
 };
 
 async function shot(page, baseUrl, domainId, domainName, outPath, sceneFile) {
@@ -153,9 +155,51 @@ async function main() {
                     file: `${scene.file}${suffix}.png`,
                     scene: scene.file,
                     width,
-                    text: text.slice(0, 500),
+                    text: text.slice(0, 800),
                 });
             }
+
+            const pollDomain = 'dns-check-polling.example.com';
+            const pollScene = scenes.find((s) => s.file === 'spf-ok');
+            if (pollScene?.checks) {
+                const pollId = await ensureDomain(dbPath, { domain: pollDomain, label: '' });
+                const checked = pollScene.checked_at
+                    ? `'${pollScene.checked_at.replace(/'/g, "''")}'`
+                    : "datetime('now')";
+                const checks = JSON.stringify(pollScene.checks).replace(/'/g, "''");
+                await execSql(dbPath, `DELETE FROM domain_dns_health WHERE monitored_domain_id=${pollId};`);
+                await execSql(
+                    dbPath,
+                    `INSERT INTO domain_dns_health (monitored_domain_id, checked_at, checks, created_at, updated_at)
+                     VALUES (${pollId}, ${checked}, '${checks}', datetime('now'), datetime('now'));`,
+                );
+                await page.route(`${baseUrl}/monitored-domains/${pollId}/checks`, async (route) => {
+                    if (route.request().method() === 'POST') {
+                        await new Promise((r) => setTimeout(r, 2500));
+                    }
+                    await route.continue();
+                });
+                await page.goto(`${baseUrl}/monitored-domains/${pollId}`, { waitUntil: 'networkidle' });
+                await page.getByRole('button', { name: 'Check now' }).click();
+                const loadingPath = path.join(outDir, `dns-check-loading${suffix}.png`);
+                await Promise.race([
+                    page.getByText('Updating DNS health').waitFor({ timeout: 15000 }),
+                    page.getByRole('button', { name: /Checking/ }).waitFor({ timeout: 15000 }),
+                ]);
+                await page.screenshot({ path: loadingPath, fullPage: true });
+                const loadingText = await page.locator('main').innerText();
+                if (!loadingText.includes('Updating DNS health') && !loadingText.includes('Checking')) {
+                    throw new Error(`dns-check-loading missing pending UI in:\n${loadingText.slice(0, 800)}`);
+                }
+                await page.unroute(`${baseUrl}/monitored-domains/${pollId}/checks`);
+                manifest.push({
+                    file: `dns-check-loading${suffix}.png`,
+                    scene: 'dns-check-loading',
+                    width,
+                    text: loadingText.slice(0, 800),
+                });
+            }
+
             await context.close();
         }
     } finally {

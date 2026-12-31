@@ -341,6 +341,7 @@ func (e *spfEvalCtx) buildChain(ctx context.Context, domain, record string, term
 			break
 		}
 		before := e.dnsLookups
+		direct := 0
 		switch {
 		case t.modifier == spfModifierRedirect:
 			childDomain := strings.TrimSuffix(t.value, ".")
@@ -348,6 +349,7 @@ func (e *spfEvalCtx) buildChain(ctx context.Context, domain, record string, term
 			if child != nil {
 				node.Children = append(node.Children, *child)
 			}
+			direct = 1
 			redirected = true
 		case t.mech == spfMechanismInclude:
 			childDomain := strings.TrimSuffix(t.value, ".")
@@ -355,6 +357,7 @@ func (e *spfEvalCtx) buildChain(ctx context.Context, domain, record string, term
 			if child != nil {
 				node.Children = append(node.Children, *child)
 			}
+			direct = 1
 		case t.mech == spfMechanismA:
 			target := domain
 			if t.value != "" {
@@ -362,6 +365,7 @@ func (e *spfEvalCtx) buildChain(ctx context.Context, domain, record string, term
 				target = strings.TrimSuffix(d, ".")
 			}
 			e.countA(ctx, target)
+			direct = e.dnsLookups - before
 		case t.mech == spfMechanismMX:
 			target := domain
 			if t.value != "" {
@@ -369,13 +373,16 @@ func (e *spfEvalCtx) buildChain(ctx context.Context, domain, record string, term
 				target = strings.TrimSuffix(d, ".")
 			}
 			e.countMX(ctx, target)
+			direct = e.dnsLookups - before
 		case t.mech == spfMechanismPTR:
 			e.countPTR()
+			direct = e.dnsLookups - before
 		case t.mech == spfMechanismExists:
 			target := strings.TrimSuffix(t.value, ".")
 			e.countExistsTXT(ctx, target)
+			direct = e.dnsLookups - before
 		}
-		node.LookupContribution += e.dnsLookups - before
+		node.LookupContribution += direct
 		if redirected {
 			break
 		}
@@ -426,9 +433,7 @@ func (e *spfEvalCtx) expandInclude(ctx context.Context, domain string, seen map[
 	if reason != "" {
 		return &models.DNSHealthSPFNode{Domain: domain, Record: childRecord, Error: reason, LookupContribution: 1}
 	}
-	child := e.buildChain(ctx, domain, childRecord, terms, seen, depth)
-	child.LookupContribution += 1
-	return child
+	return e.buildChain(ctx, domain, childRecord, terms, seen, depth)
 }
 
 func (e *spfEvalCtx) countExistsTXT(ctx context.Context, domain string) {

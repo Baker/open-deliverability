@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
 
 import { Time } from './TimeCell';
-import Status from './Status';
+import Status, { dnsHealthBadgeTone } from './Status';
 
 export const dnsUnrecognizedText = "This DNS check result isn't recognized. Choose Check now to update it.";
 
@@ -9,6 +9,7 @@ type Props = {
     title: string;
     status: string;
     badgeLabel: string;
+    badgeTone?: string;
     unrecognized?: boolean;
     detail: ReactNode;
     stale?: boolean;
@@ -21,6 +22,7 @@ export default function DNSHealthCheckBlock({
     title,
     status,
     badgeLabel,
+    badgeTone,
     unrecognized,
     detail,
     stale,
@@ -35,7 +37,7 @@ export default function DNSHealthCheckBlock({
                 {unrecognized ? (
                     <Status value="unknown" label={dnsUnrecognizedText} />
                 ) : (
-                    <Status value={status} label={badgeLabel} />
+                    <Status value={badgeTone ?? dnsHealthBadgeTone(status)} label={badgeLabel} />
                 )}
                 {stale && (
                     <span className="rounded-full bg-amber-100 px-2 py-0.5 text-sm font-medium text-amber-900 dark:bg-amber-950 dark:text-amber-200">
