@@ -3,11 +3,11 @@ package feature_test
 import (
 	"context"
 	"encoding/base64"
-	"sync/atomic"
 	"net"
 	"net/netip"
 	"net/url"
 	"strconv"
+	"sync/atomic"
 	"testing"
 	"time"
 
