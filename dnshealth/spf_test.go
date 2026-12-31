@@ -1232,6 +1232,21 @@ func TestCheckSPFRedirectWarningHonorsRedirectPlusAll(t *testing.T) {
 	}
 }
 
+func TestCheckSPFRedirectPlusAllUsesChainNotExtraLookup(t *testing.T) {
+	stub := &recordDNSStub{}
+	server := startRecordDNSStub(t, stub)
+	t.Setenv("DNSBL_NAMESERVER", server)
+	root := "chainonly.example."
+	target := "t.chainonly.example."
+	stub.set(root, dns.TypeTXT, spfTXT(root, "v=spf1 redirect="+target))
+	stub.set(target, dns.TypeTXT, spfTXT(target, "v=spf1 +all"))
+
+	got := CheckSPF(context.Background(), dnsbl.RecordNet{}, "chainonly.example")
+	if got.LookupCount != 1 || !containsWarn(got.Warnings, models.SPFWarnPlusAll) {
+		t.Fatalf("got %#v", got)
+	}
+}
+
 func TestCheckSPFRedirectChainFinalPlusAllWarns(t *testing.T) {
 	stub := &recordDNSStub{}
 	server := startRecordDNSStub(t, stub)

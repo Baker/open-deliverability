@@ -234,6 +234,34 @@ func TestDNSHealthViewFromIncludesSPFWarnings(t *testing.T) {
 	}
 }
 
+func TestDNSHealthViewFromDMARCDefaultsMissingStatus(t *testing.T) {
+	row := &models.DomainDNSHealth{
+		Checks: db.NewJSON(models.DNSHealthChecks{
+			DMARC: models.DNSHealthDMARC{Record: "v=DMARC1; p=none"},
+		}),
+	}
+	view := models.DNSHealthViewFrom(row)
+	if view.Checks.DMARC.Status != models.DMARCStatusMissing {
+		t.Fatalf("status = %q", view.Checks.DMARC.Status)
+	}
+}
+
+func TestDNSHealthViewFromIncludesSPFRedirectIgnoredWarning(t *testing.T) {
+	row := &models.DomainDNSHealth{
+		Checks: db.NewJSON(models.DNSHealthChecks{
+			SPF: models.DNSHealthSPF{
+				Status:   models.SPFStatusOK,
+				Record:   "v=spf1 -all redirect=other.example",
+				Warnings: []string{models.SPFWarnRedirectIgnored},
+			},
+		}),
+	}
+	view := models.DNSHealthViewFrom(row)
+	if len(view.Checks.SPF.Warnings) != 1 || view.Checks.SPF.Warnings[0] != models.SPFWarnRedirectIgnored {
+		t.Fatalf("warnings = %#v", view.Checks.SPF.Warnings)
+	}
+}
+
 func TestMergeDNSHealthKeepsPriorLastGoodOnRepeatedSPFError(t *testing.T) {
 	prevAt := time.Date(2025, 2, 1, 0, 0, 0, 0, time.UTC)
 	prevSnap := &models.DNSHealthSPFSnap{Status: models.SPFStatusOK, Record: "v=spf1 -all"}

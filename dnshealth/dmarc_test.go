@@ -199,3 +199,15 @@ func TestOrganizationalDomainInvalid(t *testing.T) {
 		t.Fatal("expected false")
 	}
 }
+
+func TestCheckDMARCBadPolicy(t *testing.T) {
+	stub := &recordDNSStub{}
+	server := startRecordDNSStub(t, stub)
+	t.Setenv("DNSBL_NAMESERVER", server)
+	zone := dmarcZone("badpolicy.example.com")
+	stub.set(zone, dns.TypeTXT, dmarcTXT(zone, "v=DMARC1; p=monitor"))
+	got := CheckDMARC(context.Background(), dnsbl.RecordNet{}, "badpolicy.example.com")
+	if got.Status != models.DMARCStatusInvalid || got.Reason != models.DMARCInvalidReasonBadPolicy {
+		t.Fatalf("got %#v", got)
+	}
+}
