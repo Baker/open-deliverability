@@ -78,7 +78,8 @@ func demoHTMLOnlyBody() string {
 }
 
 func demoMixedLinkBody() string {
-	return `<a href="https://news.example.co.uk/page">us</a><a href="https://widgets.vendor.example">them</a>`
+	return `<a href="https://news.example.co.uk/page">us</a><a href="https://widgets.vendor.example">them</a>` +
+		`<a href="https://8.8.8.8/dns">dns</a>`
 }
 
 func demoTruncatedText() string {

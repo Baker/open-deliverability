@@ -93,7 +93,7 @@ export default function Show({ test, placements, placement_summary, auth_alignme
                     <Auth label="DMARC" value={authValue(auth.dmarc)} />
                 </dl>
                 <AuthAlignmentPanel alignment={auth_alignment} />
-                <LinkHostsPanel linkHosts={link_hosts} />
+                <LinkHostsPanel linkHosts={link_hosts} fromAddress={test.from_address} />
                 {test.text_preview && (
                     <p className="mt-4 text-sm whitespace-pre-wrap text-stone-700 dark:text-stone-300">
                         {test.text_preview}

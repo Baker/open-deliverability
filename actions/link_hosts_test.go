@@ -160,6 +160,44 @@ func TestLinkHostRejectsBareHostnameWithoutScheme(t *testing.T) {
 	}
 }
 
+func TestLinkHostRejectsEmbeddedProtocolRelative(t *testing.T) {
+	t.Parallel()
+	got := ExtractSeedLinkHosts("a@example.com", "abc//def.example.com", "")
+	if len(got.Hosts) != 0 {
+		t.Fatalf("hosts %#v", got.Hosts)
+	}
+}
+
+func TestLinkHostRejectsObfuscatedIPv4Literals(t *testing.T) {
+	t.Parallel()
+	for _, href := range []string{
+		"https://127.1/x",
+		"https://0177.0.0.1/y",
+		"https://0x7f.1/z",
+	} {
+		got := ExtractSeedLinkHosts("a@example.com", "", `<a href="`+href+`">`)
+		if len(got.Hosts) != 0 {
+			t.Fatalf("%s: hosts %#v", href, got.Hosts)
+		}
+	}
+}
+
+func TestLinkHostTextIPv6URLPreservesBracketedHost(t *testing.T) {
+	t.Parallel()
+	got := ExtractSeedLinkHosts("a@example.com", "see https://[2001:db8::1]:8443/x end", "")
+	if len(got.Hosts) != 1 || !got.Hosts[0].IsIP || got.Hosts[0].Host != "2001:db8::1" {
+		t.Fatalf("hosts %#v", got.Hosts)
+	}
+}
+
+func TestLinkHostRejectsLeadingEmptyLabelHostname(t *testing.T) {
+	t.Parallel()
+	got := ExtractSeedLinkHosts("a@example.com", "", `<a href="https://..example.com/x">`)
+	if len(got.Hosts) != 0 {
+		t.Fatalf("hosts %#v", got.Hosts)
+	}
+}
+
 func TestPresentSeedLinkHostsStates(t *testing.T) {
 	t.Parallel()
 	if got := PresentSeedLinkHosts(nil); got["recorded"] != false {

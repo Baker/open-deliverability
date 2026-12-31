@@ -23,6 +23,8 @@ describe('LinkHostsPanel', () => {
                 }}
             />,
         );
+        expect(listed).toContain('2 link hosts: 2 third-party');
+        expect(listed).toContain('click-tracking hosts');
         expect(listed).toContain('track.example.com');
         expect(listed).toContain('Third-party');
         expect(listed).toContain('8.8.8.8');
