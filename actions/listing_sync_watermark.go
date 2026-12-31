@@ -28,10 +28,25 @@ func hasListingSyncPending(ctx context.Context, targetType string, targetID, blo
 		}
 		return false, err
 	}
-	if !ok {
+	syncedThrough := int64(0)
+	if ok {
+		syncedThrough = watermark.LastSyncedCheckID
+	}
+	if syncedThrough >= prev.ID {
 		return false, nil
 	}
-	return watermark.LastSyncedCheckID < prev.ID, nil
+	if !ok {
+		count, err := model.Query[models.ListingEvent]().
+			WhereEq("target_type", targetType).
+			WhereEq("target_id", targetID).
+			WhereEq("blocklist_id", blocklistID).
+			Count(ctx)
+		if err != nil {
+			return false, err
+		}
+		return count > 0, nil
+	}
+	return true, nil
 }
 
 func recoverySinceTime(ctx context.Context, targetType string, targetID, blocklistID int64) (time.Time, bool, error) {

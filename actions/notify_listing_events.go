@@ -100,7 +100,7 @@ func notifyTeam(ctx context.Context, team models.Team, events []models.ListingEv
 		}
 	}
 
-	listed, initial, delisted, changes, send, suppress, deliveries, err := prepareTeamListingAlerts(ctx, events, monitors, now)
+	_, _, _, _, send, suppress, deliveries, err := prepareTeamListingAlerts(ctx, events, monitors, now)
 	if err != nil {
 		return err
 	}
@@ -130,40 +130,56 @@ func notifyTeam(ctx context.Context, team models.Team, events []models.ListingEv
 		return err
 	}
 
-	listedCount, delistedCount := digestCounts(listed, initial, delisted, changes, deliveries)
-
 	baseURL := strings.TrimRight(config.From(ctx).App.URL, "/")
 	digest := mails.ListingAlertDigest{
-		TeamName:      team.Name,
-		Listed:        listed,
-		Initial:       initial,
-		Delisted:      delisted,
-		Changes:       changes,
-		ListedCount:   listedCount,
-		DelistedCount: delistedCount,
-		DashboardURL:  baseURL + "/dashboard",
-		SettingsURL:   baseURL + "/settings",
+		TeamName:     team.Name,
+		DashboardURL: baseURL + "/dashboard",
+		SettingsURL:  baseURL + "/settings",
 	}
 
 	if len(users) == 0 {
 		return markDigestCompleted(ctx, claimed, now)
 	}
 
-	pendingUsers, err := listingAlertPendingRecipients(ctx, claimed, users)
-	if err != nil {
-		if relErr := releaseListingEventClaims(ctx, claimed); relErr != nil {
-			return relErr
-		}
-		return err
-	}
+	sendEvents := filterListingEventsByID(events, listingEventIDSet(claimed))
 
 	var lastErr error
-	for _, user := range pendingUsers {
-		if err := sendListingAlertDigest(ctx, user, digest); err != nil {
-			lastErr = err
+	for _, user := range users {
+		pendingIDs, err := listingAlertPendingEventIDsForUser(ctx, user.ID, claimed)
+		if err != nil {
+			if relErr := releaseListingEventClaims(ctx, claimed); relErr != nil {
+				return relErr
+			}
+			return err
+		}
+		if len(pendingIDs) == 0 {
 			continue
 		}
-		if err := recordListingAlertRecipientDeliveries(ctx, claimed, user.ID, now); err != nil {
+		userEvents := filterListingEventsByID(sendEvents, listingEventIDSet(pendingIDs))
+		uListed, uInitial, uDelisted, uChanges, _, _, uDeliveries, err := prepareTeamListingAlerts(ctx, userEvents, monitors, now)
+		if err != nil {
+			if relErr := releaseListingEventClaims(ctx, claimed); relErr != nil {
+				return relErr
+			}
+			return err
+		}
+		uListedCount, uDelistedCount := digestCounts(uListed, uInitial, uDelisted, uChanges, uDeliveries)
+		userDigest := digest
+		userDigest.Listed = uListed
+		userDigest.Initial = uInitial
+		userDigest.Delisted = uDelisted
+		userDigest.Changes = uChanges
+		userDigest.ListedCount = uListedCount
+		userDigest.DelistedCount = uDelistedCount
+		if err := sendListingAlertDigest(ctx, user, userDigest); err != nil {
+			if noteErr := noteListingAlertRecipientDeliveryFailure(ctx, pendingIDs, user.ID, err); noteErr != nil {
+				lastErr = noteErr
+			} else {
+				lastErr = err
+			}
+			continue
+		}
+		if err := recordListingAlertRecipientDeliveries(ctx, pendingIDs, user.ID, now); err != nil {
 			lastErr = err
 			continue
 		}

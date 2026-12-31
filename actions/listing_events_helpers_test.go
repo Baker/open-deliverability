@@ -1,12 +1,41 @@
 package actions
 
 import (
+	"context"
+	"errors"
 	"testing"
 	"time"
 
 	"app/dnsbl"
 	"app/models"
 )
+
+func TestSyncListingEventsUsesContextOverride(t *testing.T) {
+	t.Helper()
+	ctx := context.Background()
+	called := false
+	ctx = ContextWithSyncListingEventsForTest(ctx, func(_ context.Context, targetType string, targetID int64, newChecks map[int64]int64) error {
+		called = true
+		if targetType != "monitored_ip" || targetID != 42 || newChecks[7] != 8 {
+			t.Fatalf("override got %q %d %v", targetType, targetID, newChecks)
+		}
+		return nil
+	})
+	if err := SyncListingEvents(ctx, "monitored_ip", 42, map[int64]int64{7: 8}); err != nil {
+		t.Fatal(err)
+	}
+	if !called {
+		t.Fatal("expected context override to run")
+	}
+
+	errWant := errors.New("sync override err")
+	ctx = ContextWithSyncListingEventsForTest(ctx, func(context.Context, string, int64, map[int64]int64) error {
+		return errWant
+	})
+	if err := SyncListingEvents(ctx, "monitored_ip", 1, map[int64]int64{1: 2}); !errors.Is(err, errWant) {
+		t.Fatalf("err = %v, want %v", err, errWant)
+	}
+}
 
 func TestRecoverySourceBranches(t *testing.T) {
 	when := time.Date(2026, 1, 2, 0, 0, 0, 0, time.UTC)

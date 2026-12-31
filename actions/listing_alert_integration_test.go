@@ -88,10 +88,10 @@ func listingAlertTestListed(t *testing.T, client *laraveltest.Client, team model
 	return ip, zen
 }
 
-func withFailingListingSyncNTimes(t *testing.T, n int) func() {
+func withFailingListingSyncNTimes(t *testing.T, ctx context.Context, n int) (context.Context, func()) {
 	t.Helper()
 	calls := 0
-	restore := actions.SetSyncListingEventsForTest(func(ctx context.Context, targetType string, targetID int64, newChecks map[int64]int64) error {
+	wrapped := actions.ContextWithSyncListingEventsForTest(ctx, func(ctx context.Context, targetType string, targetID int64, newChecks map[int64]int64) error {
 		calls++
 		if calls <= n {
 			for blocklistID, newCheckID := range newChecks {
@@ -103,8 +103,7 @@ func withFailingListingSyncNTimes(t *testing.T, n int) func() {
 		}
 		return actions.InvokeSyncListingEventsForTest(ctx, targetType, targetID, newChecks)
 	})
-	return func() {
-		restore()
+	return wrapped, func() {
 		if calls < n {
 			t.Fatalf("listing sync fail hook ran %d times, want %d", calls, n)
 		}
@@ -158,11 +157,11 @@ func TestListingSyncWatermarkPendingAfterCrashedListingSync(t *testing.T) {
 	}
 	services.From(client.Context()).DNS = &listingAlertTestDNS{hosts: map[string][]netip.Addr{zenHost: {netip.MustParseAddr("127.0.0.2")}}}
 
-	restore := withFailingListingSyncNTimes(t, 1)
-	if err := actions.CheckIP(client.Context(), &ip); err != nil {
+	failCtx, endSync := withFailingListingSyncNTimes(t, client.Context(), 1)
+	if err := actions.CheckIP(failCtx, &ip); err != nil {
 		t.Fatal(err)
 	}
-	restore()
+	endSync()
 	wm, err := model.Query[models.ListingSyncWatermark]().WhereEq("target_id", ip.ID).First(client.Context())
 	if err != nil || wm.LastSyncedCheckID != 0 {
 		t.Fatalf("failed listing sync should record incomplete watermark: %+v err=%v", wm, err)
@@ -188,8 +187,9 @@ func TestListingSyncWatermarkPendingAfterCrashedDelistSync(t *testing.T) {
 	_, team := listingAlertTestMember(client, false)
 	ip, _ := listingAlertTestListed(t, client, team, "203.0.113.94")
 	services.From(client.Context()).DNS = &listingAlertTestDNS{hosts: nil}
-	defer withFailingListingSyncNTimes(t, 1)()
-	if err := actions.CheckIP(client.Context(), &ip); err != nil {
+	failCtx, endSync := withFailingListingSyncNTimes(t, client.Context(), 1)
+	defer endSync()
+	if err := actions.CheckIP(failCtx, &ip); err != nil {
 		t.Fatal(err)
 	}
 	client.Travel(31 * time.Minute)
@@ -239,8 +239,9 @@ func TestListingAlertRecoveryKeepsOldHistoryAsBackfill(t *testing.T) {
 		t.Fatal(err)
 	}
 	services.From(client.Context()).DNS = &listingAlertTestDNS{hosts: map[string][]netip.Addr{zenHost: {netip.MustParseAddr("127.0.0.2")}}}
-	defer withFailingListingSyncNTimes(t, 1)()
-	if err := actions.CheckIP(client.Context(), &ip); err != nil {
+	failCtx, endSync := withFailingListingSyncNTimes(t, client.Context(), 1)
+	defer endSync()
+	if err := actions.CheckIP(failCtx, &ip); err != nil {
 		t.Fatal(err)
 	}
 	if err := actions.CheckIP(client.Context(), &ip); err != nil {
@@ -285,10 +286,11 @@ func TestListingAlertTwoFailedSyncsThenRecovered(t *testing.T) {
 		t.Fatal(err)
 	}
 	dns := &listingAlertTestDNS{hosts: map[string][]netip.Addr{zenHost: {netip.MustParseAddr("127.0.0.2")}}}
-	defer withFailingListingSyncNTimes(t, 2)()
+	failCtx, endSync := withFailingListingSyncNTimes(t, client.Context(), 2)
+	defer endSync()
 	for range 2 {
 		services.From(client.Context()).DNS = dns
-		if err := actions.CheckIP(client.Context(), &ip); err != nil {
+		if err := actions.CheckIP(failCtx, &ip); err != nil {
 			t.Fatal(err)
 		}
 		client.Travel(time.Minute)
@@ -307,6 +309,147 @@ func TestListingAlertTwoFailedSyncsThenRecovered(t *testing.T) {
 	if event.Source != models.ListingEventSourceRecovered {
 		t.Fatalf("source = %q, want recovered", event.Source)
 	}
+}
+
+func TestListingAlertBatchedOldAndNewEventsPerRecipient(t *testing.T) {
+	client := tests.New(t)
+	team := client.Create(factories.Team, func(team *models.Team) {
+		team.ListingAlertEmails = true
+	})
+	for _, spec := range []struct{ email string }{
+		{"recipient-a@example.com"},
+		{"recipient-b@example.com"},
+		{"recipient-c@example.com"},
+	} {
+		client.Create(factories.User, func(u *models.User) {
+			u.CurrentTeamID = &team.ID
+			u.Email = spec.email
+		})
+	}
+	emails := mailtest.New(client)
+	_, _ = listingAlertTestListed(t, client, team, "203.0.113.70")
+	restoreSend := withFailingListingAlertSendTo(t, "recipient-b@example.com")
+	if err := actions.NotifyListingEvents(client.Context()); err != nil {
+		t.Fatal(err)
+	}
+	restoreSend()
+	countTo := func(addr string) int {
+		n := 0
+		for _, msg := range emails.Sent[mails.ListingAlertDigest]() {
+			if msg.HasTo(addr) {
+				n++
+			}
+		}
+		return n
+	}
+	lastBodyTo := func(addr string) string {
+		for i := len(emails.Sent[mails.ListingAlertDigest]()) - 1; i >= 0; i-- {
+			msg := emails.Sent[mails.ListingAlertDigest]()[i]
+			if msg.HasTo(addr) {
+				return msg.HTML + msg.Text
+			}
+		}
+		return ""
+	}
+	if countTo("recipient-a@example.com") != 1 || countTo("recipient-c@example.com") != 1 {
+		t.Fatalf("first pass: a=%d c=%d", countTo("recipient-a@example.com"), countTo("recipient-c@example.com"))
+	}
+	if countTo("recipient-b@example.com") != 0 {
+		t.Fatal("recipient-b should not get mail while failing")
+	}
+	_, _ = listingAlertTestListed(t, client, team, "203.0.113.71")
+	beforeSecond := countTo("recipient-a@example.com")
+	restoreSend = withFailingListingAlertSendTo(t, "recipient-b@example.com")
+	for i := 0; i < 6; i++ {
+		if err := actions.NotifyListingEvents(client.Context()); err != nil {
+			t.Fatal(err)
+		}
+		pending, _ := model.Query[models.ListingEvent]().WhereNull("digest_sent_at").Count(client.Context())
+		if pending == 0 {
+			break
+		}
+		if i == 5 {
+			t.Fatalf("events should complete once recipient-b hits the attempt cap")
+		}
+	}
+	restoreSend()
+	if countTo("recipient-a@example.com") != beforeSecond+1 || countTo("recipient-c@example.com") != beforeSecond+1 {
+		t.Fatalf("want exactly one new email each on second monitor: a=%d c=%d", countTo("recipient-a@example.com"), countTo("recipient-c@example.com"))
+	}
+	for _, addr := range []string{"recipient-a@example.com", "recipient-c@example.com"} {
+		body := strings.ToLower(lastBodyTo(addr))
+		if strings.Contains(body, "2 new listings") {
+			t.Fatalf("%s second email must not repeat the first event: %s", addr, body)
+		}
+	}
+	if countTo("recipient-b@example.com") != 0 {
+		t.Fatal("recipient-b should still have no successful mail")
+	}
+	pending, err := model.Query[models.ListingEvent]().WhereNull("digest_sent_at").Count(client.Context())
+	if err != nil || pending > 0 {
+		t.Fatalf("all events should complete: pending=%d err=%v", pending, err)
+	}
+	bUser, err := model.Query[models.User]().WhereEq("email", "recipient-b@example.com").First(client.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	bRows, err := model.Query[models.ListingAlertRecipientDelivery]().WhereEq("user_id", bUser.ID).Get(client.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, row := range bRows {
+		if row.SentAt != nil {
+			t.Fatalf("recipient-b should never succeed: %+v", row)
+		}
+		if row.Attempts < 1 {
+			t.Fatalf("recipient-b attempts should increase: %+v", row)
+		}
+	}
+}
+
+func TestListingSyncCrashNoWatermarkThenEmails(t *testing.T) {
+	client := tests.New(t)
+	emails := mailtest.New(client)
+	user, team := listingAlertTestMember(client, false)
+	user = listingAlertTestWithEmail(t, client, user, "crash-no-watermark@example.com")
+	ip, _ := listingAlertTestListed(t, client, team, "203.0.113.88")
+	zenHost, err := dnsbl.Host("ipv4", "zen.spamhaus.org", ip.Address)
+	if err != nil {
+		t.Fatal(err)
+	}
+	dns := &listingAlertTestDNS{hosts: map[string][]netip.Addr{zenHost: {netip.MustParseAddr("127.0.0.2")}}}
+	services.From(client.Context()).DNS = dns
+	if _, err := db.From(client.Context()).ExecContext(client.Context(), `DELETE FROM listing_sync_watermarks WHERE target_id = ?`, ip.ID); err != nil {
+		t.Fatal(err)
+	}
+	noopSyncCtx := actions.ContextWithSyncListingEventsForTest(client.Context(), func(context.Context, string, int64, map[int64]int64) error {
+		return nil
+	})
+	if err := actions.CheckIP(noopSyncCtx, &ip); err != nil {
+		t.Fatal(err)
+	}
+	count, err := model.Query[models.ListingSyncWatermark]().WhereEq("target_id", ip.ID).Count(client.Context())
+	if err != nil || count > 0 {
+		t.Fatalf("crash sync should not write a watermark: count=%d err=%v", count, err)
+	}
+	client.Travel(listingAlertTestScheduleGap)
+	services.From(client.Context()).DNS = dns
+	if err := actions.CheckIP(client.Context(), &ip); err != nil {
+		t.Fatal(err)
+	}
+	unnotified, err := model.Query[models.ListingEvent]().
+		WhereEq("target_id", ip.ID).
+		WhereNull("notified_at").
+		Count(client.Context())
+	if err != nil || unnotified == 0 {
+		t.Fatalf("recovery should leave emailable listing events: count=%d err=%v", unnotified, err)
+	}
+	if err := actions.NotifyListingEvents(client.Context()); err != nil {
+		t.Fatal(err)
+	}
+	emails.AssertSent(func(_ mails.ListingAlertDigest, email *mail.Email) bool {
+		return email.HasTo(user.Email)
+	})
 }
 
 func TestListingAlertPartialRecipientRetry(t *testing.T) {
@@ -332,11 +475,14 @@ func TestListingAlertPartialRecipientRetry(t *testing.T) {
 	_ = actions.NotifyListingEvents(client.Context())
 	restoreSend()
 	rows, err := model.Query[models.ListingAlertRecipientDelivery]().Get(client.Context())
-	if err != nil || len(rows) != 2 {
-		t.Fatalf("successful recipients should be recorded before retry: %+v err=%v", rows, err)
+	if err != nil {
+		t.Fatal(err)
 	}
 	got := map[string]bool{}
 	for _, row := range rows {
+		if row.SentAt == nil {
+			continue
+		}
 		u, err := model.Find[models.User](client.Context(), row.UserID)
 		if err != nil {
 			t.Fatal(err)
@@ -355,6 +501,10 @@ func TestListingAlertPartialRecipientRetry(t *testing.T) {
 	if !last.HasTo("recipient-b@example.com") {
 		t.Fatalf("final pass should deliver to recipient-b, got %+v", last.To)
 	}
+	event, err := model.Query[models.ListingEvent]().WhereNotNull("digest_sent_at").First(client.Context())
+	if err != nil || event.ID == 0 {
+		t.Fatalf("event should complete after one failure then success: %+v err=%v", event, err)
+	}
 }
 
 func TestListingAlertFirstCheckCrashThenEmails(t *testing.T) {
@@ -372,8 +522,9 @@ func TestListingAlertFirstCheckCrashThenEmails(t *testing.T) {
 		t.Fatal(err)
 	}
 	services.From(client.Context()).DNS = &listingAlertTestDNS{hosts: map[string][]netip.Addr{zenHost: {netip.MustParseAddr("127.0.0.2")}}}
-	defer withFailingListingSyncNTimes(t, 1)()
-	if err := actions.CheckIP(client.Context(), &ip); err != nil {
+	failCtx, endSync := withFailingListingSyncNTimes(t, client.Context(), 1)
+	defer endSync()
+	if err := actions.CheckIP(failCtx, &ip); err != nil {
 		t.Fatal(err)
 	}
 	if err := actions.CheckIP(client.Context(), &ip); err != nil {
@@ -423,11 +574,11 @@ func TestListingAlertEmailsMissedSyncBackfill(t *testing.T) {
 		t.Fatal(err)
 	}
 	services.From(client.Context()).DNS = &listingAlertTestDNS{hosts: map[string][]netip.Addr{zenHost: {netip.MustParseAddr("127.0.0.2")}}}
-	restoreSync := withFailingListingSyncNTimes(t, 1)
-	if err := actions.CheckIP(client.Context(), &ip); err != nil {
+	failCtx, endSync := withFailingListingSyncNTimes(t, client.Context(), 1)
+	if err := actions.CheckIP(failCtx, &ip); err != nil {
 		t.Fatal(err)
 	}
-	restoreSync()
+	endSync()
 	wm, err := model.Query[models.ListingSyncWatermark]().
 		WhereEq("target_id", ip.ID).
 		WhereEq("blocklist_id", zen.ID).

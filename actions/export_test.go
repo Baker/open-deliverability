@@ -8,18 +8,13 @@ import (
 	"app/models"
 )
 
-type syncListingEventsFunc func(ctx context.Context, targetType string, targetID int64, newChecks map[int64]int64) error
-
 type sendListingAlertDigestFunc func(ctx context.Context, user models.User, digest mails.ListingAlertDigest) error
 
-func SetSyncListingEventsForTest(fn syncListingEventsFunc) func() {
-	prev := syncListingEventsHook
+func ContextWithSyncListingEventsForTest(ctx context.Context, fn syncListingEventsFunc) context.Context {
 	if fn == nil {
-		syncListingEventsHook = defaultSyncListingEvents
-	} else {
-		syncListingEventsHook = fn
+		return ctx
 	}
-	return func() { syncListingEventsHook = prev }
+	return context.WithValue(ctx, syncListingEventsCtxKey{}, fn)
 }
 
 func InvokeSyncListingEventsForTest(ctx context.Context, targetType string, targetID int64, newChecks map[int64]int64) error {
@@ -78,6 +73,26 @@ func ListingAlertAllRecipientsDeliveredForTest(ctx context.Context, eventIDs []i
 
 func ListingAlertPendingRecipientsForTest(ctx context.Context, eventIDs []int64, users []models.User) ([]models.User, error) {
 	return listingAlertPendingRecipients(ctx, eventIDs, users)
+}
+
+func ListingAlertRecipientDeliveryCompleteForTest(ctx context.Context, eventID, userID int64) (bool, error) {
+	return listingAlertRecipientDeliveryComplete(ctx, eventID, userID)
+}
+
+func NoteListingAlertRecipientDeliveryFailureForTest(ctx context.Context, eventIDs []int64, userID int64, cause error) error {
+	return noteListingAlertRecipientDeliveryFailure(ctx, eventIDs, userID, cause)
+}
+
+func RecordListingAlertRecipientDeliveriesForTest(ctx context.Context, eventIDs []int64, userID int64, sentAt time.Time) error {
+	return recordListingAlertRecipientDeliveries(ctx, eventIDs, userID, sentAt)
+}
+
+func ListingAlertMaxRecipientDeliveryAttemptsForTest() int {
+	return listingAlertMaxRecipientDeliveryAttempts
+}
+
+func ListingAlertPendingEventIDsForUserForTest(ctx context.Context, userID int64, eventIDs []int64) ([]int64, error) {
+	return listingAlertPendingEventIDsForUser(ctx, userID, eventIDs)
 }
 
 func UpsertListingAlertDeliveryForTest(ctx context.Context, targetType string, targetID, blocklistID int64, state string, deliveredAt time.Time) error {
