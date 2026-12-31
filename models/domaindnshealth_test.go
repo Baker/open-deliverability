@@ -85,6 +85,61 @@ func TestDNSHealthViewFromIncludesFallbackFamilies(t *testing.T) {
 	}
 }
 
+func TestDNSHealthViewFromOmitsSPFResolverErrors(t *testing.T) {
+	row := &models.DomainDNSHealth{
+		Checks: db.NewJSON(models.DNSHealthChecks{
+			SPF: models.DNSHealthSPF{Status: models.SPFStatusError},
+		}),
+	}
+	raw, err := json.Marshal(models.DNSHealthViewFrom(row))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var decoded map[string]any
+	if err := json.Unmarshal(raw, &decoded); err != nil {
+		t.Fatal(err)
+	}
+	spf := decoded["checks"].(map[string]any)["spf"].(map[string]any)
+	if _, ok := spf["reason"]; ok {
+		t.Fatal("generic spf resolver errors must not expose reason")
+	}
+	if spf["status"] != models.SPFStatusError {
+		t.Fatalf("status = %v", spf["status"])
+	}
+}
+
+func TestDNSHealthViewFromIncludesSPFPermReason(t *testing.T) {
+	row := &models.DomainDNSHealth{
+		Checks: db.NewJSON(models.DNSHealthChecks{
+			SPF: models.DNSHealthSPF{
+				Status: models.SPFStatusPermError,
+				Reason: models.SPFPermReasonTooManyLookups,
+			},
+		}),
+	}
+	view := models.DNSHealthViewFrom(row)
+	if view.Checks.SPF.Reason != models.SPFPermReasonTooManyLookups {
+		t.Fatalf("reason = %q", view.Checks.SPF.Reason)
+	}
+}
+
+func TestMergeDNSHealthKeepsLastGoodOnSPFError(t *testing.T) {
+	prevAt := time.Date(2025, 1, 1, 0, 0, 0, 0, time.UTC)
+	prev := models.DNSHealthChecks{
+		SPF: models.DNSHealthSPF{Status: models.SPFStatusOK, Record: "v=spf1 -all"},
+	}
+	next := models.DNSHealthChecks{
+		SPF: models.DNSHealthSPF{Status: models.SPFStatusError},
+	}
+	got := models.MergeDNSHealthChecks(prev, prevAt, next)
+	if got.SPF.LastGood == nil || got.SPF.LastGood.Record != "v=spf1 -all" {
+		t.Fatalf("last good = %#v", got.SPF.LastGood)
+	}
+	if got.SPF.LastGoodAt == nil || !got.SPF.LastGoodAt.Equal(prevAt) {
+		t.Fatalf("last good at = %v", got.SPF.LastGoodAt)
+	}
+}
+
 func TestDNSHealthViewFromIncludesOKRecords(t *testing.T) {
 	row := &models.DomainDNSHealth{
 		Checks: db.NewJSON(models.DNSHealthChecks{

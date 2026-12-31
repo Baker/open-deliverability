@@ -7,11 +7,7 @@ import TimeCell, { Time } from '../../components/TimeCell';
 import { pageLayout } from '../../components/Layout';
 import Status from '../../components/Status';
 import { displayName } from '../../displayName';
-import {
-    type DNSHealth,
-    MxCheckBlock,
-    SpfCheckBlock,
-} from './dnsHealthDisplay';
+import { type DNSHealth, MxCheckBlock, SpfCheckBlock } from './dnsHealthDisplay';
 
 type GroupOption = { id: number; name: string };
 
@@ -111,11 +107,7 @@ export default function Show({
     const [checkedOpen, setCheckedOpen] = useState(false);
     const [dnsCheckPending, setDnsCheckPending] = useState(false);
     const dnsCheckedAtBeforePoll = useRef<string | null>(null);
-    const dnsPoll = usePoll(
-        2000,
-        { only: ['dns_health'], preserveScroll: true },
-        { autoStart: false },
-    );
+    const dnsPoll = usePoll(2000, { only: ['dns_health'] }, { autoStart: false });
     const columns = useLookupColumns();
 
     useEffect(() => {
@@ -278,9 +270,7 @@ export default function Show({
                 </div>
             )}
 
-            {kind === 'domain' && (
-                <DNSHealthSection dnsHealth={dns_health} loading={dnsCheckPending && !dns_health} />
-            )}
+            {kind === 'domain' && <DNSHealthSection dnsHealth={dns_health} loading={dnsCheckPending && !dns_health} />}
             {kind === 'ip' && <ReverseDNSSection reverseDNS={reverse_dns} />}
 
             <section className="flex flex-col gap-4">

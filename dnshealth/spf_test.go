@@ -35,23 +35,6 @@ func splitTXT(s string) []string {
 	return append(out, s)
 }
 
-func setSPFChain(stub *recordDNSStub, leaf string, depth int) {
-	zone := fmt.Sprintf("%s.%s.", leaf, "inc")
-	if depth == 0 {
-		zone = leaf + "."
-	}
-	record := "v=spf1 -all"
-	if depth > 0 {
-		child := fmt.Sprintf("n%d.%s", depth-1, leaf)
-		record = "v=spf1 include:" + child + " -all"
-		zone = fmt.Sprintf("n%d.%s.", depth, leaf)
-	}
-	stub.set(zone, dns.TypeTXT, spfTXT(zone, record))
-	if depth > 0 {
-		setSPFChain(stub, leaf, depth-1)
-	}
-}
-
 func TestCheckSPFMissing(t *testing.T) {
 	stub := &recordDNSStub{}
 	server := startRecordDNSStub(t, stub)
@@ -201,7 +184,6 @@ func TestCheckSPFRedirect(t *testing.T) {
 	t.Setenv("DNSBL_NAMESERVER", server)
 	root := "redirect.example."
 	targetZone := "target.example."
-	target := "target.example"
 	stub.set(root, dns.TypeTXT, spfTXT(root, "v=spf1 redirect=target.example"))
 	stub.set(targetZone, dns.TypeTXT, spfTXT(targetZone, "v=spf1 -all"))
 

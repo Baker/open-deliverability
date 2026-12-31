@@ -1,5 +1,3 @@
-import type { ReactNode } from 'react';
-
 import DNSHealthCheckBlock, { dnsUnrecognizedText } from '../../components/DNSHealthCheckBlock';
 
 export type DNSHealthMXHost = { host: string; priority: number };
@@ -265,9 +263,7 @@ function SpfChainNode({ node, depth = 0 }: { node: DNSHealthSPFNode; depth?: num
                     {node.lookup_contribution} lookup{node.lookup_contribution === 1 ? '' : 's'} here
                 </p>
             )}
-            {node.error && (
-                <p className="text-sm text-red-700 dark:text-red-300">Problem at this hop in the chain.</p>
-            )}
+            {node.error && <p className="text-sm text-red-700 dark:text-red-300">Problem at this hop in the chain.</p>}
             {node.children && node.children.length > 0 && (
                 <ul className="mt-2 flex min-w-0 flex-col gap-3 border-l border-stone-200 pl-3 dark:border-stone-700">
                     {node.children.map((child) => (
@@ -352,13 +348,7 @@ export function MxRecordsTable({ records }: { records: DNSHealthMXHost[] }) {
     );
 }
 
-export function MxCheckBlock({
-    mx,
-    stale,
-}: {
-    mx: DNSHealthMX;
-    stale?: boolean;
-}) {
+export function MxCheckBlock({ mx, stale }: { mx: DNSHealthMX; stale?: boolean }) {
     const snapshot = mx.status === 'error' && mx.last_good ? mx.last_good : mx;
     return (
         <DNSHealthCheckBlock
@@ -382,13 +372,7 @@ export function MxCheckBlock({
     );
 }
 
-export function SpfCheckBlock({
-    spf,
-    stale,
-}: {
-    spf: DNSHealthSPF;
-    stale?: boolean;
-}) {
+export function SpfCheckBlock({ spf, stale }: { spf: DNSHealthSPF; stale?: boolean }) {
     const snapshot = spf.status === 'error' && spf.last_good ? spf.last_good : spf;
     return (
         <DNSHealthCheckBlock

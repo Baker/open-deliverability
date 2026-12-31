@@ -155,7 +155,11 @@ func spfWarningSafeForClient(w string) bool {
 }
 
 func dnsHealthSPFClient(spf DNSHealthSPF) DNSHealthSPF {
-	safe := DNSHealthSPF{Status: spf.Status}
+	status := spf.Status
+	if status == "" {
+		status = SPFStatusNone
+	}
+	safe := DNSHealthSPF{Status: status}
 	if spfReasonSafeForClient(spf.Reason) {
 		safe.Reason = spf.Reason
 	}

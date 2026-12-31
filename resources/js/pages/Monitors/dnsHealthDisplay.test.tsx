@@ -1,0 +1,113 @@
+import { renderToStaticMarkup } from 'react-dom/server';
+import { describe, expect, it } from 'vitest';
+
+import { MxCheckBlock, SpfCheckBlock } from './dnsHealthDisplay';
+
+describe('dns health display blocks', () => {
+    it('covers spf permerror, warnings, chain, and last-good error states', () => {
+        const perm = renderToStaticMarkup(
+            <SpfCheckBlock
+                spf={{
+                    status: 'permerror',
+                    reason: 'too_many_void_lookups',
+                    record: 'v=spf1 include:broken.example -all',
+                }}
+            />,
+        );
+        expect(perm).toContain('Too many void DNS lookups');
+
+        const nested = renderToStaticMarkup(
+            <SpfCheckBlock
+                spf={{
+                    status: 'ok',
+                    record: 'v=spf1 include:child.example -all',
+                    lookup_count: 2,
+                    warnings: ['no_all', 'question_all'],
+                    chain: {
+                        domain: 'example.com',
+                        record: 'v=spf1 include:child.example -all',
+                        lookup_contribution: 2,
+                        children: [
+                            {
+                                domain: 'child.example',
+                                record: 'v=spf1 -all',
+                                lookup_contribution: 1,
+                                error: 'syntax',
+                            },
+                        ],
+                    },
+                }}
+            />,
+        );
+        expect(nested).toContain('child.example');
+        expect(nested).toContain('lookups here');
+        expect(nested).toContain('Problem at this hop');
+
+        const lastGood = renderToStaticMarkup(
+            <SpfCheckBlock
+                spf={{
+                    status: 'error',
+                    last_good_at: '2026-01-01T00:00:00Z',
+                    last_good: {
+                        status: 'ok',
+                        record: 'v=spf1 -all',
+                    },
+                }}
+            />,
+        );
+        expect(lastGood).toContain('Last successful check');
+        expect(lastGood).toContain('v=spf1 -all');
+    });
+
+    it('covers mx last-good and mixed null MX copy', () => {
+        const mx = renderToStaticMarkup(
+            <MxCheckBlock
+                mx={{
+                    status: 'error',
+                    last_good_at: '2026-01-01T00:00:00Z',
+                    last_good: {
+                        status: 'ok',
+                        records: [{ host: 'mx.example.com', priority: 10 }],
+                    },
+                }}
+            />,
+        );
+        expect(mx).toContain('Last successful check');
+        expect(mx).toContain('mx.example.com');
+
+        const mixed = renderToStaticMarkup(
+            <MxCheckBlock
+                mx={{
+                    status: 'error',
+                    reason: 'mixed_null_mx',
+                }}
+            />,
+        );
+        expect(mixed).toContain('mixed with regular MX');
+    });
+
+    it('covers remaining spf badge and explanation variants', () => {
+        for (const [reason, label] of [
+            ['multiple_spf', 'More than one SPF record'],
+            ['syntax', 'SPF syntax error'],
+            ['too_many_lookups', 'Too many DNS lookups'],
+        ] as const) {
+            const html = renderToStaticMarkup(
+                <SpfCheckBlock spf={{ status: 'permerror', reason, record: 'v=spf1 -all' }} />,
+            );
+            expect(html).toContain(label);
+        }
+
+        const none = renderToStaticMarkup(<SpfCheckBlock spf={{ status: 'none' }} />);
+        expect(none).toContain('No SPF record');
+        expect(none).toContain('Publish a TXT record');
+
+        const question = renderToStaticMarkup(
+            <SpfCheckBlock spf={{ status: 'ok', record: 'v=spf1 ?all', warnings: ['question_all'] }} />,
+        );
+        expect(question).toContain('unusually permissive');
+
+        const unknown = renderToStaticMarkup(<SpfCheckBlock spf={{ status: 'mystery' }} />);
+        expect(unknown).toContain('isn&#x27;t recognized');
+    });
+});

@@ -132,15 +132,6 @@ func spfRecordsFromTXT(txts []string) []string {
 	return out
 }
 
-func containsString(xs []string, v string) bool {
-	for _, x := range xs {
-		if x == v {
-			return true
-		}
-	}
-	return false
-}
-
 type spfTerm struct {
 	raw       string
 	qualifier string
@@ -321,11 +312,8 @@ func spfWarnings(terms []spfTerm) []string {
 	return warnings
 }
 
-func (e *spfEvalCtx) noteLookup(void bool) {
+func (e *spfEvalCtx) noteLookup() {
 	e.dnsLookups++
-	if void {
-		e.voidLookups++
-	}
 	if e.permError == "" && e.dnsLookups > spfMaxDNSLookups {
 		e.permError = models.SPFPermReasonTooManyLookups
 	}
@@ -407,7 +395,7 @@ func (e *spfEvalCtx) expandInclude(ctx context.Context, domain string, seen map[
 	seen[key] = true
 	defer delete(seen, key)
 
-	e.noteLookup(false)
+	e.noteLookup()
 	txt := e.lookup.LookupTXT(ctx, domain)
 	if txt.Outcome == dnsbl.OutcomeTimeout || txt.Outcome == dnsbl.OutcomeError {
 		e.tempError = true
@@ -444,7 +432,7 @@ func (e *spfEvalCtx) expandInclude(ctx context.Context, domain string, seen map[
 }
 
 func (e *spfEvalCtx) countExistsTXT(ctx context.Context, domain string) {
-	e.noteLookup(false)
+	e.noteLookup()
 	txt := e.lookup.LookupTXT(ctx, domain)
 	if txt.Outcome == dnsbl.OutcomeTimeout || txt.Outcome == dnsbl.OutcomeError {
 		e.tempError = true
@@ -459,11 +447,11 @@ func (e *spfEvalCtx) countExistsTXT(ctx context.Context, domain string) {
 }
 
 func (e *spfEvalCtx) countPTR() {
-	e.noteLookup(false)
+	e.noteLookup()
 }
 
 func (e *spfEvalCtx) countA(ctx context.Context, domain string) {
-	e.noteLookup(false)
+	e.noteLookup()
 	a := e.lookup.LookupA(ctx, domain)
 	if a.Outcome == dnsbl.OutcomeTimeout || a.Outcome == dnsbl.OutcomeError {
 		e.tempError = true
@@ -478,7 +466,7 @@ func (e *spfEvalCtx) countA(ctx context.Context, domain string) {
 }
 
 func (e *spfEvalCtx) countMX(ctx context.Context, domain string) {
-	e.noteLookup(false)
+	e.noteLookup()
 	mx := e.lookup.LookupMX(ctx, domain)
 	if mx.Outcome == dnsbl.OutcomeTimeout || mx.Outcome == dnsbl.OutcomeError {
 		e.tempError = true
