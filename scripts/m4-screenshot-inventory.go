@@ -57,8 +57,8 @@ func main() {
 				fmt.Fprintf(&b, " (+%d more)", len(view.PtrLines)-1)
 			}
 		}
-		if s.File == "ipv4-mapped" {
-			b.WriteString(fmt.Sprintf(" Title shows %s (unmapped).", models.DisplayMonitorAddress(s.IP.Address)))
+		if s.File == "skipped-ipv4-mapped" {
+			b.WriteString(fmt.Sprintf(" Monitor address shows %s (unmapped).", models.DisplayMonitorAddress(s.IP.Address)))
 		}
 		fmt.Printf("**%s** — %s\n", file, b.String())
 	}

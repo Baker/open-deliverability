@@ -304,7 +304,7 @@ func main() {
 		sceneFromCheck("skipped-broadcast", "ipv4", "255.255.255.255", "M4 broadcast", mustAddr("255.255.255.255"), check(ctx, lookup, mustAddr("255.255.255.255"))),
 		sceneFromCheck("skipped-ula-ipv6", "ipv6", "fd12::1", "M4 ULA", mustAddr("fd12::1"), check(ctx, lookup, mustAddr("fd12::1"))),
 		sceneFromCheck("root-ptr-mismatch", "ipv4", "93.184.216.17", "M4 root PTR", mustAddr("93.184.216.17"), check(ctx, lookup, mustAddr("93.184.216.17"))),
-		sceneFromCheck("ipv4-mapped", "ipv6", "::ffff:93.184.216.20", "M4 mapped", mustAddr("::ffff:93.184.216.20"), check(ctx, lookup, mustAddr("::ffff:93.184.216.20"))),
+		sceneFromCheck("skipped-ipv4-mapped", "ipv6", "::ffff:93.184.216.20", "M4 IPv4-mapped skip", mustAddr("::ffff:93.184.216.20"), check(ctx, lookup, mustAddr("::ffff:93.184.216.20"))),
 		sceneFromCheck("forward-confirmed-ipv6", "ipv6", "2606:4700::11", "M4 v6 confirmed", mustAddr("2606:4700::11"), check(ctx, lookup, mustAddr("2606:4700::11"))),
 		sceneFromCheck("missing-ipv6", "ipv6", "2606:4700::12", "M4 v6 missing", mustAddr("2606:4700::12"), check(ctx, lookup, mustAddr("2606:4700::12"))),
 		sceneFromCheck("mismatch-ipv6", "ipv6", "2606:4700::13", "M4 v6 mismatch", mustAddr("2606:4700::13"), check(ctx, lookup, mustAddr("2606:4700::13"))),
@@ -317,6 +317,17 @@ func main() {
 		sceneFromCheck("aaaa-only-ipv4", "ipv4", "93.184.216.23", "M4 AAAA only", mustAddr("93.184.216.23"), check(ctx, lookup, mustAddr("93.184.216.23"))),
 		sceneFromCheck("root-ptr-with-confirm", "ipv4", "93.184.216.24", "M4 root + ok", mustAddr("93.184.216.24"), check(ctx, lookup, mustAddr("93.184.216.24"))),
 		sceneFromCheck("a-only-ipv6", "ipv6", "2606:4700::21", "M4 A only v6", mustAddr("2606:4700::21"), check(ctx, lookup, mustAddr("2606:4700::21"))),
+		{
+			File: "legacy-forward-missing-outcome",
+			IP:   ipSpec{Kind: "ipv4", Address: "93.184.216.25", Label: "M4 legacy forward"},
+			Row: row(mustAddr("93.184.216.25"), dnsbl.FCrDNSResult{
+				Status: dnsbl.FCrDNSMismatch,
+				Names:  []string{"legacy-ptr.example.com."},
+				Forwards: []dnsbl.FCrDNSForwardLookup{{
+					Name: "legacy-ptr.example.com.",
+				}},
+			}),
+		},
 	}
 
 	enc := json.NewEncoder(os.Stdout)

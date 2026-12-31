@@ -305,9 +305,10 @@ func TestIPReverseDNSTruncatedPTRNames(t *testing.T) {
 		t.Fatalf("partial_checked = %#v", view.PartialCheckedNames)
 	}
 	client.ActingAs(&user).Get("/monitored-ips/"+itoa(ip.ID)).AssertOK().
-		AssertProp("reverse_dns.status", "mismatch").
+		AssertProp("reverse_dns.status", "partial_no_match").
+		AssertProp("reverse_dns.label", "No match in the first 10 PTR names").
 		AssertProp("reverse_dns.detail", view.Detail).
-		AssertProp("reverse_dns.partial_note", view.PartialNote).
+		AssertProp("reverse_dns.partial_summary", view.PartialSummary).
 		AssertPropMissing("reverse_dns.error")
 }
 

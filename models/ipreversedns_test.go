@@ -58,6 +58,7 @@ func TestReverseDNSViewFromSkipKinds(t *testing.T) {
 		{netip.MustParseAddr("255.255.255.255"), "broadcast", "broadcast"},
 		{netip.MustParseAddr("203.0.113.5"), "documentation", "documentation"},
 		{netip.MustParseAddr("198.18.0.10"), "benchmarking", "benchmarking"},
+		{netip.MustParseAddr("fec0::1"), "site-local", "site-local"},
 	} {
 		t.Run(tc.kind, func(t *testing.T) {
 			stored := models.IPReverseDNSResultFrom(tc.addr, dnsbl.FCrDNSResult{
@@ -87,7 +88,7 @@ func TestReverseDNSViewFromStatusBranches(t *testing.T) {
 		stored := models.IPReverseDNSResultFrom(addr, dnsbl.FCrDNSResult{
 			Status: dnsbl.FCrDNSMismatch,
 			Forwards: []dnsbl.FCrDNSForwardLookup{{
-				Name: "empty.example.com.",
+				Name: "empty.example.com.", Outcome: dnsbl.OutcomeNoData, Family: "a",
 			}},
 		})
 		view := models.ReverseDNSViewFrom(&models.IPReverseDNS{Result: db.NewJSON(stored)})
@@ -141,20 +142,43 @@ func TestReverseDNSViewFromStatusBranches(t *testing.T) {
 		}
 	})
 
-	t.Run("truncated_mismatch_uses_mismatch_detail", func(t *testing.T) {
+	t.Run("truncated_partial_no_match_detail", func(t *testing.T) {
 		names := make([]string, 12)
 		for i := range names {
 			names[i] = fmt.Sprintf("ptr%d.example.com", i)
 		}
 		stored := models.IPReverseDNSResultFrom(addr, dnsbl.FCrDNSResult{
-			Status: dnsbl.FCrDNSMismatch, Names: names, Truncated: true,
+			Status: dnsbl.FCrDNSPartialNoMatch, Names: names, Truncated: true,
 		})
 		view := models.ReverseDNSViewFrom(&models.IPReverseDNS{Result: db.NewJSON(stored)})
-		if view.Label != "Reverse DNS does not match this IP" {
+		if view.Label != "No match in the first 10 PTR names" {
 			t.Fatalf("label = %q", view.Label)
 		}
-		if len(view.PartialUncheckedNames) != 2 || view.PartialFooter == "" {
-			t.Fatalf("partial = %#v %#v %q", view.PartialCheckedNames, view.PartialUncheckedNames, view.PartialFooter)
+		if !strings.Contains(view.Detail, "Only the first 10 PTR names were checked") {
+			t.Fatalf("detail = %q", view.Detail)
+		}
+		if view.PartialUncheckedHint == "" || len(view.PartialUncheckedNames) != 2 {
+			t.Fatalf("partial hint=%q unchecked=%#v", view.PartialUncheckedHint, view.PartialUncheckedNames)
+		}
+	})
+
+	t.Run("truncated_reason_lowercase", func(t *testing.T) {
+		stored := models.IPReverseDNSResultFrom(addr, dnsbl.FCrDNSResult{
+			Status: dnsbl.FCrDNSError, ErrReason: strings.ToLower(dnsbl.FCrDNSTruncatedReason()), Truncated: true,
+		})
+		view := models.ReverseDNSViewFrom(&models.IPReverseDNS{Result: db.NewJSON(stored)})
+		if !strings.Contains(view.Detail, dnsbl.FCrDNSTruncatedReason()) {
+			t.Fatalf("detail = %q", view.Detail)
+		}
+	})
+
+	t.Run("root_ptr_line_from_names_when_forwards_empty", func(t *testing.T) {
+		stored := models.IPReverseDNSResultFrom(addr, dnsbl.FCrDNSResult{
+			Status: dnsbl.FCrDNSMismatch, Names: []string{"."},
+		})
+		view := models.ReverseDNSViewFrom(&models.IPReverseDNS{Result: db.NewJSON(stored)})
+		if len(view.PtrLines) != 1 || !strings.Contains(view.PtrLines[0].Detail, "DNS root") {
+			t.Fatalf("ptr_lines = %#v", view.PtrLines)
 		}
 	})
 
@@ -181,8 +205,8 @@ func TestReverseDNSViewFromStatusBranches(t *testing.T) {
 		if view.Label != "Reverse DNS confirmed" {
 			t.Fatalf("label = %q", view.Label)
 		}
-		if !strings.Contains(view.PartialNote, "ptr9.example.com") || !strings.Contains(view.PartialNote, "ptr10.example.com") {
-			t.Fatalf("partial_note = %q", view.PartialNote)
+		if view.PartialSummary == "" || !strings.Contains(view.PartialNote, "ptr10.example.com") {
+			t.Fatalf("summary=%q partial_note = %q", view.PartialSummary, view.PartialNote)
 		}
 		if len(view.PtrLines) != 10 {
 			t.Fatalf("ptr_lines len = %d", len(view.PtrLines))
@@ -227,7 +251,7 @@ func TestReverseDNSViewSkipKindDefault(t *testing.T) {
 		SkipKind: "other",
 	})
 	view := models.ReverseDNSViewFrom(&models.IPReverseDNS{Result: db.NewJSON(stored)})
-	if !strings.Contains(view.Detail, "not checked on the public internet") {
+	if !strings.Contains(view.Detail, "isn't a public sending IP") {
 		t.Fatalf("detail = %q", view.Detail)
 	}
 }

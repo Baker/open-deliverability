@@ -230,6 +230,7 @@ const (
 	FCrDNSForwardConfirmed FCrDNSStatus = "forward_confirmed"
 	FCrDNSMissing          FCrDNSStatus = "missing"
 	FCrDNSMismatch         FCrDNSStatus = "mismatch"
+	FCrDNSPartialNoMatch   FCrDNSStatus = "partial_no_match"
 	FCrDNSError            FCrDNSStatus = "error"
 	FCrDNSSkipped          FCrDNSStatus = "skipped"
 )
@@ -272,10 +273,10 @@ func PTRZone(addr netip.Addr) (string, error) {
 
 // ForwardConfirmedReverseDNS looks up PTR for addr and checks that a returned name resolves back to addr.
 func ForwardConfirmedReverseDNS(ctx context.Context, lookup RecordLookup, addr netip.Addr) FCrDNSResult {
-	addr = addr.Unmap()
 	if kind, skip := fcrdnsSkipKind(addr); skip {
 		return FCrDNSResult{Status: FCrDNSSkipped, SkipKind: kind}
 	}
+	addr = addr.Unmap()
 	ptr := lookup.LookupPTR(ctx, addr)
 	if ptrOutcomeFailed(ptr) {
 		return FCrDNSResult{
@@ -336,7 +337,7 @@ func ForwardConfirmedReverseDNS(ctx context.Context, lookup RecordLookup, addr n
 	}
 	if truncated {
 		return FCrDNSResult{
-			Status:    FCrDNSMismatch,
+			Status:    FCrDNSPartialNoMatch,
 			Names:     names,
 			Forwards:  forwards,
 			Truncated: true,
@@ -370,14 +371,14 @@ func forwardLookup(ctx context.Context, lookup RecordLookup, addr netip.Addr, na
 
 func clientForwardErrReason(ans AAnswer) string {
 	if ans.ErrReason != "" {
-		return ans.ErrReason
+		return ClientDNSReasonString(ans.ErrReason)
 	}
 	return ClientDNSReason(ans.Err)
 }
 
 func clientForwardErrReasonAAAA(ans AAAAAnswer) string {
 	if ans.ErrReason != "" {
-		return ans.ErrReason
+		return ClientDNSReasonString(ans.ErrReason)
 	}
 	return ClientDNSReason(ans.Err)
 }

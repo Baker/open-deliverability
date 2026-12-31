@@ -90,6 +90,22 @@ func TestConfirmedWithForwardFailureShowsCaveat(t *testing.T) {
 	}
 }
 
+func TestPtrForwardLineLegacyMissingOutcome(t *testing.T) {
+	monitor := netip.MustParseAddr("93.184.216.10")
+	stored := models.IPReverseDNSResult{
+		Status:  string(dnsbl.FCrDNSMismatch),
+		Address: monitor.String(),
+		Forwards: []models.IPReverseDNSForward{{
+			Name: "legacy.example.com.",
+		}},
+	}
+	view := models.ReverseDNSViewFrom(&models.IPReverseDNS{Result: db.NewJSON(stored)})
+	want := "The result for this PTR name was not recorded. Choose Check now to refresh it."
+	if len(view.PtrLines) != 1 || view.PtrLines[0].Detail != want {
+		t.Fatalf("detail = %q want %q", view.PtrLines[0].Detail, want)
+	}
+}
+
 func TestLegacyRawForwardErrorResanitized(t *testing.T) {
 	monitor := netip.MustParseAddr("93.184.216.10")
 	stored := models.IPReverseDNSResult{
