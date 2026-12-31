@@ -526,5 +526,41 @@ describe('dns health display blocks', () => {
         expect(dmarcUnrecognized({ status: 'invalid', reason: 'future_reason' })).toBe(true);
         expect(dmarcExplanation({ status: 'multiple', record_count: 1 })).toContain('There is 1 DMARC record');
         expect(renderToStaticMarkup(<DmarcCheckBlock dmarc={{ status: 'missing' }} />)).toContain('No DMARC record');
+
+        expect(dmarcExplanation({ status: 'unchecked' })).toContain('not been checked');
+        expect(
+            dmarcExplanation({
+                status: 'ok',
+                parsed: { p: 'reject', pct: 50, adkim: 'r', aspf: 'r' },
+                warnings: ['partial_pct'],
+            }),
+        ).toContain('pct');
+        expect(
+            renderToStaticMarkup(
+                <DmarcCheckBlock
+                    dmarc={{
+                        status: 'ok',
+                        record: 'v=DMARC1; p=reject',
+                        parsed: {
+                            p: 'reject',
+                            sp_default: true,
+                            pct_default: true,
+                            adkim: 's',
+                            aspf: 's',
+                        },
+                    }}
+                />,
+            ),
+        ).toContain('100 (default)');
+
+        expect(dmarcBadgeTone({ status: 'invalid' })).toBe('permerror');
+        expect(dmarcBadgeTone({ status: 'multiple' })).toBe('permerror');
+        expect(dmarcBadgeTone({ status: 'ok', warnings: ['partial_pct'] })).toBe('warning');
+        expect(dmarcBadgeTone({ status: 'error' })).toBe('error');
+        expect(dmarcExplanation({ status: 'invalid', reason: 'missing_p' })).toContain('p=none');
+        expect(dmarcExplanation({ status: 'invalid', reason: 'malformed' })).toContain('semicolons');
+        expect(dmarcExplanation({ status: 'error', reason: 'timeout' })).toContain('timed out');
+        expect(dmarcExplanation({ status: 'error' })).toContain("Couldn't check DMARC");
+        expect(dmarcExplanation({ status: 'none', warnings: ['weak_subdomain_policy'] })).toContain('subdomain');
     });
 });
