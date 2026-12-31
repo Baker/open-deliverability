@@ -93,7 +93,7 @@ func Show(r *web.Request) *web.Response {
 		"auth_alignment":         alignment,
 		"link_hosts":             actions.PresentSeedLinkHosts(diagnostics),
 		"link_hosts_from_domain": alignment.FromDomain,
-		"link_blocklists":        actions.PresentSeedLinkBlocklists(&test, listings),
+		"link_blocklists":        actions.PresentSeedLinkBlocklists(r, &test, listings),
 		"sending_ip":             actions.PresentSeedSendingIP(&test),
 	})
 }

@@ -109,7 +109,7 @@ func s5Auth(ip string) map[string]any {
 }
 
 func upsertS5Demo(ctx context.Context, teamID int64, subject string, auth map[string]any, fcrdns *models.SeedSendingIPFCrDNS) (models.SeedTest, error) {
-	diag := actions.BuildSeedDiagnostics("sender@example.com", "", "")
+	diag := actions.BuildSeedDiagnostics("sender@example.com", "https://clean-links.example/x", "")
 	actions.AttachSeedSendingIP(&diag, auth)
 	if fcrdns != nil && diag.SendingIP != nil {
 		diag.SendingIP.FCrDNS = fcrdns

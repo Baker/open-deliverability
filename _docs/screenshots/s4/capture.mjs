@@ -53,7 +53,8 @@ function readVerifyState(home) {
 
 function parseS4Ids(stdout) {
     const ids = {};
-    const keys = 'listed|clean|incomplete|error|no_links|pending|before|dmarc_invalid|dmarc_lookup_failed|idn_summary';
+    const keys =
+        'listed|listed_broader|ip_host|not_checked|clean|incomplete|error|no_links|pending|pending_stale|before|dmarc_invalid|dmarc_lookup_failed|idn_summary';
     for (const line of stdout.split('\n')) {
         const match = line.trim().match(new RegExp(`^(${keys})=(\\d+)`));
         if (match) ids[match[1]] = Number(match[2]);
@@ -98,20 +99,25 @@ async function shotSeedTest(page, baseUrl, testId, file, width, wait) {
     await page.setViewportSize({ width, height: 900 });
     await page.goto(`${baseUrl}/seed-tests/${testId}`, { waitUntil: 'networkidle' });
     if (typeof wait === 'string') {
-        await page.getByText(wait, { exact: false }).first().waitFor({ timeout: 30_000 });
+        await page.getByText(wait, { exact: false }).first().waitFor({ state: 'attached', timeout: 30_000 });
     } else if (wait?.locator) {
-        await wait.locator.waitFor({ timeout: 30_000 });
+        await wait.locator.waitFor({ state: 'attached', timeout: 30_000 });
     }
-    const main = page.locator('main');
     await prepareFullMainCapture(page);
-    const box = await main.boundingBox();
-    if (!box || box.height < 400) {
-        throw new Error(`seed-tests/${testId}: main bounding box too small (${JSON.stringify(box)})`);
+    const scrollHeight = await page.evaluate(() => {
+        const main = document.querySelector('main');
+        return Math.max(
+            document.documentElement.scrollHeight,
+            main instanceof HTMLElement ? main.scrollHeight + main.offsetTop : 0,
+        );
+    });
+    if (scrollHeight < 400) {
+        throw new Error(`seed-tests/${testId}: page scroll height too small (${scrollHeight})`);
     }
-    const viewportHeight = Math.min(Math.ceil(box.height) + 80, 16384);
+    const viewportHeight = Math.min(Math.ceil(scrollHeight) + 80, 16384);
     await page.setViewportSize({ width, height: viewportHeight });
     await prepareFullMainCapture(page);
-    await main.screenshot({ path: path.join(outDir, file) });
+    await page.screenshot({ path: path.join(outDir, file), fullPage: true });
 }
 
 function pngSize(file) {
@@ -122,8 +128,11 @@ function pngSize(file) {
     return { width: buf.readUInt32BE(16), height: buf.readUInt32BE(20) };
 }
 
-function assertShot(file, { minHeight, mustContainText }) {
+function assertShot(file, { minWidth = 1280, minHeight, mustContainText }) {
     const { width, height } = pngSize(file);
+    if (width < minWidth) {
+        throw new Error(`${file}: width ${width}px < min ${minWidth}px`);
+    }
     if (minHeight && height < minHeight) {
         throw new Error(`${file}: height ${height}px < min ${minHeight}px (likely viewport crop)`);
     }
@@ -151,27 +160,35 @@ await login(page, launch.url);
 const blocklists = () => page.locator('section').filter({ hasText: 'Link blocklists' }).first();
 const receivedMx = () => page.getByRole('heading', { name: 'Received at the seed MX' });
 
-for (const [key, file] of [
-    ['before', 'before.png'],
-    ['listed', 'listed.png'],
-    ['clean', 'clean.png'],
-    ['incomplete', 'incomplete.png'],
-    ['error', 'scan-error.png'],
-    ['no_links', 'no-links.png'],
-    ['pending', 'pending.png'],
-]) {
-    const wait =
-        key === 'before'
-            ? { locator: receivedMx() }
-            : key === 'pending'
-              ? 'Checking extracted link hosts against domain and IP blocklists'
-              : { locator: blocklists() };
-    await shotSeedTest(page, launch.url, ids[key], file, 1280, wait);
-}
+const panelWait = { locator: blocklists() };
 
-await shotSeedTest(page, launch.url, ids.listed, 'listed-mobile.png', 390, {
-    locator: blocklists(),
-});
+const scenarios = [
+    ['before', 'before.png', 'heading'],
+    ['listed', 'listed.png', 'panel'],
+    ['listed_broader', 'listed-broader.png', 'panel'],
+    ['ip_host', 'ip-host.png', 'panel'],
+    ['clean', 'clean.png', 'panel'],
+    ['not_checked', 'not-checked.png', 'panel'],
+    ['incomplete', 'incomplete.png', 'panel'],
+    ['error', 'scan-error.png', 'panel'],
+    ['no_links', 'no-links.png', 'No links to check'],
+    ['pending', 'pending.png', 'Checking extracted link hosts against domain and IP blocklists'],
+    ['pending_stale', 'pending-stale.png', 'Link blocklist check did not finish. Send a new test to check again.'],
+];
+
+for (const [key, file, waitKind] of scenarios) {
+    let wait;
+    if (waitKind === 'heading') {
+        wait = { locator: receivedMx() };
+    } else if (waitKind === 'panel') {
+        wait = panelWait;
+    } else {
+        wait = waitKind;
+    }
+    await shotSeedTest(page, launch.url, ids[key], file, 1280, wait);
+    const mobileFile = file.replace(/\.png$/, '-mobile.png');
+    await shotSeedTest(page, launch.url, ids[key], mobileFile, 390, wait);
+}
 
 for (const [key, file, wait] of [
     ['dmarc_invalid', 'followup-dmarc-invalid.png', 'DMARC record is invalid, alignment mode unknown'],
@@ -179,22 +196,19 @@ for (const [key, file, wait] of [
     ['idn_summary', 'followup-idn-summary.png', 'xn--bcher-kva.example'],
 ]) {
     await shotSeedTest(page, launch.url, ids[key], file, 1280, wait);
+    await shotSeedTest(page, launch.url, ids[key], file.replace(/\.png$/, '-mobile.png'), 390, wait);
 }
-
-await shotSeedTest(page, launch.url, ids.idn_summary, 'followup-idn-summary-mobile.png', 390, 'xn--bcher-kva.example');
 
 await browser.close();
 run(control, ['cleanup'], {});
 
 console.log('Screenshot checks:');
-assertShot('listed.png', { minHeight: 1000 });
-assertShot('listed-mobile.png', { minHeight: 1000 });
-assertShot('clean.png', { minHeight: 1000 });
-assertShot('incomplete.png', { minHeight: 1000 });
-assertShot('scan-error.png', { minHeight: 1000 });
-assertShot('followup-dmarc-invalid.png', { minHeight: 1000 });
-assertShot('followup-dmarc-lookup-failed.png', { minHeight: 1000 });
-assertShot('followup-idn-summary.png', { minHeight: 1000 });
-assertShot('followup-idn-summary-mobile.png', { minHeight: 1000 });
+const desktopMinHeight = 1000;
+for (const file of fs.readdirSync(outDir).filter((f) => f.endsWith('.png') && !f.includes('mobile'))) {
+    assertShot(file, { minWidth: file.startsWith('followup') ? 1280 : 1280, minHeight: desktopMinHeight });
+}
+for (const file of fs.readdirSync(outDir).filter((f) => f.endsWith('-mobile.png'))) {
+    assertShot(file, { minWidth: 390, minHeight: 400 });
+}
 
 console.log('Screenshots written to', outDir);

@@ -71,9 +71,188 @@ func TestSeedLinkBlocklistDedupesQueries(t *testing.T) {
 		t.Fatalf("dns lookups = %d want %d", got, want)
 	}
 	rows, err := model.Query[models.SeedLinkListing]().WhereEq("seed_test_id", test.ID).Count(client.Context())
-	if err != nil || rows != 4 {
-		t.Fatalf("stored rows = %d err=%v (two domain hosts + one IP on enabled lists)", rows, err)
+	if err != nil || rows != 5 {
+		t.Fatalf("stored rows = %d err=%v (cdn+img each host+org + IP)", rows, err)
 	}
+}
+
+func TestSeedLinkBlocklistSharedOrgDomainEachHost(t *testing.T) {
+	client := tests.New(t)
+	disableAllBlocklists(t, client)
+	dbl := enableBlocklist(t, client, "dbl.spamhaus.org", "domain")
+
+	user, team := member(client, false)
+	address := models.SeedAddress{TeamID: team.ID, Address: "shared-org@seed.test", Active: true}
+	if err := model.Create(client.Context(), &address); err != nil {
+		t.Fatal(err)
+	}
+	diag := db.NewJSON(models.SeedTestDiagnostics{
+		Version: 1,
+		LinkHosts: &models.SeedLinkHosts{Hosts: []models.SeedLinkHost{
+			{Host: "cdn.tracker.vendor.com", Count: 1},
+			{Host: "img.tracker.vendor.com", Count: 1},
+			{Host: "vendor.com", Count: 1},
+		}},
+	})
+	listed := models.SeedTest{
+		TeamID: team.ID, SeedAddressID: address.ID, MessageID: "<shared-listed@example.com>",
+		FromAddress: "a@vendor.com", Subject: "Shared org listed", ReceivedAt: date.Now(client.Context()),
+		Headers: db.NewJSON(map[string][]string{}), AuthenticationResults: db.NewJSON(map[string]any{}),
+		Diagnostics: &diag, Status: "complete",
+	}
+	if err := model.Create(client.Context(), &listed); err != nil {
+		t.Fatal(err)
+	}
+
+	hosts := map[string][]netip.Addr{}
+	qOrg, _ := dnsbl.Host("domain", dbl.Zone, "vendor.com")
+	hosts[qOrg] = []netip.Addr{netip.MustParseAddr("127.0.1.2")}
+	for _, h := range []string{"cdn.tracker.vendor.com", "img.tracker.vendor.com", "vendor.com"} {
+		q, err := dnsbl.Host("domain", dbl.Zone, h)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if h == "vendor.com" {
+			continue
+		}
+		hosts[q] = nil
+	}
+	var calls atomic.Int32
+	services.From(client.Context()).DNS = countingDNS{count: &calls, hosts: hosts}
+
+	client.Attempt(jobs.CheckSeedLinkBlocklists{SeedTestID: listed.ID}).AssertSucceeded()
+	wantDNS := int32(3) // cdn, img, and vendor.com (host; org equals host so one lookup)
+	if got := calls.Load(); got != wantDNS {
+		t.Fatalf("dns lookups = %d want %d", got, wantDNS)
+	}
+
+	body := client.ActingAs(&user).Get("/seed-tests/" + itoa(listed.ID)).AssertOK().Body
+	for _, host := range []string{"cdn.tracker.vendor.com", "img.tracker.vendor.com", "vendor.com"} {
+		if !strings.Contains(body, `"host":"`+host+`"`) || !strings.Contains(body, `"status":"listed"`) {
+			t.Fatalf("expected listed status for %s in page", host)
+		}
+	}
+
+	// Org-domain lookup error propagates to every host that shares it.
+	diag2 := db.NewJSON(models.SeedTestDiagnostics{
+		Version: 1,
+		LinkHosts: &models.SeedLinkHosts{Hosts: []models.SeedLinkHost{
+			{Host: "cdn.tracker.vendor.com", Count: 1},
+			{Host: "img.tracker.vendor.com", Count: 1},
+		}},
+	})
+	errTest := models.SeedTest{
+		TeamID: team.ID, SeedAddressID: address.ID, MessageID: "<shared-err@example.com>",
+		FromAddress: "a@vendor.com", Subject: "Shared org error", ReceivedAt: date.Now(client.Context()),
+		Headers: db.NewJSON(map[string][]string{}), AuthenticationResults: db.NewJSON(map[string]any{}),
+		Diagnostics: &diag2, Status: "complete",
+	}
+	if err := model.Create(client.Context(), &errTest); err != nil {
+		t.Fatal(err)
+	}
+	hosts2 := map[string][]netip.Addr{}
+	for _, h := range []string{"cdn.tracker.vendor.com", "img.tracker.vendor.com", "vendor.com"} {
+		q, err := dnsbl.Host("domain", dbl.Zone, h)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if h == "vendor.com" {
+			hosts2[q] = []netip.Addr{netip.MustParseAddr("127.0.1.255")}
+		} else {
+			hosts2[q] = nil
+		}
+	}
+	services.From(client.Context()).DNS = countingDNS{count: &atomic.Int32{}, hosts: hosts2}
+	client.Attempt(jobs.CheckSeedLinkBlocklists{SeedTestID: errTest.ID}).AssertSucceeded()
+	errBody := client.ActingAs(&user).Get("/seed-tests/" + itoa(errTest.ID)).AssertOK().Body
+	for _, host := range []string{"cdn.tracker.vendor.com", "img.tracker.vendor.com"} {
+		if !strings.Contains(errBody, host) {
+			t.Fatalf("missing host %s", host)
+		}
+	}
+	if !strings.Contains(errBody, "incomplete") && !strings.Contains(errBody, "error") {
+		t.Fatalf("expected incomplete or error rollup, got excerpt: %s", errBody[:min(400, len(errBody))])
+	}
+}
+
+func TestSeedLinkBlocklistNotCheckedWhenNoApplicableLists(t *testing.T) {
+	client := tests.New(t)
+	disableAllBlocklists(t, client)
+	_ = enableBlocklist(t, client, "multi.uribl.com", "domain")
+
+	user, team := member(client, false)
+	address := models.SeedAddress{TeamID: team.ID, Address: "not-checked@seed.test", Active: true}
+	if err := model.Create(client.Context(), &address); err != nil {
+		t.Fatal(err)
+	}
+	ipDiag := db.NewJSON(models.SeedTestDiagnostics{
+		Version: 1,
+		LinkHosts: &models.SeedLinkHosts{Hosts: []models.SeedLinkHost{
+			{Host: "203.0.113.10", Count: 1, IsIP: true},
+		}},
+	})
+	ipTest := models.SeedTest{
+		TeamID: team.ID, SeedAddressID: address.ID, MessageID: "<ip-no-ipv4@example.com>",
+		FromAddress: "a@example.com", Subject: "IP no lists", ReceivedAt: date.Now(client.Context()),
+		Headers: db.NewJSON(map[string][]string{}), AuthenticationResults: db.NewJSON(map[string]any{}),
+		Diagnostics: &ipDiag, Status: "complete",
+	}
+	if err := model.Create(client.Context(), &ipTest); err != nil {
+		t.Fatal(err)
+	}
+	client.Attempt(jobs.CheckSeedLinkBlocklists{SeedTestID: ipTest.ID}).AssertSucceeded()
+
+	client.ActingAs(&user).Get("/seed-tests/"+itoa(ipTest.ID)).AssertOK().
+		AssertProp("link_blocklists.hosts.0.status", "not_checked")
+
+	disableAllBlocklists(t, client)
+	domainDiag := db.NewJSON(models.SeedTestDiagnostics{
+		Version:   1,
+		LinkHosts: &models.SeedLinkHosts{Hosts: []models.SeedLinkHost{{Host: "solo.example", Count: 1}}},
+	})
+	domainTest := models.SeedTest{
+		TeamID: team.ID, SeedAddressID: address.ID, MessageID: "<no-lists@example.com>",
+		FromAddress: "a@example.com", Subject: "No lists", ReceivedAt: date.Now(client.Context()),
+		Headers: db.NewJSON(map[string][]string{}), AuthenticationResults: db.NewJSON(map[string]any{}),
+		Diagnostics: &domainDiag, Status: "complete",
+	}
+	if err := model.Create(client.Context(), &domainTest); err != nil {
+		t.Fatal(err)
+	}
+	client.Attempt(jobs.CheckSeedLinkBlocklists{SeedTestID: domainTest.ID}).AssertSucceeded()
+	client.ActingAs(&user).Get("/seed-tests/"+itoa(domainTest.ID)).AssertOK().
+		AssertProp("link_blocklists.hosts.0.status", "not_checked")
+}
+
+func TestInboundWebhookRetriesLinkBlocklistEnqueue(t *testing.T) {
+	client := tests.New(t)
+	_, team := member(client, false)
+	address := models.SeedAddress{TeamID: team.ID, Address: "retry-bl@seed.test", Active: true}
+	if err := model.Create(client.Context(), &address); err != nil {
+		t.Fatal(err)
+	}
+	queued := queuetest.New(client)
+	body := map[string]any{
+		"timestamp":  "2026-12-05T12:00:00Z",
+		"from":       []map[string]string{{"Address": "sender@example.com"}},
+		"to":         []map[string]string{{"Address": "retry-bl@seed.test"}},
+		"subject":    "Retry BL",
+		"message_id": "<retry-bl@example.com>",
+		"text_body":  "https://links.example.com/x",
+	}
+	webhook(client).PostJSON("/api/webhooks/inbound-parse", body).AssertNoContent()
+	test, err := model.Query[models.SeedTest]().WhereEq("message_id", "<retry-bl@example.com>").First(client.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	queued.AssertPushedTimes[jobs.CheckSeedLinkBlocklists](1)
+
+	test.LinkBlocklistScannedAt = nil
+	if err := model.Save(client.Context(), &test); err != nil {
+		t.Fatal(err)
+	}
+	webhook(client).PostJSON("/api/webhooks/inbound-parse", body).AssertNoContent()
+	queued.AssertPushedTimes[jobs.CheckSeedLinkBlocklists](2)
 }
 
 func TestSeedLinkBlocklistListedDecodingAndStatuses(t *testing.T) {
@@ -150,7 +329,7 @@ func TestSeedLinkBlocklistListedDecodingAndStatuses(t *testing.T) {
 
 	listedBody := client.ActingAs(&user).Get("/seed-tests/"+itoa(listed.ID)).AssertOK().
 		AssertProp("link_blocklists.hosts.0.status", "listed").
-		AssertProp("link_blocklists.hosts.0.listings.0.meaning", "black").Body
+		AssertProp("link_blocklists.hosts.0.listings.0.meaning", "blacklist").Body
 	client.ActingAs(&user).Get("/seed-tests/"+itoa(clean.ID)).AssertOK().
 		AssertProp("link_blocklists.hosts.0.status", "clean")
 	client.ActingAs(&user).Get("/seed-tests/"+itoa(incomplete.ID)).AssertOK().

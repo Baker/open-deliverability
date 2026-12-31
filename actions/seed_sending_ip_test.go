@@ -222,6 +222,39 @@ func TestSeedFCrDNSExplanationCopy(t *testing.T) {
 	}
 }
 
+func TestShouldEnqueueSeedSendingFCrDNS(t *testing.T) {
+	when := time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC)
+	public := models.SeedTest{
+		AuthenticationResults: db.NewJSON(map[string]any{"spf": map[string]any{"ip_address": "192.0.2.1"}}),
+		Diagnostics: func() *db.JSON[models.SeedTestDiagnostics] {
+			d := db.NewJSON(models.SeedTestDiagnostics{
+				Version:   1,
+				SendingIP: &models.SeedSendingIP{Address: "192.0.2.1", Family: "ipv4"},
+			})
+			return &d
+		}(),
+	}
+	if !ShouldEnqueueSeedSendingFCrDNS(&public) {
+		t.Fatal("expected enqueue without fcrdns")
+	}
+	public.Diagnostics.V.SendingIP.FCrDNS = &models.SeedSendingIPFCrDNS{Status: "forward_confirmed", CheckedAt: when}
+	if ShouldEnqueueSeedSendingFCrDNS(&public) {
+		t.Fatal("expected no enqueue when fcrdns stored")
+	}
+	private := models.SeedTest{
+		Diagnostics: func() *db.JSON[models.SeedTestDiagnostics] {
+			d := db.NewJSON(models.SeedTestDiagnostics{
+				Version:   1,
+				SendingIP: &models.SeedSendingIP{Address: "10.0.0.1", Family: "ipv4"},
+			})
+			return &d
+		}(),
+	}
+	if ShouldEnqueueSeedSendingFCrDNS(&private) {
+		t.Fatal("expected no enqueue for private IP")
+	}
+}
+
 func TestPresentSeedSendingIPUnknownOmitsFCrDNS(t *testing.T) {
 	test := models.SeedTest{
 		AuthenticationResults: db.NewJSON(map[string]any{}),

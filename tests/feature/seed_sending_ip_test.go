@@ -53,6 +53,39 @@ func (s seedSendingRecordLookup) LookupAAAA(_ context.Context, name string) dnsb
 	return dnsbl.AAAAAnswer{}
 }
 
+func TestInboundWebhookRetriesFCrDNSEnqueue(t *testing.T) {
+	client := tests.New(t)
+	_, team := member(client, false)
+	address := models.SeedAddress{TeamID: team.ID, Address: "retry-fc@seed.test", Active: true}
+	if err := model.Create(client.Context(), &address); err != nil {
+		t.Fatal(err)
+	}
+	queued := queuetest.New(client)
+	body := map[string]any{
+		"timestamp":  "2026-12-05T12:00:00Z",
+		"from":       []map[string]string{{"Address": "sender@example.com"}},
+		"to":         []map[string]string{{"Address": "retry-fc@seed.test"}},
+		"subject":    "Retry FCrDNS",
+		"message_id": "<retry-fc@example.com>",
+		"authentication_results": map[string]any{
+			"spf": map[string]any{"result": "pass", "ip_address": "192.0.2.9"},
+		},
+	}
+	webhook(client).PostJSON("/api/webhooks/inbound-parse", body).AssertNoContent()
+	test, err := model.Query[models.SeedTest]().WhereEq("message_id", "<retry-fc@example.com>").First(client.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	queued.AssertPushedTimes[jobs.CheckSeedSendingFCrDNS](1)
+
+	test.Diagnostics.V.SendingIP.FCrDNS = nil
+	if err := model.Save(client.Context(), &test); err != nil {
+		t.Fatal(err)
+	}
+	webhook(client).PostJSON("/api/webhooks/inbound-parse", body).AssertNoContent()
+	queued.AssertPushedTimes[jobs.CheckSeedSendingFCrDNS](2)
+}
+
 func TestSeedSendingIPFCrDNSJobMissingTestFails(t *testing.T) {
 	client := tests.New(t)
 	client.Attempt(jobs.CheckSeedSendingFCrDNS{SeedTestID: 999_999}).AssertFailed()

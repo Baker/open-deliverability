@@ -9,7 +9,7 @@ describe('LinkBlocklistsPanel', () => {
         expect(notRecorded).toContain('not recorded');
 
         const pending = renderToStaticMarkup(
-            <LinkBlocklistsPanel linkBlocklists={{ recorded: true, state: 'pending', hosts: [] }} />,
+            <LinkBlocklistsPanel linkBlocklists={{ recorded: true, state: 'pending', hosts: [], reload_hint: true }} />,
         );
         expect(pending).toContain('Checking extracted link hosts');
 
@@ -17,6 +17,24 @@ describe('LinkBlocklistsPanel', () => {
             <LinkBlocklistsPanel linkBlocklists={{ recorded: true, state: 'no_links', hosts: [] }} />,
         );
         expect(noLinks).toContain('No links to check');
+
+        const notChecked = renderToStaticMarkup(
+            <LinkBlocklistsPanel
+                linkBlocklists={{
+                    recorded: true,
+                    state: 'ready',
+                    hosts: [
+                        {
+                            host: '8.8.8.8',
+                            status: 'not_checked',
+                            not_checked_message:
+                                'No blocklists that apply to this host are enabled. Ask an admin to enable some.',
+                        },
+                    ],
+                }}
+            />,
+        );
+        expect(notChecked).toContain('Not checked');
 
         const listed = renderToStaticMarkup(
             <LinkBlocklistsPanel
@@ -32,8 +50,12 @@ describe('LinkBlocklistsPanel', () => {
                                     list_name: 'URIBL',
                                     zone: 'multi.uribl.com',
                                     return_code: '127.0.0.2',
-                                    meaning: 'black',
+                                    meaning: 'blacklist',
+                                    delist_url: 'https://example.com/delist/{target}',
                                 },
+                            ],
+                            next_steps: [
+                                'If you control this link, remove or replace it. For a third-party or click-tracking domain, contact the site owner or your ESP.',
                             ],
                         },
                     ],
@@ -41,7 +63,19 @@ describe('LinkBlocklistsPanel', () => {
             />,
         );
         expect(listed).toContain('Listed on a blocklist');
-        expect(listed).toContain('black');
+        expect(listed).toContain('blacklist');
+        expect(listed).toContain('Delist');
+
+        const broader = renderToStaticMarkup(
+            <LinkBlocklistsPanel
+                linkBlocklists={{
+                    recorded: true,
+                    state: 'ready',
+                    hosts: [{ host: 'bad.example', status: 'listed_broader' }],
+                }}
+            />,
+        );
+        expect(broader).toContain('broader lists');
 
         const stacked = renderToStaticMarkup(
             <LinkBlocklistsPanel
@@ -51,19 +85,119 @@ describe('LinkBlocklistsPanel', () => {
                     hosts: [
                         {
                             host: 'mix.example',
-                            status: 'incomplete',
-                            issues: [{ list_name: 'URIBL', category: 'timeout' }],
+                            status: 'listed',
+                            listings: [{ list_name: 'Spamhaus DBL', zone: 'dbl.spamhaus.org', meaning: 'spam domain' }],
+                            issues: [{ list_name: 'URIBL', category: 'Timed out' }],
                         },
                         {
                             host: 'clean.example',
                             status: 'clean',
+                            next_steps: ['Clean on 3 lists.'],
                         },
                     ],
                 }}
             />,
         );
         expect(stacked).toContain('sm:hidden');
-        expect(stacked).toContain('timeout');
-        expect(stacked).toContain('No listings');
+        expect(stacked).toContain('Timed out');
+        expect(stacked).toContain('Clean on 3 lists');
+    });
+
+    it('renders pending stale and error host rollups', () => {
+        const stale = renderToStaticMarkup(
+            <LinkBlocklistsPanel
+                linkBlocklists={{
+                    recorded: true,
+                    state: 'pending_stale',
+                    reload_hint: true,
+                    section_next_steps: ['Send a new test to check link blocklists again.'],
+                    hosts: [],
+                }}
+            />,
+        );
+        expect(stale).toContain('did not finish');
+
+        const incomplete = renderToStaticMarkup(
+            <LinkBlocklistsPanel
+                linkBlocklists={{
+                    recorded: true,
+                    state: 'ready',
+                    hosts: [
+                        {
+                            host: 'mix.example',
+                            status: 'incomplete',
+                            issues: [{ list_name: 'URIBL', category: 'Query refused or blocked' }],
+                            next_steps: [
+                                'This host may still be listed. Send a new test to check again.',
+                                'The DNS resolver refused this list query. Public resolvers are often blocked.',
+                            ],
+                        },
+                        {
+                            host: 'down.example',
+                            status: 'error',
+                            issues: [{ list_name: 'Spamhaus DBL', category: 'Lookup failed' }],
+                        },
+                    ],
+                }}
+            />,
+        );
+        expect(incomplete).toContain('Incomplete scan');
+        expect(incomplete).toContain('Scan error');
+        expect(incomplete).toContain('Public resolvers are often blocked');
+    });
+
+    it('renders listing codes and scope hints', () => {
+        const html = renderToStaticMarkup(
+            <LinkBlocklistsPanel
+                linkBlocklists={{
+                    recorded: true,
+                    state: 'ready',
+                    hosts: [
+                        {
+                            host: 'u.example',
+                            status: 'listed',
+                            listings: [
+                                {
+                                    list_name: 'UCEPROTECT Level 2',
+                                    zone: 'dnsbl-2.uceprotect.net',
+                                    return_code: '127.0.0.2',
+                                    meaning: '127.0.0.2',
+                                    scope_hint:
+                                        'Broader network listing; treat as lower confidence than a single-IP list.',
+                                    lookup_target: 'org.example',
+                                },
+                                {
+                                    list_name: 'ZEN',
+                                    zone: 'zen.spamhaus.org',
+                                    return_code: '127.0.0.99',
+                                },
+                            ],
+                        },
+                    ],
+                }}
+            />,
+        );
+        expect(html).toContain('Via registrable domain org.example');
+        expect(html).toContain('127.0.0.99');
+        expect(html).toContain('lower confidence');
+    });
+
+    it('keeps IPv4 hosts on one line in the desktop table', () => {
+        const html = renderToStaticMarkup(
+            <LinkBlocklistsPanel
+                linkBlocklists={{
+                    recorded: true,
+                    state: 'ready',
+                    hosts: [
+                        { host: '203.0.113.77', status: 'listed_broader' },
+                        { host: 'very-long-tracking.sub-domain.example.co.uk', status: 'clean' },
+                    ],
+                }}
+            />,
+        );
+        expect(html).toContain('203.0.113.77');
+        expect(html).toContain('whitespace-nowrap');
+        expect(html).toContain('<wbr');
+        expect(html).not.toMatch(/break-all/);
     });
 });

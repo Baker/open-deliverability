@@ -68,8 +68,8 @@ func TestURIBLMultiDecodesTheReturnCode(t *testing.T) {
 	}
 
 	other := Query(ctx, stubDNS{addrs: []netip.Addr{netip.MustParseAddr("127.0.0.1")}}, "domain", "dbl.spamhaus.org", "", "example.com")
-	if other.Status != Listed || resolvers.Note("dbl.spamhaus.org", other.ReturnCode) != "" {
-		t.Fatalf("a non-URIBL 127.0.0.1 stays a listing: %+v", other)
+	if other.Status != Error || resolvers.Note("dbl.spamhaus.org", other.ReturnCode) != "query blocked" {
+		t.Fatalf("dbl 127.0.0.1 is blocked: %+v", other)
 	}
 
 	mixed := Query(ctx, stubDNS{addrs: []netip.Addr{netip.MustParseAddr("127.0.0.1")}}, "domain", "Multi.URIBL.com.", "", "example.com")
@@ -149,8 +149,8 @@ func TestRollupAndQuery(t *testing.T) {
 	if Query(ctx, stubDNS{}, "ipv4", "zen.spamhaus.org", "", "not-an-ip").Status != Error {
 		t.Fatal("bad address")
 	}
-	listed := Query(ctx, stubDNS{addrs: []netip.Addr{netip.MustParseAddr("127.0.0.2")}}, "domain", "dbl.spamhaus.org", "", "Example.COM.")
-	if listed.Status != Listed {
+	listed := Query(ctx, stubDNS{addrs: []netip.Addr{netip.MustParseAddr("127.0.1.2")}}, "domain", "dbl.spamhaus.org", "", "Example.COM.")
+	if listed.Status != Listed || resolvers.Note("dbl.spamhaus.org", listed.ReturnCode) != "spam domain" {
 		t.Fatalf("domain query = %+v", listed)
 	}
 	if _, err := reverseIP(netip.Addr{}); err == nil {

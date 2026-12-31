@@ -43,6 +43,38 @@ func sendingIPFromAuth(auth map[string]any) (address, family string, ok bool) {
 	return parsed.String(), kind, true
 }
 
+// ShouldEnqueueSeedSendingFCrDNS reports whether the FCrDNS job should run for this seed test
+// (first ingest or a provider retry before a result is stored).
+func ShouldEnqueueSeedSendingFCrDNS(test *models.SeedTest) bool {
+	ip := seedSendingIPForCheck(test)
+	if ip == nil || ip.Address == seedSendingIPUnknown || ip.FCrDNS != nil {
+		return false
+	}
+	parsed, err := netip.ParseAddr(ip.Address)
+	if err != nil {
+		return false
+	}
+	parsed = parsed.Unmap()
+	if !parsed.IsValid() || parsed.IsUnspecified() {
+		return false
+	}
+	if parsed.IsPrivate() || parsed.IsLoopback() || parsed.IsLinkLocalUnicast() || parsed.IsMulticast() {
+		return false
+	}
+	if parsed.Is4() && seedSendingIPCGNAT(parsed) {
+		return false
+	}
+	return true
+}
+
+func seedSendingIPCGNAT(addr netip.Addr) bool {
+	if !addr.Is4() {
+		return false
+	}
+	b := addr.As4()
+	return b[0] == 100 && b[1] >= 64 && b[1] <= 127
+}
+
 // CheckSeedSendingFCrDNS runs forward-confirmed rDNS for the stored sending IP and saves it on diagnostics.
 func CheckSeedSendingFCrDNS(ctx context.Context, test *models.SeedTest) error {
 	ip := seedSendingIPForCheck(test)

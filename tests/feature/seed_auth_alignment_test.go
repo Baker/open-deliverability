@@ -81,7 +81,10 @@ func TestSeedShowDMARCInvalidRecordComparisonBasis(t *testing.T) {
 		FromAddress: "ada@example.com", Subject: "DMARC invalid", ReceivedAt: date.Now(client.Context()),
 		Headers: db.NewJSON(map[string][]string{}),
 		AuthenticationResults: db.NewJSON(map[string]any{
-			"dmarc": map[string]any{"error": "record is missing a 'p' parameter"},
+			"dmarc": map[string]any{
+				"result": "none",
+				"error":  "record is missing a 'p' parameter",
+			},
 		}),
 		Status: "complete",
 	}
