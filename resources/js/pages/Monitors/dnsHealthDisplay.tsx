@@ -535,8 +535,8 @@ function SpfChainNode({
                 node.error !== 'include_no_spf' &&
                 node.error !== 'include_loop' &&
                 node.error !== 'redirect_loop' && (
-                <p className="text-sm text-red-700 dark:text-red-300">Problem at this hop in the include chain.</p>
-            )}
+                    <p className="text-sm text-red-700 dark:text-red-300">Problem at this hop in the include chain.</p>
+                )}
             {node.children && node.children.length > 0 && (
                 <ul className="mt-2 flex min-w-0 flex-col gap-3 border-l border-stone-200 pl-3 dark:border-stone-700">
                     {node.children.map((child) => (
