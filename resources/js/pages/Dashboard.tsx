@@ -5,7 +5,8 @@ import { pageLayout } from '../components/Layout';
 import Status from '../components/Status';
 import TimeCell, { Time } from '../components/TimeCell';
 import { displayName } from '../displayName';
-import { placementSummaryText, type PlacementSummaryData } from '../components/PlacementSummary';
+import { ProvisionalBadge } from '../components/ProvisionalBadge';
+import { placementEmptyMessage, placementSummaryText, type PlacementSummaryData } from '../components/PlacementSummary';
 
 type SeedTest = {
     id: number;
@@ -199,31 +200,42 @@ export default function Dashboard({ counts, listed, checks, tests }: Props) {
                     <ul role="list" className="divide-y divide-stone-950/10 dark:divide-white/10">
                         {tests.map((test) => {
                             const meta = seedMeta(test);
+                            const emptyPlacement = placementEmptyMessage(test.placement_summary);
+                            const showStatus = !(test.placement_summary?.provisional && test.status === 'complete');
                             return (
-                                <li key={test.id} className="flex items-center justify-between gap-4 py-3">
-                                    <div className="min-w-0">
-                                        <p className="truncate text-base font-medium sm:text-sm">
+                                <li
+                                    key={test.id}
+                                    className="flex flex-col gap-2 py-3 sm:flex-row sm:items-start sm:justify-between sm:gap-4"
+                                >
+                                    <div className="min-w-0 flex-1">
+                                        <p className="text-base font-medium sm:text-sm">
                                             <Link href={`/seed-tests/${test.id}`} className={linkClass}>
                                                 {test.subject || '(no subject)'}
                                             </Link>
                                         </p>
-                                        <p className="truncate text-base text-stone-500 sm:text-sm dark:text-stone-400">
-                                            {meta}
-                                            {test.received_at && (
-                                                <>
-                                                    {meta ? ' · ' : ''}
-                                                    <Time value={test.received_at} />
-                                                </>
-                                            )}
+                                        <p className="mt-1 text-base text-pretty text-stone-500 sm:text-sm dark:text-stone-400">
+                                            {test.from_address}
                                         </p>
+                                        {(meta || emptyPlacement) && (
+                                            <p className="mt-1 text-base text-pretty text-stone-600 sm:text-sm dark:text-stone-300">
+                                                {emptyPlacement || meta}
+                                            </p>
+                                        )}
+                                        {test.received_at && (
+                                            <p className="mt-1 text-base text-stone-500 sm:text-sm dark:text-stone-400">
+                                                <Time value={test.received_at} />
+                                            </p>
+                                        )}
                                     </div>
                                     <span className="flex shrink-0 flex-wrap items-center justify-end gap-2">
                                         {test.placement_summary?.provisional && (
-                                            <span className="rounded-full bg-sky-100 px-2 py-0.5 text-xs font-medium text-sky-900 dark:bg-sky-950 dark:text-sky-200">
-                                                Provisional
-                                            </span>
+                                            <ProvisionalBadge
+                                                compact
+                                                pending={test.placement_summary.counts.pending ?? 0}
+                                                total={test.placement_summary.total}
+                                            />
                                         )}
-                                        <Status value={test.status} />
+                                        {showStatus && <Status value={test.status} />}
                                     </span>
                                 </li>
                             );
@@ -294,12 +306,15 @@ function listedDetail(count: number): string {
 }
 
 function seedMeta(test: SeedTest): string {
-    const parts = [test.from_address];
+    if (placementEmptyMessage(test.placement_summary)) {
+        return '';
+    }
     const summary = placementSummaryText(test.placement_summary);
     if (summary) {
-        parts.push(summary);
-    } else if (typeof test.placements_count === 'number' && test.placements_count > 0) {
-        parts.push(test.placements_count === 1 ? '1 seed inbox' : `${test.placements_count} seed inboxes`);
+        return summary;
     }
-    return parts.filter(Boolean).join(' · ');
+    if (typeof test.placements_count === 'number' && test.placements_count > 0) {
+        return test.placements_count === 1 ? '1 seed inbox' : `${test.placements_count} seed inboxes`;
+    }
+    return '';
 }
