@@ -163,3 +163,90 @@ func TestAuthAlignmentMalformedShowsUnknown(t *testing.T) {
 		t.Fatalf("spf result = %q", out.SPF.Result)
 	}
 }
+
+func TestAuthAlignmentNoDKIMDetailsReturnsEmptySlice(t *testing.T) {
+	auth := map[string]any{
+		"spf":  map[string]any{"result": "pass", "sender": "x@mail.example.co.uk"},
+		"dkim": map[string]any{"valid": true},
+	}
+	out := DiagnoseSeedAuthAlignment("ada@news.example.co.uk", auth, nil)
+	if out.DKIM == nil {
+		t.Fatal("dkim must be non-nil slice")
+	}
+	if len(out.DKIM) != 0 {
+		t.Fatalf("dkim rows = %d", len(out.DKIM))
+	}
+}
+
+func TestAuthAlignmentDKIMDetailWithoutValidFieldUnknown(t *testing.T) {
+	auth := map[string]any{
+		"dkim": map[string]any{
+			"details": []any{map[string]any{"domain": "example.com"}},
+		},
+	}
+	out := DiagnoseSeedAuthAlignment("ada@example.com", auth, nil)
+	if len(out.DKIM) != 1 {
+		t.Fatalf("rows = %d", len(out.DKIM))
+	}
+	if out.DKIM[0].ValidKnown {
+		t.Fatal("valid should be unknown")
+	}
+	if out.AuthenticatedAlign != nil {
+		t.Fatal("unknown validity must not authenticate")
+	}
+}
+
+func TestAuthAlignmentMalformedDMARCTagsUseDefaultComparisonLabel(t *testing.T) {
+	auth := map[string]any{
+		"spf": map[string]any{"result": "pass", "sender": "x@mail.example.co.uk"},
+		"dmarc": map[string]any{
+			"policy":         "none",
+			"spf_alignment":  "strict",
+			"dkim_alignment": "r",
+		},
+	}
+	out := DiagnoseSeedAuthAlignment("ada@news.example.co.uk", auth, nil)
+	if out.ComparisonBasis != defaultComparisonLabel() {
+		t.Fatalf("basis = %q", out.ComparisonBasis)
+	}
+	if out.SPFAlignmentMode != AlignmentRelaxed {
+		t.Fatal("expected relaxed spf mode for malformed tag")
+	}
+}
+
+func TestAuthAlignmentSPFNonPassNotAuthenticated(t *testing.T) {
+	for _, result := range []string{"softfail", "neutral", "temperror", "permerror"} {
+		auth := map[string]any{"spf": map[string]any{"result": result, "sender": "x@example.com"}}
+		out := DiagnoseSeedAuthAlignment("ada@example.com", auth, nil)
+		if out.SPF.Authenticated {
+			t.Fatalf("%s should not authenticate", result)
+		}
+	}
+}
+
+func TestAuthAlignmentIDNAUnicodeAndPunycodeAlign(t *testing.T) {
+	idnDomain := "bücher.example"
+	puny := "xn--bcher-kva.example"
+	auth := map[string]any{
+		"spf": map[string]any{"result": "pass", "sender": "bounce@" + puny},
+		"dmarc": map[string]any{
+			"policy":     "none",
+			"spf_domain": puny,
+		},
+	}
+	fromUnicode := DiagnoseSeedAuthAlignment("ada@"+idnDomain, auth, nil)
+	if fromUnicode.SPF.Aligned != AlignAligned {
+		t.Fatalf("unicode from: spf = %s", fromUnicode.SPF.Aligned)
+	}
+	auth2 := map[string]any{
+		"spf": map[string]any{"result": "pass", "sender": "bounce@" + idnDomain},
+		"dmarc": map[string]any{
+			"policy":     "none",
+			"spf_domain": idnDomain,
+		},
+	}
+	fromPuny := DiagnoseSeedAuthAlignment("ada@"+puny, auth2, nil)
+	if fromPuny.SPF.Aligned != AlignAligned {
+		t.Fatalf("puny from: spf = %s", fromPuny.SPF.Aligned)
+	}
+}

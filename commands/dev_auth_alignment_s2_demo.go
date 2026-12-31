@@ -47,18 +47,24 @@ func (*DevAuthAlignmentS2Demo) Run(ctx context.Context, c *console.Console) erro
 	if err != nil {
 		return err
 	}
+	noDKIM, err := upsertS2DemoTest(ctx, teamID, demoNoDKIMDetailsSubject, demoNoDKIMDetailsAuth(), nil)
+	if err != nil {
+		return err
+	}
 
 	c.Line("S2 auth-alignment demo seed tests (user team):")
 	c.Line(fmt.Sprintf("  aligned=%d", aligned.ID))
 	c.Line(fmt.Sprintf("  not_aligned=%d", notAligned.ID))
 	c.Line(fmt.Sprintf("  unknown=%d", unknown.ID))
+	c.Line(fmt.Sprintf("  no_dkim_details=%d", noDKIM.ID))
 	return nil
 }
 
 const (
-	demoAlignedSubject    = "S2 demo — aligned"
-	demoNotAlignedSubject = "S2 demo — not aligned"
-	demoUnknownSubject    = "S2 demo — unknown"
+	demoAlignedSubject       = "S2 demo — aligned"
+	demoNotAlignedSubject    = "S2 demo — not aligned"
+	demoUnknownSubject       = "S2 demo — unknown"
+	demoNoDKIMDetailsSubject = "S2 demo — no dkim details"
 )
 
 func demoAlignedAuth() map[string]any {
@@ -104,6 +110,18 @@ func demoNotAlignedAuth() map[string]any {
 
 func demoUnknownAuth() map[string]any {
 	return map[string]any{"spf": "pass"}
+}
+
+func demoNoDKIMDetailsAuth() map[string]any {
+	return map[string]any{
+		"spf":  map[string]any{"result": "pass", "sender": "bounce@mail.example.co.uk"},
+		"dkim": map[string]any{"valid": true},
+		"dmarc": map[string]any{
+			"policy":        "none",
+			"spf_domain":    "mail.example.co.uk",
+			"spf_alignment": "r",
+		},
+	}
 }
 
 func upsertS2DemoTest(ctx context.Context, teamID int64, subject string, auth map[string]any, headers map[string][]string) (models.SeedTest, error) {

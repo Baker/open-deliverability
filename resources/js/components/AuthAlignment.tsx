@@ -15,6 +15,7 @@ export type SeedAuthAlignmentData = {
         domain: string;
         selector: string;
         valid: boolean;
+        valid_known: boolean;
         aligned: AlignState;
     }>;
     authenticated_alignment?: {
@@ -38,10 +39,17 @@ function modeLabel(mode: string): string {
     return mode === 'strict' ? 'strict' : 'relaxed';
 }
 
+function signatureValidity(sig: SeedAuthAlignmentData['dkim'][number]): string {
+    if (!sig.valid_known) {
+        return 'unknown';
+    }
+    return sig.valid ? 'valid' : 'invalid';
+}
+
 type Props = { alignment: SeedAuthAlignmentData };
 
 export function AuthAlignmentPanel({ alignment }: Props) {
-    const hasDKIM = alignment.dkim.length > 0;
+    const hasDKIM = (alignment.dkim?.length ?? 0) > 0;
 
     return (
         <section className="mt-6 rounded-lg border border-stone-200 bg-stone-50/80 p-5 dark:border-stone-700 dark:bg-stone-950/40">
@@ -80,14 +88,14 @@ export function AuthAlignmentPanel({ alignment }: Props) {
                             <span className="text-stone-600 dark:text-stone-300">No signature details stored</span>
                         ) : (
                             <ul className="space-y-2">
-                                {alignment.dkim.map((sig) => (
+                                {(alignment.dkim ?? []).map((sig) => (
                                     <li
                                         key={`${sig.domain}-${sig.selector}`}
                                         className="rounded border border-stone-200/80 bg-white px-3 py-2 dark:border-stone-800 dark:bg-stone-900"
                                     >
                                         <div className="font-mono text-xs">{sig.domain}</div>
                                         <div className="mt-1 text-stone-600 dark:text-stone-300">
-                                            Selector {sig.selector} · {sig.valid ? 'valid' : 'invalid'} ·{' '}
+                                            Selector {sig.selector} · {signatureValidity(sig)} ·{' '}
                                             {alignLabel(sig.aligned)}
                                         </div>
                                     </li>

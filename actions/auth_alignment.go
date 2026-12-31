@@ -24,10 +24,11 @@ const (
 
 // SeedDKIMAlignment is one DKIM signature row on the seed test page.
 type SeedDKIMAlignment struct {
-	Domain   string     `json:"domain"`
-	Selector string     `json:"selector"`
-	Valid    bool       `json:"valid"`
-	Aligned  AlignState `json:"aligned"`
+	Domain     string     `json:"domain"`
+	Selector   string     `json:"selector"`
+	Valid      bool       `json:"valid"`
+	ValidKnown bool       `json:"valid_known"`
+	Aligned    AlignState `json:"aligned"`
 }
 
 // SeedSPFAlignment is SPF authentication and alignment with the From domain.
@@ -80,6 +81,9 @@ func DiagnoseSeedAuthAlignment(fromAddress string, auth map[string]any, headers 
 
 	out.SPF = diagnoseSPF(fromDomain, mapValue(auth, "spf"), dmarc, out.SPFAlignmentMode)
 	out.DKIM = diagnoseDKIM(fromDomain, mapValue(auth, "dkim"), headers, out.DKIMAlignmentMode)
+	if out.DKIM == nil {
+		out.DKIM = []SeedDKIMAlignment{}
+	}
 
 	if summary := authenticatedSummary(out.SPF, out.DKIM); summary != nil {
 		out.AuthenticatedAlign = summary
@@ -91,7 +95,7 @@ func authenticatedSummary(spf SeedSPFAlignment, dkim []SeedDKIMAlignment) *SeedA
 	spfOK := spf.Authenticated && spf.Aligned == AlignAligned
 	dkimOK := false
 	for _, sig := range dkim {
-		if sig.Valid && sig.Aligned == AlignAligned {
+		if sig.ValidKnown && sig.Valid && sig.Aligned == AlignAligned {
 			dkimOK = true
 			break
 		}
@@ -126,13 +130,14 @@ func diagnoseSPF(fromDomain string, spf, dmarc map[string]any, spfMode Alignment
 }
 
 func diagnoseDKIM(fromDomain string, dkim map[string]any, headers map[string][]string, mode AlignmentMode) []SeedDKIMAlignment {
+	empty := []SeedDKIMAlignment{}
 	if dkim == nil {
-		return nil
+		return empty
 	}
 	details := dkim["details"]
 	list, ok := details.([]any)
 	if !ok {
-		return nil
+		return empty
 	}
 	selectors := dkimSelectorsByDomain(headers)
 	out := make([]SeedDKIMAlignment, 0, len(list))
@@ -147,10 +152,11 @@ func diagnoseDKIM(fromDomain string, dkim map[string]any, headers map[string][]s
 		}
 		valid, validKnown := boolField(detail, "valid")
 		sig := SeedDKIMAlignment{
-			Domain:   domain,
-			Selector: matchDKIMSelector(domain, selectors),
-			Valid:    validKnown && valid,
-			Aligned:  alignmentBetween(fromDomain, domain, mode),
+			Domain:     domain,
+			Selector:   matchDKIMSelector(domain, selectors),
+			Valid:      validKnown && valid,
+			ValidKnown: validKnown,
+			Aligned:    alignmentBetween(fromDomain, domain, mode),
 		}
 		out = append(out, sig)
 	}
@@ -218,11 +224,27 @@ func dmarcHasRecord(dmarc map[string]any) bool {
 }
 
 func comparisonBasisLabel(hasRecord bool, dmarc map[string]any) string {
-	if !hasRecord {
+	if !hasRecord || !dmarcAlignmentTagsRecognized(dmarc) {
 		return defaultComparisonLabel()
 	}
 	spf, dkim := alignmentModes(dmarc, true)
 	return "DMARC policy (SPF " + string(spf) + ", DKIM " + string(dkim) + ")"
+}
+
+func dmarcAlignmentTagsRecognized(dmarc map[string]any) bool {
+	if dmarc == nil {
+		return false
+	}
+	for _, key := range []string{"spf_alignment", "dkim_alignment"} {
+		tag := strings.TrimSpace(strings.ToLower(stringField(dmarc, key)))
+		if tag == "" {
+			continue
+		}
+		if tag != "r" && tag != "s" {
+			return false
+		}
+	}
+	return true
 }
 
 func defaultComparisonLabel() string {

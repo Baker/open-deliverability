@@ -55,10 +55,10 @@ function readVerifyState(home) {
 function parseS2Ids(stdout) {
     const ids = {};
     for (const line of stdout.split('\n')) {
-        const match = line.trim().match(/^(aligned|not_aligned|unknown)=(\d+)/);
+        const match = line.trim().match(/^(aligned|not_aligned|unknown|no_dkim_details)=(\d+)/);
         if (match) ids[match[1]] = Number(match[2]);
     }
-    if (!ids.aligned || !ids.not_aligned || !ids.unknown) {
+    if (!ids.aligned || !ids.not_aligned || !ids.unknown || !ids.no_dkim_details) {
         throw new Error(`dev:auth-alignment-s2-demo did not print ids:\n${stdout}`);
     }
     return ids;
@@ -178,6 +178,7 @@ for (const [key, file] of [
     ['aligned', 'aligned.png'],
     ['not_aligned', 'not-aligned.png'],
     ['unknown', 'unknown.png'],
+    ['no_dkim_details', 'no-dkim-details.png'],
 ]) {
     await page.goto(`${launch.url}/seed-tests/${s2Ids[key]}`, { waitUntil: 'networkidle' });
     await shotAlignment(page, file);

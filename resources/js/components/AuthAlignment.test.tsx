@@ -9,7 +9,7 @@ const base: SeedAuthAlignmentData = {
     spf_alignment_mode: 'relaxed',
     dkim_alignment_mode: 'relaxed',
     spf: { result: 'pass', domain: 'mail.example.co.uk', authenticated: true, aligned: 'aligned' },
-    dkim: [{ domain: 'example.co.uk', selector: 'mx', valid: true, aligned: 'aligned' }],
+    dkim: [{ domain: 'example.co.uk', selector: 'mx', valid: true, valid_known: true, aligned: 'aligned' }],
 };
 
 describe('AuthAlignmentPanel', () => {
@@ -36,7 +36,15 @@ describe('AuthAlignmentPanel', () => {
                     spf_alignment_mode: 'strict',
                     dkim_alignment_mode: 'strict',
                     spf: { ...base.spf, aligned: 'not_aligned' },
-                    dkim: [{ domain: 'other.co.uk', selector: 'unknown', valid: true, aligned: 'not_aligned' }],
+                    dkim: [
+                        {
+                            domain: 'other.co.uk',
+                            selector: 'unknown',
+                            valid: true,
+                            valid_known: true,
+                            aligned: 'not_aligned',
+                        },
+                    ],
                 }}
             />,
         );
@@ -61,5 +69,40 @@ describe('AuthAlignmentPanel', () => {
         expect(html).toContain('No signature details stored');
         expect(html).toContain('Unknown');
         expect(html).not.toContain('From domain:');
+    });
+
+    it('renders when dkim is null or undefined', () => {
+        for (const dkim of [null, undefined] as const) {
+            const html = renderToStaticMarkup(
+                <AuthAlignmentPanel
+                    alignment={{
+                        ...base,
+                        dkim: dkim as unknown as SeedAuthAlignmentData['dkim'],
+                    }}
+                />,
+            );
+            expect(html).toContain('No signature details stored');
+        }
+    });
+
+    it('shows unknown when dkim valid_known is false', () => {
+        const html = renderToStaticMarkup(
+            <AuthAlignmentPanel
+                alignment={{
+                    ...base,
+                    dkim: [
+                        {
+                            domain: 'example.co.uk',
+                            selector: 'mx',
+                            valid: false,
+                            valid_known: false,
+                            aligned: 'aligned',
+                        },
+                    ],
+                }}
+            />,
+        );
+        expect(html).toContain('unknown');
+        expect(html).not.toMatch(/Selector mx · invalid/);
     });
 });

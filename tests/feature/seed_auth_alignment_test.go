@@ -11,6 +11,34 @@ import (
 	"app/tests"
 )
 
+func TestSeedShowAuthAlignmentEmptyDKIMWhenNoDetails(t *testing.T) {
+	client := tests.New(t)
+	user, team := member(client, false)
+	address := models.SeedAddress{TeamID: team.ID, Address: "trigger-nodkim@seed.test", Active: true}
+	if err := model.Create(client.Context(), &address); err != nil {
+		t.Fatal(err)
+	}
+	test := models.SeedTest{
+		TeamID: team.ID, SeedAddressID: address.ID, MessageID: "<nodkim@example.com>",
+		FromAddress: "ada@example.com", Subject: "No DKIM details", ReceivedAt: date.Now(client.Context()),
+		Headers: db.NewJSON(map[string][]string{}),
+		AuthenticationResults: db.NewJSON(map[string]any{
+			"spf":  map[string]any{"result": "pass"},
+			"dkim": map[string]any{"valid": true},
+		}),
+		Status: "complete",
+	}
+	if err := model.Create(client.Context(), &test); err != nil {
+		t.Fatal(err)
+	}
+
+	client.ActingAs(&user).Get("/seed-tests/"+itoa(test.ID)).AssertOK().
+		AssertProp("auth_alignment.from_domain", "example.com").
+		AssertProp("auth_alignment.spf.result", "pass").
+		AssertProp("auth_alignment.dkim", []any{}).
+		AssertPropMissing("auth_alignment.authenticated_alignment")
+}
+
 func TestSeedShowIncludesAuthAlignment(t *testing.T) {
 	client := tests.New(t)
 	user, team := member(client, false)
