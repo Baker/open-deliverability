@@ -1,6 +1,7 @@
 package feature_test
 
 import (
+	"context"
 	"net/netip"
 	"net/url"
 	"strings"
@@ -23,6 +24,24 @@ import (
 	"app/services"
 	"app/tests"
 )
+
+func listingListedExistingIP(t *testing.T, client *laraveltest.Client, ip models.MonitoredIP) models.Blocklist {
+	t.Helper()
+	client.Seed("blocklists")
+	zen, err := model.Query[models.Blocklist]().WhereEq("zone", "zen.spamhaus.org").WhereEq("kind", ip.Kind).First(client.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	zenHost, err := dnsbl.Host(ip.Kind, "zen.spamhaus.org", ip.Address)
+	if err != nil {
+		t.Fatal(err)
+	}
+	dns := &scriptedDNS{hosts: map[string][]netip.Addr{zenHost: {netip.MustParseAddr("127.0.0.2")}}}
+	services.From(client.Context()).DNS = dns
+	client.Attempt(jobs.CheckBlocklists{MonitoredIPID: &ip.ID}).AssertSucceeded()
+	client.Travel(time.Minute)
+	return zen
+}
 
 func listingListed(t *testing.T, client *laraveltest.Client, team models.Team, address string) (models.MonitoredIP, models.Blocklist) {
 	t.Helper()
@@ -339,13 +358,19 @@ func TestSettingsToggleListingAlerts(t *testing.T) {
 		AssertProp("listing_alert_emails", true).
 		AssertProp("can_manage", true)
 
-	signedIn.Post("/settings", url.Values{"listing_alert_emails": {"false"}}).AssertRedirect("/settings")
+	signedIn.Post("/settings", url.Values{
+		"listing_alert_emails": {"false"},
+		"listing_alert_scope":  {models.ListingAlertScopeAll},
+	}).AssertRedirect("/settings")
 	teamReloaded, err := model.Find[models.Team](client.Context(), team.ID)
 	if err != nil || teamReloaded.ListingAlertEmails {
 		t.Fatalf("listing_alert_emails = %v, want false", teamReloaded.ListingAlertEmails)
 	}
 
-	signedIn.Post("/settings", url.Values{"listing_alert_emails": {"true"}}).AssertRedirect("/settings")
+	signedIn.Post("/settings", url.Values{
+		"listing_alert_emails": {"true"},
+		"listing_alert_scope":  {models.ListingAlertScopeAll},
+	}).AssertRedirect("/settings")
 	teamReloaded, err = model.Find[models.Team](client.Context(), team.ID)
 	if err != nil || !teamReloaded.ListingAlertEmails {
 		t.Fatalf("listing_alert_emails = %v, want true", teamReloaded.ListingAlertEmails)
@@ -539,5 +564,210 @@ func TestDefaultListingAlertsOnForExistingTeams(t *testing.T) {
 	loaded, err := model.Find[models.Team](client.Context(), team.ID)
 	if err != nil || !loaded.ListingAlertEmails {
 		t.Fatalf("default listing_alert_emails = %v, want true", loaded.ListingAlertEmails)
+	}
+	if loaded.ListingAlertScope != models.ListingAlertScopeAll {
+		t.Fatalf("default listing_alert_scope = %q, want all", loaded.ListingAlertScope)
+	}
+}
+
+func setListingAlertScopeSelected(t *testing.T, ctx context.Context, teamID int64, groupIDs, ipIDs, domainIDs []int64) {
+	t.Helper()
+	if _, err := db.Table("teams").WhereEq("id", teamID).Update(ctx, db.Values{
+		"listing_alert_scope": models.ListingAlertScopeSelected,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	for _, id := range groupIDs {
+		if err := db.Table("listing_alert_scope_groups").Insert(ctx, db.Values{"team_id": teamID, "group_id": id}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, id := range ipIDs {
+		if err := db.Table("listing_alert_scope_monitored_ips").Insert(ctx, db.Values{"team_id": teamID, "monitored_ip_id": id}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, id := range domainIDs {
+		if err := db.Table("listing_alert_scope_monitored_domains").Insert(ctx, db.Values{
+			"team_id": teamID, "monitored_domain_id": id,
+		}); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+func TestListingAlertScopeAllModeUnchanged(t *testing.T) {
+	client := tests.New(t)
+	emails := mailtest.New(client)
+	user, team := member(client, false)
+	user = withEmail(t, client, user, "all-mode@example.com")
+	listingListed(t, client, team, "203.0.113.60")
+	client.Attempt(jobs.NotifyListingEvents{}).AssertSucceeded()
+	emails.AssertSent(func(_ mails.ListingAlertDigest, email *mail.Email) bool {
+		return email.HasTo(user.Email)
+	})
+}
+
+func TestListingAlertScopeGroup(t *testing.T) {
+	client := tests.New(t)
+	emails := mailtest.New(client)
+	user, team := member(client, false)
+	user = withEmail(t, client, user, "group-scope@example.com")
+	inGroup := monitorIP(t, client, team, "203.0.113.61", "ipv4", "in pool")
+	outside := monitorIP(t, client, team, "203.0.113.62", "ipv4", "outside")
+	group := models.Group{TeamID: team.ID, Name: "edge"}
+	if err := model.Create(client.Context(), &group); err != nil {
+		t.Fatal(err)
+	}
+	if err := model.AttachTo(client.Context(), &group, "ips", inGroup.ID); err != nil {
+		t.Fatal(err)
+	}
+	setListingAlertScopeSelected(t, client.Context(), team.ID, []int64{group.ID}, nil, nil)
+
+	listingListedExistingIP(t, client, inGroup)
+	listingListedExistingIP(t, client, outside)
+	client.Attempt(jobs.NotifyListingEvents{}).AssertSucceeded()
+
+	emails.AssertSent(func(_ mails.ListingAlertDigest, email *mail.Email) bool {
+		body := email.HTML + email.Text
+		return email.HasTo(user.Email) &&
+			strings.Contains(body, inGroup.Address) &&
+			!strings.Contains(body, outside.Address)
+	})
+
+	outEvents, err := model.Query[models.ListingEvent]().WhereEq("target_id", outside.ID).Get(client.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, event := range outEvents {
+		if event.NotifiedAt == nil {
+			t.Fatalf("out-of-scope event %d should be marked notified", event.ID)
+		}
+	}
+}
+
+func TestListingAlertScopeSingleMonitor(t *testing.T) {
+	client := tests.New(t)
+	emails := mailtest.New(client)
+	user, team := member(client, false)
+	user = withEmail(t, client, user, "monitor-scope@example.com")
+	watched := monitorIP(t, client, team, "203.0.113.63", "ipv4", "watched")
+	ignored := monitorIP(t, client, team, "203.0.113.64", "ipv4", "ignored")
+	setListingAlertScopeSelected(t, client.Context(), team.ID, nil, []int64{watched.ID}, nil)
+
+	listingListedExistingIP(t, client, watched)
+	listingListedExistingIP(t, client, ignored)
+	client.Attempt(jobs.NotifyListingEvents{}).AssertSucceeded()
+
+	emails.AssertSent(func(_ mails.ListingAlertDigest, email *mail.Email) bool {
+		body := email.HTML + email.Text
+		return email.HasTo(user.Email) &&
+			strings.Contains(body, watched.Address) &&
+			!strings.Contains(body, ignored.Address)
+	})
+}
+
+func TestListingAlertScopeEmptySelectionNoEmail(t *testing.T) {
+	client := tests.New(t)
+	emails := mailtest.New(client)
+	_, team := member(client, false)
+	setListingAlertScopeSelected(t, client.Context(), team.ID, nil, nil, nil)
+	listingListed(t, client, team, "203.0.113.65")
+	client.Attempt(jobs.NotifyListingEvents{}).AssertSucceeded()
+	emails.AssertNothingSent()
+}
+
+func TestListingAlertScopeTeamIsolationEmailsAndSettings(t *testing.T) {
+	client := tests.New(t)
+	emails := mailtest.New(client)
+	userA, teamA := member(client, false)
+	userA = withEmail(t, client, userA, "scope-a@example.com")
+	teamB := client.Create(factories.Team)
+	userB := client.Create(factories.User, func(user *models.User) {
+		user.CurrentTeamID = &teamB.ID
+		user.Email = "scope-b@example.com"
+	})
+	ipA := monitorIP(t, client, teamA, "203.0.113.66", "ipv4", "")
+	ipB := monitorIP(t, client, teamB, "203.0.113.67", "ipv4", "")
+	setListingAlertScopeSelected(t, client.Context(), teamA.ID, nil, []int64{ipA.ID}, nil)
+
+	listingListedExistingIP(t, client, ipA)
+	listingListedExistingIP(t, client, ipB)
+	client.Attempt(jobs.NotifyListingEvents{}).AssertSucceeded()
+
+	for _, email := range emails.Emails() {
+		body := email.HTML + email.Text
+		if email.HasTo(userA.Email) && strings.Contains(body, ipB.Address) {
+			t.Fatal("team A digest included team B monitor")
+		}
+	}
+
+	signedIn := client.ActingAs(&userA)
+	signedIn.Post("/settings", url.Values{
+		"listing_alert_emails":                 {"true"},
+		"listing_alert_scope":                  {models.ListingAlertScopeSelected},
+		"listing_alert_scope_monitored_ip_id[]": {itoa(ipB.ID)},
+	}).AssertNotFound()
+	_ = userB
+}
+
+func TestListingAlertScopeSettingsRejectMember(t *testing.T) {
+	client := tests.New(t)
+	user, _ := member(client, false)
+	user.Role = models.RoleMember
+	if err := model.Save(client.Context(), &user); err != nil {
+		t.Fatal(err)
+	}
+	client.ActingAs(&user).Post("/settings", url.Values{
+		"listing_alert_emails": {"true"},
+		"listing_alert_scope":  {models.ListingAlertScopeAll},
+	}).AssertForbidden()
+}
+
+func TestListingAlertScopeDeletionRemovesPivot(t *testing.T) {
+	client := tests.New(t)
+	user, team := member(client, false)
+	signedIn := client.ActingAs(&user)
+	ip := monitorIP(t, client, team, "203.0.113.68", "ipv4", "")
+	group := models.Group{TeamID: team.ID, Name: "tmp"}
+	if err := model.Create(client.Context(), &group); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Table("listing_alert_scope_monitored_ips").Insert(client.Context(), db.Values{
+		"team_id": team.ID, "monitored_ip_id": ip.ID,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Table("listing_alert_scope_groups").Insert(client.Context(), db.Values{
+		"team_id": team.ID, "group_id": group.ID,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	signedIn.Delete("/monitored-ips/" + itoa(ip.ID)).AssertRedirect("/monitored-ips")
+	client.AssertDatabaseMissing("listing_alert_scope_monitored_ips", db.Values{"monitored_ip_id": ip.ID})
+	signedIn.Delete("/groups/" + itoa(group.ID)).AssertRedirect("/groups")
+	client.AssertDatabaseMissing("listing_alert_scope_groups", db.Values{"group_id": group.ID})
+}
+
+func TestSettingsListingAlertScopeSave(t *testing.T) {
+	client := tests.New(t)
+	user, team := member(client, false)
+	ip := monitorIP(t, client, team, "203.0.113.69", "ipv4", "picked")
+	group := models.Group{TeamID: team.ID, Name: "alerts"}
+	if err := model.Create(client.Context(), &group); err != nil {
+		t.Fatal(err)
+	}
+	signedIn := client.ActingAs(&user)
+	signedIn.Post("/settings", url.Values{
+		"listing_alert_emails":                    {"true"},
+		"listing_alert_scope":                     {models.ListingAlertScopeSelected},
+		"listing_alert_scope_group_id[]":          {itoa(group.ID)},
+		"listing_alert_scope_monitored_ip_id[]": {itoa(ip.ID)},
+	}).AssertRedirect("/settings")
+	client.AssertDatabaseHas("listing_alert_scope_groups", db.Values{"team_id": team.ID, "group_id": group.ID})
+	client.AssertDatabaseHas("listing_alert_scope_monitored_ips", db.Values{"team_id": team.ID, "monitored_ip_id": ip.ID})
+	reloaded, err := model.Find[models.Team](client.Context(), team.ID)
+	if err != nil || reloaded.ListingAlertScope != models.ListingAlertScopeSelected {
+		t.Fatalf("team scope = %q", reloaded.ListingAlertScope)
 	}
 }

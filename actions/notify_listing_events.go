@@ -68,11 +68,17 @@ func NotifyListingEvents(ctx context.Context) error {
 }
 
 func notifyTeam(ctx context.Context, team models.Team, events []models.ListingEvent, monitors monitorLookup) error {
+	scope, err := loadListingAlertScope(ctx, team)
+	if err != nil {
+		return err
+	}
+	events, scopeSkipped := partitionListingEventsByScope(scope, events)
+
 	mailable, suppressed, err := prepareTeamListingAlerts(ctx, events)
 	if err != nil {
 		return err
 	}
-	if len(mailable) == 0 && len(suppressed) == 0 {
+	if len(mailable) == 0 && len(suppressed) == 0 && len(scopeSkipped) == 0 {
 		return nil
 	}
 
@@ -113,6 +119,7 @@ func notifyTeam(ctx context.Context, team models.Team, events []models.ListingEv
 
 	now := date.Now(ctx)
 	notify := append(eventIDs(mailable), eventIDs(suppressed)...)
+	notify = append(notify, eventIDs(scopeSkipped)...)
 	if len(notify) == 0 {
 		return nil
 	}

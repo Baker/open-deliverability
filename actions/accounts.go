@@ -50,7 +50,7 @@ func register(ctx context.Context, form Registration, hashed string) (models.Use
 		return models.User{}, err
 	}
 
-	team := models.Team{Name: form.Name}
+	team := models.Team{Name: form.Name, ListingAlertScope: models.ListingAlertScopeAll}
 	if err := model.Create(ctx, &team); err != nil {
 		return models.User{}, err
 	}
