@@ -29,6 +29,33 @@ func TestForwardConfirmedReverseDNSSkipsBroadcastNotReserved(t *testing.T) {
 	}
 }
 
+func TestForwardConfirmedReverseDNSSkipsAdditionalSpecialRanges(t *testing.T) {
+	ctx := context.Background()
+	script := &scriptedRecordLookup{
+		ptr: map[string]PTRAnswer{"93.184.216.10": {lookupMeta: lookupMeta{Outcome: OutcomeOK}, Names: []string{"x.example."}}},
+	}
+	for _, tc := range []struct {
+		addr string
+		kind string
+	}{
+		{"3fff::1", "documentation"},
+		{"100::1", "reserved"},
+		{"fec0::1", "reserved"},
+		{"::192.0.2.1", "reserved"},
+		{"192.0.0.5", "reserved"},
+		{"192.88.99.1", "reserved"},
+		{"250.0.0.1", "reserved"},
+	} {
+		t.Run(tc.addr, func(t *testing.T) {
+			addr := netip.MustParseAddr(tc.addr)
+			got := ForwardConfirmedReverseDNS(ctx, script, addr)
+			if got.Status != FCrDNSSkipped || got.SkipKind != tc.kind {
+				t.Fatalf("got %+v", got)
+			}
+		})
+	}
+}
+
 func TestForwardConfirmedReverseDNSIPv6PartialPTRList(t *testing.T) {
 	ctx := context.Background()
 	t.Setenv("DNSBL_NAMESERVER", startSeedLikeStub(t, func(stub *recordDNSStub) {

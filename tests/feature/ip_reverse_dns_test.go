@@ -53,6 +53,8 @@ func TestIPReverseDNSForwardConfirmedIPv4(t *testing.T) {
 
 	client.Attempt(jobs.CheckIPReverseDNS{MonitoredIPID: &ip.ID}).AssertSucceeded()
 	client.AssertDatabaseHas("ip_reverse_dns", db.Values{"monitored_ip_id": ip.ID})
+	client.Attempt(jobs.CheckIPReverseDNS{MonitoredIPID: &ip.ID}).AssertSucceeded()
+	client.AssertDatabaseCount("ip_reverse_dns", 1)
 
 	client.ActingAs(&user).Get("/monitored-ips/"+itoa(ip.ID)).AssertOK().AssertInertia("Monitors/Show").
 		AssertProp("reverse_dns.label", "Reverse DNS confirmed").
