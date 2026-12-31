@@ -116,6 +116,8 @@ const expects = {
     'spf-deep-nesting': ['l3.spf-deep.example.com', 'total 3'],
     'spf-redirect-plusall-warning': ['Allows any sender (+all)', 'plus.spf-redir-plusall'],
     'spf-too-many-mx-names': ['Too many MX hostnames', '10 mail hosts', 'Sender policy (SPF)'],
+    'spf-branching-includes': ['a.spf-branch.example.com', 'b.spf-branch.example.com', 'total 2', 'DMARC enforced'],
+    'spf-a-void-hop': ['Void lookup', 'DMARC enforced'],
     'dns-check-loading': ['Updating DNS health', 'Checking', 'Sender policy (SPF)'],
 };
 
@@ -128,6 +130,10 @@ const longChainScenes = new Set([
     'spf-deep-nesting',
     'spf-mx-heavy',
     'spf-too-many-mx-names',
+    'spf-branching-includes',
+    'spf-a-void-hop',
+    'spf-macro',
+    'spf-redirect-plusall-warning',
 ]);
 
 async function expandPageForFullScreenshot(page) {

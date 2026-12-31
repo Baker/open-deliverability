@@ -532,17 +532,24 @@ export function SpfChain({ chain }: { chain: DNSHealthSPFNode }) {
     );
 }
 
+function spfChainHasChildHops(chain: DNSHealthSPFNode): boolean {
+    return (chain.children?.length ?? 0) > 0;
+}
+
 function spfChainHowItWorks(): string {
-    return 'Each hop lists DNS lookups from that term and a running total across the whole chain. Parallel includes at the same level share the same running total.';
+    return 'Each step shows its own lookups and the running total.';
 }
 
 export function SpfDetailBody({ spf }: { spf: DNSHealthSPFSnap }) {
     if (spf.chain) {
+        const showHowItWorks = spfChainHasChildHops(spf.chain);
         return (
             <div className="flex min-w-0 flex-col gap-3">
-                <p className="max-w-[56ch] text-sm/6 text-pretty text-stone-600 dark:text-stone-400">
-                    {spfChainHowItWorks()}
-                </p>
+                {showHowItWorks && (
+                    <p className="max-w-[56ch] text-sm/6 text-pretty text-stone-600 dark:text-stone-400">
+                        {spfChainHowItWorks()}
+                    </p>
+                )}
                 <SpfChain chain={spf.chain} />
             </div>
         );
@@ -721,6 +728,17 @@ function dmarcPolicyLabel(p: string): string {
     }
 }
 
+function dmarcEnforcementSummary(p: string): string | null {
+    switch (p) {
+        case 'reject':
+            return 'Receivers reject mail that fails DMARC.';
+        case 'quarantine':
+            return 'Receivers send mail that fails DMARC to spam.';
+        default:
+            return null;
+    }
+}
+
 export function dmarcLookupNote(dmarc: DNSHealthDMARCSnap): string | null {
     if (dmarc.lookup_source === 'organizational' && dmarc.lookup_host) {
         return `Using the DMARC record from ${dmarc.lookup_host} (organizational domain).`;
@@ -733,9 +751,9 @@ function dmarcRuaCopy(parsed: DNSHealthDMARCParsed | undefined): string | null {
         return null;
     }
     if (parsed.rua && parsed.rua.length > 0) {
-        return `Aggregate reports (rua): ${parsed.rua.join(', ')}`;
+        return `Aggregate reports: ${parsed.rua.join(', ')}`;
     }
-    return 'No aggregate report address (rua) is set. Add rua=mailto:your-reports@example.com to receive DMARC summaries.';
+    return 'No aggregate report address is set. Add rua=mailto:your-reports@example.com to receive DMARC summaries.';
 }
 
 function dmarcWarningCopy(warnings: string[] | undefined): string[] {
@@ -811,57 +829,47 @@ export function dmarcExplanation(dmarc: DNSHealthDMARC): string | null {
     if (dmarc.status === 'unchecked') {
         return 'DMARC has not been checked on this domain yet.';
     }
-    const lookup = dmarcLookupNote(dmarc);
     const warns = dmarcWarningCopy(dmarc.warnings);
     const join = (parts: (string | null | undefined)[]) => parts.filter(Boolean).join(' ');
 
     if (dmarc.status === 'missing') {
-        return join([
-            lookup,
-            'No DMARC record. Publish a TXT record at _dmarc.<domain>, starting with v=DMARC1; p=none; rua=mailto:...',
-        ]);
+        return 'No DMARC record. Publish a TXT record at _dmarc.<domain>, starting with v=DMARC1; p=none; rua=mailto:...';
     }
     if (dmarc.status === 'none') {
         return join([
-            lookup,
             "DMARC is set to monitor only (p=none), so receivers won't block spoofed mail. Once your reports look clean, move to p=quarantine, then p=reject.",
             ...warns,
         ]);
     }
     if (dmarc.status === 'ok' && dmarc.parsed) {
-        const policy = dmarcPolicyLabel(dmarc.parsed.p);
-        return join([lookup, `Receivers apply p=${dmarc.parsed.p} (${policy}).`, ...warns]);
+        return join([dmarcEnforcementSummary(dmarc.parsed.p), ...warns]);
     }
     if (dmarc.status === 'multiple') {
         const n = dmarc.record_count ?? 2;
         const recordWord = n === 1 ? 'record' : 'records';
-        return join([
-            lookup,
-            `There ${n === 1 ? 'is' : 'are'} ${n} DMARC ${recordWord} at this name. Receivers ignore all of them. Merge into one v=DMARC1 record.`,
-        ]);
+        return `There ${n === 1 ? 'is' : 'are'} ${n} DMARC ${recordWord} at this name. Receivers ignore all of them. Merge into one v=DMARC1 record.`;
     }
     if (dmarc.status === 'invalid') {
-        return join([lookup, dmarcInvalidFix(dmarc.reason)]);
+        return dmarcInvalidFix(dmarc.reason);
     }
     if (dmarc.status === 'error') {
         const reason = dmarc.reason && dmarcErrorReasonLabels[dmarc.reason];
-        return join([
-            lookup,
-            reason
-                ? `Couldn't check DMARC. ${reason}. We'll retry on the next check, or choose Check now.`
-                : "Couldn't check DMARC. We'll retry on the next check, or choose Check now.",
-        ]);
+        return reason
+            ? `Couldn't check DMARC. ${reason}. We'll retry on the next check, or choose Check now.`
+            : "Couldn't check DMARC. We'll retry on the next check, or choose Check now.";
     }
     if (!dmarcStatusBadgeLabels[dmarc.status]) {
         return dnsUnrecognizedText;
     }
-    return warns.length ? warns.join(' ') : lookup;
+    return warns.length ? warns.join(' ') : null;
 }
 
 function DmarcRecordBlock({ record }: { record: string }) {
     return (
-        <div className="max-w-full overflow-x-auto rounded-md border border-stone-950/10 bg-stone-50/80 px-3 py-2 dark:border-white/10 dark:bg-stone-900/40">
-            <pre className="m-0 font-mono text-sm whitespace-pre text-stone-800 dark:text-stone-200">{record}</pre>
+        <div className="max-w-full rounded-md border border-stone-950/10 bg-stone-50/80 px-3 py-2 dark:border-white/10 dark:bg-stone-900/40">
+            <p className="m-0 min-w-0 font-mono text-sm break-words whitespace-pre-wrap [overflow-wrap:anywhere] text-stone-800 dark:text-stone-200">
+                {record}
+            </p>
         </div>
     );
 }
@@ -872,23 +880,23 @@ function DmarcParsedSummary({ parsed }: { parsed: DNSHealthDMARCParsed }) {
     return (
         <dl className="grid gap-2 text-sm text-stone-700 dark:text-stone-300">
             <div className="flex flex-wrap gap-x-2">
-                <dt className="text-stone-500 dark:text-stone-400">p</dt>
+                <dt className="text-stone-500 dark:text-stone-400">Policy</dt>
                 <dd>{dmarcPolicyLabel(parsed.p)}</dd>
             </div>
             <div className="flex flex-wrap gap-x-2">
-                <dt className="text-stone-500 dark:text-stone-400">sp</dt>
+                <dt className="text-stone-500 dark:text-stone-400">Subdomain policy</dt>
                 <dd>{spText}</dd>
             </div>
             <div className="flex flex-wrap gap-x-2">
-                <dt className="text-stone-500 dark:text-stone-400">pct</dt>
+                <dt className="text-stone-500 dark:text-stone-400">Applies to (percent of mail)</dt>
                 <dd>{pctText}</dd>
             </div>
             <div className="flex flex-wrap gap-x-2">
-                <dt className="text-stone-500 dark:text-stone-400">adkim</dt>
+                <dt className="text-stone-500 dark:text-stone-400">DKIM alignment</dt>
                 <dd>{dmarcAlignmentLabel[parsed.adkim] ?? parsed.adkim}</dd>
             </div>
             <div className="flex flex-wrap gap-x-2">
-                <dt className="text-stone-500 dark:text-stone-400">aspf</dt>
+                <dt className="text-stone-500 dark:text-stone-400">SPF alignment</dt>
                 <dd>{dmarcAlignmentLabel[parsed.aspf] ?? parsed.aspf}</dd>
             </div>
         </dl>

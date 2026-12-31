@@ -281,7 +281,12 @@ describe('dns health display blocks', () => {
             />,
         );
         expect(twoLookups).toContain('1 lookup (total 2)');
-        expect(twoLookups).toContain('running total across the whole chain');
+        expect(twoLookups).toContain('Each step shows its own lookups and the running total.');
+
+        const plainSpf = renderToStaticMarkup(
+            <SpfCheckBlock spf={{ status: 'ok', record: 'v=spf1 -all', lookup_count: 0 }} />,
+        );
+        expect(plainSpf).not.toContain('Each step shows its own lookups');
 
         let deepChain: DNSHealthSPFNode = { domain: 'root' };
         let node = deepChain;
@@ -462,6 +467,8 @@ describe('dns health display blocks', () => {
             />,
         );
         expect(reject).toContain('DMARC policy');
+        expect(reject).toContain('Receivers reject mail that fails DMARC.');
+        expect(reject).toContain('Policy');
         expect(reject).toContain('v=DMARC1; p=reject');
         expect(reject).toMatch(/once|Record/);
 
@@ -484,6 +491,7 @@ describe('dns health display blocks', () => {
             />,
         );
         expect(org).toContain('organizational domain');
+        expect((org.match(/organizational domain/g) ?? []).length).toBe(1);
 
         const warn = renderToStaticMarkup(
             <DmarcCheckBlock

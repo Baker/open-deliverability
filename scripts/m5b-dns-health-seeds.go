@@ -138,6 +138,17 @@ func stubHealthyMX(stub *seedDNSStub, domain string) {
 	stub.set(zone(domain), dns.TypeMX, mxHost(domain, host, 10))
 }
 
+func stubHealthyDMARC(stub *seedDNSStub, apex string) {
+	apex = strings.TrimSuffix(apex, ".")
+	host := "_dmarc." + apex
+	stub.set(zone(host), dns.TypeTXT, txt(host, "v=DMARC1; p=reject; rua=mailto:reports@"+apex))
+}
+
+func seedSPFScene(stub *seedDNSStub, domain string) {
+	stubHealthyMX(stub, domain)
+	stubHealthyDMARC(stub, domain)
+}
+
 func mxHost(zoneName, host string, pref uint16) dnsReply {
 	z := zone(zoneName)
 	return dnsReply{
@@ -253,6 +264,7 @@ func main() {
 		stub.set(zone("spf-ok.example.com"), dns.TypeTXT, txt("spf-ok.example.com", "v=spf1 include:send.spf-ok.example.com ~all"))
 		stub.set(zone("send.spf-ok.example.com"), dns.TypeTXT, txt("send.spf-ok.example.com", "v=spf1 -all"))
 		stub.set(zone("spf-ok.example.com"), dns.TypeMX, mxHost("spf-ok.example.com", "mx.spf-ok.example.com", 10))
+		stubHealthyDMARC(stub, "spf-ok.example.com")
 		c := checkWithStub(stub, "spf-ok.example.com")
 		scenes = append(scenes, sceneFromChecks("spf-ok", "spf-ok.example.com", "", freshAt, c))
 	}
@@ -261,7 +273,7 @@ func main() {
 		stub := &seedDNSStub{}
 		stub.set(zone("spf-nested.example.com"), dns.TypeTXT, txt("spf-nested.example.com", "v=spf1 include:inner.spf-nested.example.com -all"))
 		stub.set(zone("inner.spf-nested.example.com"), dns.TypeTXT, txt("inner.spf-nested.example.com", "v=spf1 -all"))
-		stubHealthyMX(stub, "spf-nested.example.com")
+		seedSPFScene(stub, "spf-nested.example.com")
 		c := checkWithStub(stub, "spf-nested.example.com")
 		scenes = append(scenes, sceneFromChecks("spf-nested-include", "spf-nested.example.com", "", freshAt, c))
 	}
@@ -362,7 +374,7 @@ func main() {
 	} {
 		stub := &seedDNSStub{}
 		spec.setup(stub)
-		stubHealthyMX(stub, spec.domain)
+		seedSPFScene(stub, spec.domain)
 		c := checkWithStub(stub, spec.domain)
 		scenes = append(scenes, sceneFromChecks(spec.file, spec.domain, "", freshAt, c))
 	}
@@ -371,7 +383,7 @@ func main() {
 		stub := &seedDNSStub{}
 		stub.set(zone("spf-redirect.example.com"), dns.TypeTXT, txt("spf-redirect.example.com", "v=spf1 redirect=targets.spf-redirect.example.com"))
 		stub.set(zone("targets.spf-redirect.example.com"), dns.TypeTXT, txt("targets.spf-redirect.example.com", "v=spf1 -all"))
-		stubHealthyMX(stub, "spf-redirect.example.com")
+		seedSPFScene(stub, "spf-redirect.example.com")
 		c := checkWithStub(stub, "spf-redirect.example.com")
 		scenes = append(scenes, sceneFromChecks("spf-redirect", "spf-redirect.example.com", "", freshAt, c))
 	}
@@ -380,7 +392,7 @@ func main() {
 		stub := &seedDNSStub{}
 		stub.set(zone("spf-redirall.example.com"), dns.TypeTXT, txt("spf-redirall.example.com", "v=spf1 -all redirect=ignored.spf-redirall.example.com"))
 		stub.set(zone("ignored.spf-redirall.example.com"), dns.TypeTXT, txt("ignored.spf-redirall.example.com", "v=spf1 +all"))
-		stubHealthyMX(stub, "spf-redirall.example.com")
+		seedSPFScene(stub, "spf-redirall.example.com")
 		c := checkWithStub(stub, "spf-redirall.example.com")
 		scenes = append(scenes, sceneFromChecks("spf-all-redirect-ignored", "spf-redirall.example.com", "", freshAt, c))
 	}
@@ -388,6 +400,7 @@ func main() {
 	{
 		stub := &seedDNSStub{}
 		stubSPFMXHeavy(stub, "spf-mx-heavy.example.com")
+		stubHealthyDMARC(stub, "spf-mx-heavy.example.com")
 		c := checkWithStub(stub, "spf-mx-heavy.example.com")
 		scenes = append(scenes, sceneFromChecks("spf-mx-heavy", "spf-mx-heavy.example.com", "", freshAt, c))
 	}
@@ -398,7 +411,7 @@ func main() {
 		stub.set(zone("l1.spf-deep.example.com"), dns.TypeTXT, txt("l1.spf-deep.example.com", "v=spf1 include:l2.spf-deep.example.com -all"))
 		stub.set(zone("l2.spf-deep.example.com"), dns.TypeTXT, txt("l2.spf-deep.example.com", "v=spf1 include:l3.spf-deep.example.com -all"))
 		stub.set(zone("l3.spf-deep.example.com"), dns.TypeTXT, txt("l3.spf-deep.example.com", "v=spf1 -all"))
-		stubHealthyMX(stub, "spf-deep.example.com")
+		seedSPFScene(stub, "spf-deep.example.com")
 		c := checkWithStub(stub, "spf-deep.example.com")
 		scenes = append(scenes, sceneFromChecks("spf-deep-nesting", "spf-deep.example.com", "", freshAt, c))
 	}
@@ -407,7 +420,7 @@ func main() {
 		stub := &seedDNSStub{}
 		stub.set(zone("spf-redir-plusall.example.com"), dns.TypeTXT, txt("spf-redir-plusall.example.com", "v=spf1 redirect=plus.spf-redir-plusall.example.com"))
 		stub.set(zone("plus.spf-redir-plusall.example.com"), dns.TypeTXT, txt("plus.spf-redir-plusall.example.com", "v=spf1 +all"))
-		stubHealthyMX(stub, "spf-redir-plusall.example.com")
+		seedSPFScene(stub, "spf-redir-plusall.example.com")
 		c := checkWithStub(stub, "spf-redir-plusall.example.com")
 		scenes = append(scenes, sceneFromChecks("spf-redirect-plusall-warning", "spf-redir-plusall.example.com", "", freshAt, c))
 	}
@@ -416,8 +429,31 @@ func main() {
 		stub := &seedDNSStub{}
 		stubMXManyHosts(stub, "spf-mx-many.example.com", 12)
 		stub.set(zone("spf-mx-many.example.com"), dns.TypeTXT, txt("spf-mx-many.example.com", "v=spf1 mx -all"))
+		stubHealthyDMARC(stub, "spf-mx-many.example.com")
 		c := checkWithStub(stub, "spf-mx-many.example.com")
 		scenes = append(scenes, sceneFromChecks("spf-too-many-mx-names", "spf-mx-many.example.com", "", freshAt, c))
+	}
+
+	{
+		stub := &seedDNSStub{}
+		apex := "spf-branch.example.com"
+		stub.set(zone(apex), dns.TypeTXT, txt(apex, "v=spf1 include:a.spf-branch.example.com include:b.spf-branch.example.com -all"))
+		stub.set(zone("a.spf-branch.example.com"), dns.TypeTXT, txt("a.spf-branch.example.com", "v=spf1 -all"))
+		stub.set(zone("b.spf-branch.example.com"), dns.TypeTXT, txt("b.spf-branch.example.com", "v=spf1 -all"))
+		seedSPFScene(stub, apex)
+		c := checkWithStub(stub, apex)
+		scenes = append(scenes, sceneFromChecks("spf-branching-includes", apex, "", freshAt, c))
+	}
+
+	{
+		stub := &seedDNSStub{}
+		apex := "spf-avoid.example.com"
+		stub.set(zone(apex), dns.TypeTXT, txt(apex, "v=spf1 a:miss.spf-avoid.example.com -all"))
+		stub.set(zone("miss.spf-avoid.example.com"), dns.TypeA, dnsReply{rcode: dns.RcodeNameError})
+		stub.set(zone("miss.spf-avoid.example.com"), dns.TypeAAAA, dnsReply{rcode: dns.RcodeNameError})
+		seedSPFScene(stub, apex)
+		c := checkWithStub(stub, apex)
+		scenes = append(scenes, sceneFromChecks("spf-a-void-hop", apex, "", freshAt, c))
 	}
 
 	// SPF error with last good
@@ -425,6 +461,7 @@ func main() {
 		goodStub := &seedDNSStub{}
 		goodStub.set(zone("spf-timeout.example.com"), dns.TypeTXT, txt("spf-timeout.example.com", "v=spf1 include:stable.example -all"))
 		goodStub.set(zone("stable.example"), dns.TypeTXT, txt("stable.example", "v=spf1 -all"))
+		seedSPFScene(goodStub, "spf-timeout.example.com")
 		prev := checkWithStub(goodStub, "spf-timeout.example.com")
 		prevAt := staleAt.Add(-2 * time.Hour)
 
@@ -444,7 +481,7 @@ func main() {
 	{
 		stub := &seedDNSStub{}
 		stub.set(zone("spf-stale.example.com"), dns.TypeTXT, txt("spf-stale.example.com", "v=spf1 ~all"))
-		stubHealthyMX(stub, "spf-stale.example.com")
+		seedSPFScene(stub, "spf-stale.example.com")
 		c := checkWithStub(stub, "spf-stale.example.com")
 		scenes = append(scenes, sceneFromChecks("spf-stale", "spf-stale.example.com", "", staleAt, c))
 	}
@@ -460,6 +497,7 @@ func main() {
 			},
 		})
 		stub.set(zone("mx-mixed-null.example.com"), dns.TypeTXT, txt("mx-mixed-null.example.com", "v=spf1 -all"))
+		stubHealthyDMARC(stub, "mx-mixed-null.example.com")
 		c := checkWithStub(stub, "mx-mixed-null.example.com")
 		scenes = append(scenes, sceneFromChecks("mx-invalid-mixed-null", "mx-mixed-null.example.com", "MX mixed null", freshAt, c))
 	}
@@ -467,6 +505,7 @@ func main() {
 		stub := &seedDNSStub{}
 		stub.set(zone("mx-bad-null.example.com"), dns.TypeMX, mxNull("mx-bad-null.example.com", 5))
 		stub.set(zone("mx-bad-null.example.com"), dns.TypeTXT, txt("mx-bad-null.example.com", "v=spf1 -all"))
+		stubHealthyDMARC(stub, "mx-bad-null.example.com")
 		c := checkWithStub(stub, "mx-bad-null.example.com")
 		scenes = append(scenes, sceneFromChecks("mx-invalid-null-priority", "mx-bad-null.example.com", "MX bad null", freshAt, c))
 	}
