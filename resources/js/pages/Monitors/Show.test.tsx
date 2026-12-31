@@ -104,9 +104,7 @@ describe('last checked', () => {
 const longMxHost =
     'mail-relay-hostname-with-many-labels-and-a-very-long-subdomain-name.department.corporate-mail.example.com';
 
-function domainPage(
-    dns_health: NonNullable<Parameters<typeof Show>[0]['dns_health']>,
-) {
+function domainPage(dns_health: NonNullable<Parameters<typeof Show>[0]['dns_health']>) {
     return renderToStaticMarkup(
         <Show
             kind="domain"
