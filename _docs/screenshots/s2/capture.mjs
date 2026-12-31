@@ -17,7 +17,7 @@ function run(cmd, args, opts = {}) {
         env: { ...process.env, ...opts.env },
         encoding: 'utf8',
     });
-    if (result.status !== 0) {
+    if (result.status !== 0 && !opts.allowFail) {
         throw new Error(`${cmd} ${args.join(' ')} failed:\n${result.stderr}\n${result.stdout}`);
     }
     return result.stdout;
@@ -95,7 +95,7 @@ async function shotMxArticle(page, file) {
 
 async function captureBeforeOnS1Base() {
     const worktree = path.join(os.tmpdir(), 'open-deliverability-s2-before');
-    run('git', ['worktree', 'remove', '--force', worktree], { cwd: repo });
+    run('git', ['worktree', 'remove', '--force', worktree], { cwd: repo, allowFail: true });
     run('git', ['worktree', 'add', '--detach', worktree, 'origin/cursor/seed-placement-rates-s1-7e22'], {
         cwd: repo,
     });
@@ -103,7 +103,10 @@ async function captureBeforeOnS1Base() {
         if (!fs.existsSync(path.join(worktree, 'public/build/manifest.json'))) {
             run('pnpm', ['run', 'build'], { cwd: worktree });
         }
-        const wtControl = path.join(worktree, '.cursor/skills/verify-open-deliverability/bin/control-open-deliverability');
+        const wtControl = path.join(
+            worktree,
+            '.cursor/skills/verify-open-deliverability/bin/control-open-deliverability',
+        );
         run(wtControl, ['cleanup'], { cwd: worktree });
         const launch = parseLaunch(run(wtControl, ['launch'], { cwd: worktree }));
         const state = readVerifyState(launch.home);
@@ -123,7 +126,7 @@ async function captureBeforeOnS1Base() {
         await browser.close();
         run(wtControl, ['cleanup'], { cwd: worktree });
     } finally {
-        run('git', ['worktree', 'remove', '--force', worktree], { cwd: repo });
+        run('git', ['worktree', 'remove', '--force', worktree], { cwd: repo, allowFail: true });
     }
 }
 
