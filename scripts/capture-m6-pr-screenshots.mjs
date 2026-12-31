@@ -11,9 +11,16 @@ const ctl = path.join(repoRoot, '.cursor/skills/verify-open-deliverability/bin/c
 
 fs.mkdirSync(outDir, { recursive: true });
 
+const DESKTOP_VIEWPORT = { width: 1280, height: 1100 };
+const MOBILE_VIEWPORT = { width: 390, height: 844 };
+const GROUP_HELPER = /Monitors in a selected group, including ones added later, are included/;
+
 function run(cmd) {
     execSync(cmd, { cwd: repoRoot, stdio: 'inherit' });
 }
+
+console.log('Building frontend assets for verification screenshots…');
+run('pnpm run build');
 
 function sqlite(query) {
     const doctorOut = execSync(`${ctl} doctor`, { cwd: repoRoot, encoding: 'utf8' });
@@ -59,18 +66,25 @@ async function gotoSettings(page, base) {
 }
 
 async function capture(page, filename) {
+    await page.evaluate(() => window.scrollTo(0, 0));
     await page.screenshot({ path: path.join(outDir, filename), fullPage: true });
+}
+
+async function prepareSelectedScope(page) {
+    await page.getByRole('radio', { name: /Only these monitors/ }).check();
+    await page.getByText(GROUP_HELPER).waitFor({ timeout: 30_000 });
 }
 
 // All monitors mode (default)
 {
-    const { page, context } = await shot('all-desktop', { width: 1280, height: 800 });
+    const { page, context } = await shot('all-desktop', DESKTOP_VIEWPORT);
     await gotoSettings(page, baseURL);
     await page.getByRole('radio', { name: /All monitors/ }).check();
+    await page.getByRole('button', { name: 'Save' }).waitFor();
     await capture(page, 'settings-scope-all-desktop.png');
     await context.close();
 
-    const mobile = await browser.newContext({ viewport: { width: 390, height: 844 } });
+    const mobile = await browser.newContext({ viewport: MOBILE_VIEWPORT });
     const mpage = await mobile.newPage();
     await mpage.goto(`${baseURL}/login`);
     await mpage.getByRole('textbox', { name: 'Email' }).fill('user@example.com');
@@ -78,7 +92,10 @@ async function capture(page, filename) {
     await mpage.getByRole('button', { name: 'Log in' }).click();
     await mpage.waitForURL('**/dashboard');
     await gotoSettings(mpage, baseURL);
+    await mpage.getByRole('heading', { name: 'Settings' }).waitFor();
+    await mpage.getByRole('heading', { name: 'Listing alerts' }).waitFor();
     await mpage.getByRole('radio', { name: /All monitors/ }).check();
+    await mpage.getByRole('button', { name: 'Save' }).waitFor();
     await capture(mpage, 'settings-scope-all-mobile.png');
     await mobile.close();
 }
@@ -93,7 +110,7 @@ sqlite(
 
 // Selected with picks (check IP + save via form state - use checkboxes on reload after POST)
 {
-    const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+    const ctx = await browser.newContext({ viewport: DESKTOP_VIEWPORT });
     const page = await ctx.newPage();
     await page.goto(`${baseURL}/login`);
     await page.getByRole('textbox', { name: 'Email' }).fill('user@example.com');
@@ -101,7 +118,7 @@ sqlite(
     await page.getByRole('button', { name: 'Log in' }).click();
     await page.waitForURL('**/dashboard');
     await gotoSettings(page, baseURL);
-    await page.getByRole('radio', { name: /Only these monitors/ }).check();
+    await prepareSelectedScope(page);
     await page.locator('input[name="listing_alert_scope_monitored_ip_id[]"]').first().check();
     await page
         .locator('fieldset legend:text-is("Groups")')
@@ -109,10 +126,11 @@ sqlite(
         .locator('input[type=checkbox]')
         .first()
         .check();
+    await page.getByRole('button', { name: 'Save' }).waitFor();
     await capture(page, 'settings-scope-selected-desktop.png');
     await ctx.close();
 
-    const mobile = await browser.newContext({ viewport: { width: 390, height: 844 } });
+    const mobile = await browser.newContext({ viewport: MOBILE_VIEWPORT });
     const mpage = await mobile.newPage();
     await mpage.goto(`${baseURL}/login`);
     await mpage.getByRole('textbox', { name: 'Email' }).fill('user@example.com');
@@ -120,7 +138,9 @@ sqlite(
     await mpage.getByRole('button', { name: 'Log in' }).click();
     await mpage.waitForURL('**/dashboard');
     await gotoSettings(mpage, baseURL);
-    await mpage.getByRole('radio', { name: /Only these monitors/ }).check();
+    await mpage.getByRole('heading', { name: 'Settings' }).waitFor();
+    await mpage.getByRole('heading', { name: 'Listing alerts' }).waitFor();
+    await prepareSelectedScope(mpage);
     await mpage.locator('input[name="listing_alert_scope_monitored_ip_id[]"]').first().check();
     await mpage
         .locator('fieldset legend:text-is("Groups")')
@@ -128,13 +148,14 @@ sqlite(
         .locator('input[type=checkbox]')
         .first()
         .check();
+    await mpage.getByRole('button', { name: 'Save' }).waitFor();
     await capture(mpage, 'settings-scope-selected-mobile.png');
     await mobile.close();
 }
 
 // Empty selected (no checkboxes)
 {
-    const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+    const ctx = await browser.newContext({ viewport: DESKTOP_VIEWPORT });
     const page = await ctx.newPage();
     await page.goto(`${baseURL}/login`);
     await page.getByRole('textbox', { name: 'Email' }).fill('user@example.com');
@@ -142,11 +163,12 @@ sqlite(
     await page.getByRole('button', { name: 'Log in' }).click();
     await page.waitForURL('**/dashboard');
     await gotoSettings(page, baseURL);
-    await page.getByRole('radio', { name: /Only these monitors/ }).check();
+    await prepareSelectedScope(page);
+    await page.getByRole('button', { name: 'Save' }).waitFor();
     await capture(page, 'settings-scope-selected-empty-desktop.png');
     await ctx.close();
 
-    const mobile = await browser.newContext({ viewport: { width: 390, height: 844 } });
+    const mobile = await browser.newContext({ viewport: MOBILE_VIEWPORT });
     const mpage = await mobile.newPage();
     await mpage.goto(`${baseURL}/login`);
     await mpage.getByRole('textbox', { name: 'Email' }).fill('user@example.com');
@@ -154,7 +176,10 @@ sqlite(
     await mpage.getByRole('button', { name: 'Log in' }).click();
     await mpage.waitForURL('**/dashboard');
     await gotoSettings(mpage, baseURL);
-    await mpage.getByRole('radio', { name: /Only these monitors/ }).check();
+    await mpage.getByRole('heading', { name: 'Settings' }).waitFor();
+    await mpage.getByRole('heading', { name: 'Listing alerts' }).waitFor();
+    await prepareSelectedScope(mpage);
+    await mpage.getByRole('button', { name: 'Save' }).waitFor();
     await capture(mpage, 'settings-scope-selected-empty-mobile.png');
     await mobile.close();
 }
@@ -163,6 +188,11 @@ await browser.close();
 run(`${ctl} cleanup`);
 
 // Test output image
+if (process.env.SKIP_TEST_CAPTURE === '1') {
+    console.log('Wrote settings screenshots to', outDir);
+    process.exit(0);
+}
+
 const testLog = execSync(
     'go test -v ./tests/feature -run "TestListingAlertScope|TestSettingsListingAlertScopeRejectsZeroIDs|TestSaveTeamListingAlertScope" -count=1',
     { cwd: repoRoot, encoding: 'utf8' },
