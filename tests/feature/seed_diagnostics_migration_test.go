@@ -9,6 +9,11 @@ import (
 
 func TestAddSeedTestDiagnosticsMigrationUp(t *testing.T) {
 	client := tests.New(t)
-	// migrations.All already ran during tests.New; calling Up again should no-op or error on duplicate column.
-	_ = migrations.AddSeedTestDiagnostics(client.Context())
+	err := migrations.AddSeedTestDiagnostics(client.Context())
+	if err == nil {
+		t.Fatal("expected error re-applying diagnostics column migration on already-migrated schema")
+	}
+	if err.Error() == "" {
+		t.Fatal("expected non-empty migration error")
+	}
 }

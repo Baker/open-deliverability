@@ -3,6 +3,7 @@ package actions
 import (
 	"net"
 	"net/url"
+	"strconv"
 	"strings"
 	"unicode"
 	"unicode/utf8"
@@ -14,8 +15,9 @@ import (
 )
 
 const (
-	maxStoredLinkHosts     = 50
-	maxLinkExtractBodyByte = 2 << 20 // 2 MiB cap per text/html body during extraction
+	maxStoredLinkHosts = 50
+	// maxLinkExtractBodyByte is a defensive bound; inbound bodies are not this large in practice.
+	maxLinkExtractBodyByte = 2 << 20
 )
 
 // ExtractSeedLinkHosts scans the full text and HTML bodies (before preview truncation),
@@ -159,7 +161,7 @@ func extractTextURLs(text string) []string {
 		start := -1
 		if strings.HasPrefix(lower[i:], "http://") || strings.HasPrefix(lower[i:], "https://") {
 			start = i
-		} else if strings.HasPrefix(lower[i:], "//") && i+2 < len(text) && text[i+2] != '/' {
+		} else if strings.HasPrefix(lower[i:], "//") && i+2 < len(text) && text[i+2] != '/' && protocolRelativeAt(text, i) {
 			start = i
 		}
 		if start < 0 {
@@ -167,16 +169,28 @@ func extractTextURLs(text string) []string {
 			continue
 		}
 		end := start
+		inIPv6Lit := false
 		for end < len(text) {
 			r, size := utf8.DecodeRuneInString(text[end:])
 			if r == utf8.RuneError && size == 1 {
 				break
 			}
+			if inIPv6Lit {
+				end += size
+				if r == ']' {
+					inIPv6Lit = false
+				}
+				continue
+			}
+			if r == '[' && (strings.HasPrefix(lower[start:], "http://") || strings.HasPrefix(lower[start:], "https://")) {
+				inIPv6Lit = true
+				end += size
+				continue
+			}
 			if unicode.IsSpace(r) || r == '>' || r == '<' || r == '"' || r == '\'' {
 				break
 			}
 			if r == ')' || r == ']' || r == '}' {
-				// Trim trailing punctuation common in prose/markdown.
 				break
 			}
 			end += size
@@ -185,6 +199,17 @@ func extractTextURLs(text string) []string {
 		i = end
 	}
 	return urls
+}
+
+func protocolRelativeAt(text string, i int) bool {
+	if i == 0 {
+		return true
+	}
+	prev, _ := utf8.DecodeLastRuneInString(text[:i])
+	if prev == ':' {
+		return false
+	}
+	return unicode.IsSpace(prev) || strings.ContainsRune(`<>()"'[]{},;:!?`, prev)
 }
 
 var nonCheckableSchemes = map[string]struct{}{
@@ -212,23 +237,133 @@ func linkHostFromURL(raw string) (host string, isIP bool, ok bool) {
 	if host == "" {
 		return "", false, false
 	}
-	host = strings.Trim(strings.ToLower(host), ".")
+	host = strings.TrimRight(strings.ToLower(host), ".")
 	if ascii, err := idna.ToASCII(host); err == nil && ascii != "" {
-		host = strings.ToLower(ascii)
+		host = strings.TrimRight(strings.ToLower(ascii), ".")
 	}
 	if host == "" || host == "localhost" || strings.HasSuffix(host, ".localhost") {
 		return "", false, false
 	}
+	if ip, ok := hostAsIPv4Literal(host); ok {
+		return ipStringOK(ip)
+	}
+	if hostLooksLikeDottedNumericIPv4(host) {
+		return "", false, false
+	}
 	if ip := net.ParseIP(host); ip != nil {
-		if ip.IsLoopback() || ip.IsPrivate() || ip.IsLinkLocalUnicast() || ip.IsLinkLocalMulticast() || ip.IsUnspecified() {
-			return "", false, false
-		}
-		return ip.String(), true, true
+		return ipStringOK(ip)
 	}
 	if !looksLikeHostname(host) {
 		return "", false, false
 	}
 	return host, false, true
+}
+
+func ipStringOK(ip net.IP) (string, bool, bool) {
+	if ip.IsLoopback() || ip.IsPrivate() || ip.IsLinkLocalUnicast() || ip.IsLinkLocalMulticast() || ip.IsUnspecified() {
+		return "", false, false
+	}
+	if v4 := ip.To4(); v4 != nil {
+		return v4.String(), true, true
+	}
+	return ip.String(), true, true
+}
+
+func hostAsIPv4Literal(host string) (net.IP, bool) {
+	if ip := net.ParseIP(host); ip != nil {
+		if v4 := ip.To4(); v4 != nil {
+			return v4, true
+		}
+	}
+	parts := strings.Split(host, ".")
+	if len(parts) < 1 || len(parts) > 4 {
+		return nil, false
+	}
+	for _, part := range parts {
+		if !isIPv4OctetLabel(part) {
+			return nil, false
+		}
+	}
+	switch len(parts) {
+	case 1:
+		v, err := parseIPv4Octet(parts[0])
+		if err != nil || v > 0xffffffff {
+			return nil, false
+		}
+		return net.IPv4(byte(v>>24), byte(v>>16), byte(v>>8), byte(v)), true
+	case 2:
+		a, err1 := parseIPv4Octet(parts[0])
+		b, err2 := parseIPv4Octet(parts[1])
+		if err1 != nil || err2 != nil || a > 255 || b > 255 {
+			return nil, false
+		}
+		return net.IPv4(byte(a), 0, 0, byte(b)), true
+	case 3:
+		a, err1 := parseIPv4Octet(parts[0])
+		b, err2 := parseIPv4Octet(parts[1])
+		c, err3 := parseIPv4Octet(parts[2])
+		if err1 != nil || err2 != nil || err3 != nil || a > 255 || b > 255 || c > 255 {
+			return nil, false
+		}
+		return net.IPv4(byte(a), byte(b), byte(c), 0), true
+	case 4:
+		var o [4]byte
+		for i, part := range parts {
+			v, err := parseIPv4Octet(part)
+			if err != nil || v > 255 {
+				return nil, false
+			}
+			o[i] = byte(v)
+		}
+		return net.IPv4(o[0], o[1], o[2], o[3]), true
+	default:
+		return nil, false
+	}
+}
+
+func isIPv4OctetLabel(part string) bool {
+	if part == "" {
+		return false
+	}
+	lower := strings.ToLower(part)
+	if strings.HasPrefix(lower, "0x") {
+		_, err := strconv.ParseUint(lower[2:], 16, 32)
+		return err == nil
+	}
+	if len(part) > 1 && part[0] == '0' {
+		_, err := strconv.ParseUint(part, 8, 32)
+		return err == nil
+	}
+	for _, r := range part {
+		if r < '0' || r > '9' {
+			return false
+		}
+	}
+	return true
+}
+
+func parseIPv4Octet(part string) (uint64, error) {
+	lower := strings.ToLower(part)
+	if strings.HasPrefix(lower, "0x") {
+		return strconv.ParseUint(lower[2:], 16, 32)
+	}
+	if len(part) > 1 && part[0] == '0' {
+		return strconv.ParseUint(part, 8, 32)
+	}
+	return strconv.ParseUint(part, 10, 32)
+}
+
+func hostLooksLikeDottedNumericIPv4(host string) bool {
+	parts := strings.Split(host, ".")
+	if len(parts) < 2 || len(parts) > 4 {
+		return false
+	}
+	for _, part := range parts {
+		if !isIPv4OctetLabel(part) {
+			return false
+		}
+	}
+	return true
 }
 
 func looksLikeHostname(host string) bool {

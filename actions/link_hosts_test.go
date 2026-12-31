@@ -160,6 +160,77 @@ func TestLinkHostRejectsBareHostnameWithoutScheme(t *testing.T) {
 	}
 }
 
+func TestLinkHostRejectsEmbeddedProtocolRelative(t *testing.T) {
+	t.Parallel()
+	got := ExtractSeedLinkHosts("a@example.com", "abc//def.example.com", "")
+	if len(got.Hosts) != 0 {
+		t.Fatalf("hosts %#v", got.Hosts)
+	}
+}
+
+func TestLinkHostRejectsObfuscatedIPv4Literals(t *testing.T) {
+	t.Parallel()
+	for _, href := range []string{
+		"https://127.1/x",
+		"https://0177.0.0.1/y",
+		"https://0x7f.1/z",
+	} {
+		got := ExtractSeedLinkHosts("a@example.com", "", `<a href="`+href+`">`)
+		if len(got.Hosts) != 0 {
+			t.Fatalf("%s: hosts %#v", href, got.Hosts)
+		}
+	}
+}
+
+func TestLinkHostTextIPv6URLPreservesBracketedHost(t *testing.T) {
+	t.Parallel()
+	got := ExtractSeedLinkHosts("a@example.com", "see https://[2001:db8::1]:8443/x end", "")
+	if len(got.Hosts) != 1 || !got.Hosts[0].IsIP || got.Hosts[0].Host != "2001:db8::1" {
+		t.Fatalf("hosts %#v", got.Hosts)
+	}
+}
+
+func TestLinkHostRejectsLeadingEmptyLabelHostname(t *testing.T) {
+	t.Parallel()
+	got := ExtractSeedLinkHosts("a@example.com", "", `<a href="https://..example.com/x">`)
+	if len(got.Hosts) != 0 {
+		t.Fatalf("hosts %#v", got.Hosts)
+	}
+}
+
+func TestLinkHostProtocolRelativeAtLineStartAndPunctuation(t *testing.T) {
+	t.Parallel()
+	got := ExtractSeedLinkHosts("a@example.com", "//cdn.example.com/x", "")
+	if len(got.Hosts) != 1 || got.Hosts[0].Host != "cdn.example.com" {
+		t.Fatalf("hosts %#v", got.Hosts)
+	}
+	got2 := ExtractSeedLinkHosts("a@example.com", "(//punct.example.net/y)", "")
+	if len(got2.Hosts) != 1 || got2.Hosts[0].Host != "punct.example.net" {
+		t.Fatalf("punct hosts %#v", got2.Hosts)
+	}
+}
+
+func TestLinkHostThreePartIPv4LiteralAndDottedDecimal(t *testing.T) {
+	t.Parallel()
+	got := ExtractSeedLinkHosts("a@example.com", "", `<a href="https://8.8.4.4/dns">`)
+	if len(got.Hosts) != 1 || got.Hosts[0].Host != "8.8.4.4" || !got.Hosts[0].IsIP {
+		t.Fatalf("four-part hosts %#v", got.Hosts)
+	}
+	// 8*16777216+8*65536+8*256+8 = 134744072
+	got2 := ExtractSeedLinkHosts("a@example.com", "", `<a href="https://134744072">`)
+	if len(got2.Hosts) != 1 || got2.Hosts[0].Host != "8.8.8.8" {
+		t.Fatalf("dotted-decimal hosts %#v", got2.Hosts)
+	}
+	got3 := ExtractSeedLinkHosts("a@example.com", "", `<a href="https://93.184.216">`)
+	if len(got3.Hosts) != 1 || got3.Hosts[0].Host != "93.184.216.0" || !got3.Hosts[0].IsIP {
+		t.Fatalf("three-part hosts %#v", got3.Hosts)
+	}
+	got4 := ExtractSeedLinkHosts("a@example.com", "", `<a href="https://256.0.0.1">`)
+	if len(got4.Hosts) != 0 {
+		t.Fatalf("invalid octet hosts %#v", got4.Hosts)
+	}
+}
+
 func TestPresentSeedLinkHostsStates(t *testing.T) {
 	t.Parallel()
 	if got := PresentSeedLinkHosts(nil); got["recorded"] != false {

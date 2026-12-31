@@ -191,9 +191,10 @@ func diagnoseDKIM(fromDomain string, dkim map[string]any, headers map[string][]s
 	}
 	headerSigs := orderedDKIMSignatures(headers)
 	positional := len(headerSigs) == len(list)
+	usedHeader := make([]bool, len(headerSigs))
 	byDomain := dkimSelectorsByDomain(headers)
 	out := make([]SeedDKIMAlignment, 0, len(list))
-	for i, item := range list {
+	for _, item := range list {
 		detail, ok := item.(map[string]any)
 		if !ok {
 			continue
@@ -201,29 +202,7 @@ func diagnoseDKIM(fromDomain string, dkim map[string]any, headers map[string][]s
 		valid, validKnown := boolField(detail, "valid")
 		errText := strings.TrimSpace(stringField(detail, "error"))
 		domain := normalizeDomainHost(stringField(detail, "domain"))
-		selector := "unknown"
-		domainFromHeader := false
-		selectorFromHeader := false
 		failed := errText != "" || (validKnown && !valid && stringField(detail, "domain") == "")
-		if positional && i < len(headerSigs) {
-			h := headerSigs[i]
-			headerDomain := normalizeDomainHost(h.domain)
-			if failed && domain == "" {
-				if headerDomain != "" {
-					domain = headerDomain
-					domainFromHeader = true
-				}
-				if h.selector != "" {
-					selector = h.selector
-					selectorFromHeader = true
-				}
-			} else if !failed && domain != "" && headerDomain == domain && h.selector != "" {
-				selector = h.selector
-			}
-		}
-		if selector == "unknown" && domain != "" {
-			selector = matchDKIMSelector(domain, byDomain)
-		}
 		if failed {
 			validKnown = true
 			valid = false
@@ -232,21 +211,98 @@ func diagnoseDKIM(fromDomain string, dkim map[string]any, headers map[string][]s
 		if domain != "" {
 			aligned = alignmentBetween(fromDomain, domain, mode)
 		}
-		sig := SeedDKIMAlignment{
-			Domain:             domain,
-			Selector:           selector,
-			Valid:              validKnown && valid,
-			ValidKnown:         validKnown,
-			Failed:             failed,
-			Error:              errText,
-			Aligned:            aligned,
-			DomainFromHeader:   domainFromHeader,
-			SelectorFromHeader: selectorFromHeader,
+		out = append(out, SeedDKIMAlignment{
+			Domain:     domain,
+			Selector:   "unknown",
+			Valid:      validKnown && valid,
+			ValidKnown: validKnown,
+			Failed:     failed,
+			Error:      errText,
+			Aligned:    aligned,
+		})
+	}
+
+	for i := range out {
+		if out[i].Failed || out[i].Domain == "" {
+			continue
 		}
-		sig.Why = dkimAlignmentWhy(fromDomain, sig, mode)
-		out = append(out, sig)
+		if sel, idx, ok := matchDKIMHeaderForDomain(out[i].Domain, headerSigs, usedHeader, positional, i); ok {
+			out[i].Selector = sel
+			usedHeader[idx] = true
+		} else if out[i].Selector == "unknown" {
+			out[i].Selector = matchDKIMSelector(out[i].Domain, byDomain)
+		}
+	}
+
+	for i := range out {
+		if !out[i].Failed {
+			continue
+		}
+		if out[i].Domain != "" {
+			if sel, idx, ok := matchDKIMHeaderForDomain(out[i].Domain, headerSigs, usedHeader, positional, i); ok {
+				out[i].Selector = sel
+				out[i].SelectorFromHeader = true
+				usedHeader[idx] = true
+			} else if out[i].Selector == "unknown" {
+				out[i].Selector = matchDKIMSelector(out[i].Domain, byDomain)
+			}
+			continue
+		}
+		unused := unusedHeaderIndexes(usedHeader)
+		if len(unused) != 1 {
+			continue
+		}
+		h := headerSigs[unused[0]]
+		if h.domain != "" {
+			out[i].Domain = h.domain
+			out[i].DomainFromHeader = true
+			out[i].Aligned = alignmentBetween(fromDomain, h.domain, mode)
+		}
+		if h.selector != "" {
+			out[i].Selector = h.selector
+			out[i].SelectorFromHeader = true
+		}
+		usedHeader[unused[0]] = true
+	}
+
+	for i := range out {
+		out[i].Why = dkimAlignmentWhy(fromDomain, out[i], mode)
 	}
 	return out
+}
+
+func unusedHeaderIndexes(used []bool) []int {
+	var out []int
+	for i := range used {
+		if !used[i] {
+			out = append(out, i)
+		}
+	}
+	return out
+}
+
+func matchDKIMHeaderForDomain(domain string, headers []dkimSigHeader, used []bool, positional bool, rowIndex int) (selector string, headerIndex int, ok bool) {
+	domain = normalizeDomainHost(domain)
+	if domain == "" {
+		return "", -1, false
+	}
+	if positional && rowIndex < len(headers) && !used[rowIndex] {
+		h := headers[rowIndex]
+		if normalizeDomainHost(h.domain) == domain && h.selector != "" {
+			return h.selector, rowIndex, true
+		}
+	}
+	var matches []int
+	for i, h := range headers {
+		if used[i] || normalizeDomainHost(h.domain) != domain || h.selector == "" {
+			continue
+		}
+		matches = append(matches, i)
+	}
+	if len(matches) != 1 {
+		return "", -1, false
+	}
+	return headers[matches[0]].selector, matches[0], true
 }
 
 func dkimAlignmentWhy(fromDomain string, sig SeedDKIMAlignment, mode AlignmentMode) string {
@@ -310,29 +366,49 @@ func dmarcLookupFailed(dmarc map[string]any) bool {
 	if dmarc == nil {
 		return false
 	}
+	if dmarcRecordFoundAnywhere(dmarc) {
+		return false
+	}
 	result := strings.ToLower(strings.TrimSpace(stringField(dmarc, "result")))
+	if result == "pass" || result == "fail" {
+		return false
+	}
 	if result == "temperror" || result == "permerror" {
 		return true
 	}
-	if result == "none" && strings.TrimSpace(stringField(dmarc, "error")) != "" {
+	if isDMARCRealLookupError(stringField(dmarc, "error")) {
 		return true
 	}
-	if details, ok := dmarc["details"].([]any); ok {
-		for _, item := range details {
-			detail, ok := item.(map[string]any)
-			if !ok {
-				continue
-			}
-			if strings.TrimSpace(stringField(detail, "error")) != "" {
-				return true
-			}
+	return dmarcDetailErrorsCount(dmarc)
+}
+
+func dmarcDetailErrorsCount(dmarc map[string]any) bool {
+	result := strings.ToLower(strings.TrimSpace(stringField(dmarc, "result")))
+	if result == "pass" || result == "fail" {
+		return false
+	}
+	details, ok := dmarc["details"].([]any)
+	if !ok {
+		return false
+	}
+	for _, item := range details {
+		detail, ok := item.(map[string]any)
+		if !ok {
+			continue
+		}
+		err := strings.TrimSpace(stringField(detail, "error"))
+		if err == "" || isDMARCNotFoundError(err) {
+			continue
+		}
+		if isDMARCRealLookupError(err) {
+			return true
 		}
 	}
 	return false
 }
 
-func dmarcHasRecord(dmarc map[string]any) bool {
-	if dmarc == nil || dmarcLookupFailed(dmarc) {
+func dmarcRecordFoundAnywhere(dmarc map[string]any) bool {
+	if dmarc == nil {
 		return false
 	}
 	if policy := strings.TrimSpace(stringField(dmarc, "policy")); policy != "" {
@@ -350,6 +426,59 @@ func dmarcHasRecord(dmarc map[string]any) bool {
 		}
 	}
 	return false
+}
+
+func isDMARCNotFoundError(err string) bool {
+	err = strings.ToLower(strings.TrimSpace(err))
+	if err == "" {
+		return false
+	}
+	notFound := []string{
+		"no such host",
+		"nxdomain",
+		"no data",
+		"nodata",
+		"no dmarc record",
+		"dns record not found",
+		"record not found",
+		"not found",
+	}
+	for _, phrase := range notFound {
+		if strings.Contains(err, phrase) {
+			return true
+		}
+	}
+	return false
+}
+
+func isDMARCRealLookupError(err string) bool {
+	err = strings.ToLower(strings.TrimSpace(err))
+	if err == "" || isDMARCNotFoundError(err) {
+		return false
+	}
+	real := []string{
+		"temperror",
+		"permerror",
+		"timeout",
+		"servfail",
+		"server failure",
+		"dns timeout",
+		"network error",
+		"refused",
+	}
+	for _, phrase := range real {
+		if strings.Contains(err, phrase) {
+			return true
+		}
+	}
+	return false
+}
+
+func dmarcHasRecord(dmarc map[string]any) bool {
+	if dmarc == nil || dmarcLookupFailed(dmarc) {
+		return false
+	}
+	return dmarcRecordFoundAnywhere(dmarc)
 }
 
 func comparisonBasisLabel(dmarc map[string]any) string {

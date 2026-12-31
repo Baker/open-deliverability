@@ -82,12 +82,11 @@ async function resetViewport(page) {
     await page.setViewportSize(defaultViewport);
 }
 
-async function shotLinkHosts(page, baseUrl, testId, file, { tall = false } = {}) {
-    await page.setViewportSize({ width: 1280, height: tall ? 3400 : 900 });
+async function shotSeedTestPage(page, baseUrl, testId, file, { width = 1280, height = 900, fullPage = true } = {}) {
+    await page.setViewportSize({ width, height });
     await page.goto(`${baseUrl}/seed-tests/${testId}`, { waitUntil: 'networkidle' });
-    const section = page.locator('section').filter({ hasText: 'Link hosts' }).first();
-    await section.waitFor();
-    await section.screenshot({ path: path.join(outDir, file) });
+    await page.locator('section').filter({ hasText: 'Link hosts' }).first().waitFor();
+    await page.screenshot({ path: path.join(outDir, file), fullPage });
 }
 
 async function captureBeforeOnS2Base() {
@@ -162,15 +161,20 @@ const page = await browser.newPage();
 
 await login(page, launch.url);
 
-for (const [key, file, tall] of [
-    ['html_only', 'html-only.png', false],
-    ['mixed', 'mixed-org-third-party.png', false],
-    ['legacy', 'legacy-not-recorded.png', false],
-    ['no_links', 'no-links-found.png', false],
-    ['truncated', 'truncated-over-50.png', true],
+for (const [key, file, height] of [
+    ['html_only', 'html-only.png', 900],
+    ['mixed', 'mixed-org-third-party.png', 1400],
+    ['legacy', 'legacy-not-recorded.png', 900],
+    ['no_links', 'no-links-found.png', 900],
+    ['truncated', 'truncated-over-50.png', 3600],
 ]) {
-    await shotLinkHosts(page, launch.url, ids[key], file, { tall });
+    await shotSeedTestPage(page, launch.url, ids[key], file, { width: 1280, height, fullPage: true });
 }
+await shotSeedTestPage(page, launch.url, ids.mixed, 'link-hosts-390.png', {
+    width: 390,
+    height: 1200,
+    fullPage: true,
+});
 for (const [key, file] of [
     ['dkim_failed_only', 'alignment-dkim-failed-from-header.png'],
     ['dmarc_unrecognized_alignment', 'alignment-dmarc-unrecognized.png'],
