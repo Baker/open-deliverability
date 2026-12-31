@@ -283,8 +283,11 @@ async function shot(page, baseUrl, domainId, domainName, outPath, sceneFile, wid
         }
     }
     if (sceneFile === 'spf-all-redirect-ignored') {
-        const body = await page.locator('main').innerText();
-        if (body.includes('ignored.spf-redirall.example.com') && body.includes('v=spf1 +all')) {
+        const main = page.locator('main');
+        const showsRedirectHop =
+            (await main.getByText('ignored.spf-redirall.example.com', { exact: true }).count()) > 0;
+        const showsPlusAll = (await main.getByText('v=spf1 +all', { exact: false }).count()) > 0;
+        if (showsRedirectHop && showsPlusAll) {
             throw new Error('spf-all-redirect-ignored should not expand redirect target hop');
         }
     }
