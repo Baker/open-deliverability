@@ -72,6 +72,16 @@ func TestListingAlertDigestRenderWritesFixture(t *testing.T) {
 			},
 		},
 		DelistedCount: 1,
+		Changes: []mails.ListingAlertLine{
+			{
+				Headline:     "listed 2 times; currently listed on Spamhaus ZEN",
+				MonitorLabel: "flap-mx",
+				Address:      "203.0.113.30",
+				Blocklist:    "Spamhaus ZEN",
+				Grouped:      true,
+				CurrentState: "listed",
+			},
+		},
 	}
 	rendered, err := mail.Render(client.Context(), sample)
 	if err != nil {
@@ -84,15 +94,18 @@ func TestListingAlertDigestRenderWritesFixture(t *testing.T) {
 		"Reason:",
 		"Listed for at least",
 		"Confirmed delist",
-		"Every 30 minutes",
+		"When something changes",
+		"Listing changes",
 		"Already listed when monitoring started",
+		"Manage notifications",
+		"team-wide listing alerts",
 	} {
 		if !strings.Contains(rendered.HTML, snippet) {
 			t.Fatalf("fixture HTML missing %q", snippet)
 		}
 	}
-	if !strings.Contains(rendered.Headers["List-Unsubscribe"], sample.SettingsURL) {
-		t.Fatalf("List-Unsubscribe header = %q", rendered.Headers["List-Unsubscribe"])
+	if rendered.Headers["List-Unsubscribe"] != "" {
+		t.Fatalf("unexpected List-Unsubscribe header = %q", rendered.Headers["List-Unsubscribe"])
 	}
 	dir := filepath.Join("..", "..", ".github", "pr-assets", "m2")
 	if err := os.MkdirAll(dir, 0o755); err != nil {
