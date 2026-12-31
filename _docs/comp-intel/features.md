@@ -74,9 +74,9 @@ BlacklistMaster adds a range and watches every address. Dedicated IP pools are r
 
 HetrixTools lets a user drop lists they do not trust. We currently enable UCEPROTECT Level 2 and Level 3, which list neighbors and ASNs. A per-team mute, plus a severity flag so Spamhaus stays loud, would make the catalog usable.
 
-### Zone health
+### ~~Zone health~~ ([#45](https://github.com/Baker/open-deliverability/pull/45))
 
-HetrixTools publishes whether each list answered its test entry. A dead zone currently looks like a timeout on every monitor. Look up each list's documented test address on a schedule and mark the list, not the IP.
+~~HetrixTools publishes whether each list answered its test entry. A dead zone currently looks like a timeout on every monitor. Look up each list's documented test address on a schedule and mark the list, not the IP.~~
 
 ### SpamAssassin or Rspamd
 

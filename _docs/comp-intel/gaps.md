@@ -73,7 +73,7 @@ The checker itself is in good shape. The gaps are around the checker: ranges, he
 | rDNS auto-label on the monitor | Manual label | BlacklistMaster | Missing |
 | Ignore or mute a list | Catalog is global | HetrixTools | Missing |
 | Per-list severity | Listed is listed | BlacklistMaster, Inbox Monster | Missing |
-| Zone health: did the list answer its test entry | Timeout on the monitor | HetrixTools | Missing |
+| ~~Zone health: did the list answer its test entry~~ ([#45](https://github.com/Baker/open-deliverability/pull/45)) | Timeout on the monitor | HetrixTools | Missing |
 | Public catalog of which lists are checked | Admin page, operator only | HetrixTools | Partial |
 | Keyed lists | Invaluement, Abusix, SpamRATS, off until keyed | GlockApps, HetrixTools, Mailook | Partial |
 | Heatwave / Validity domain list | TODO | HetrixTools, Validity | Missing |
@@ -310,7 +310,7 @@ What each product has that we do not. A blank is not a claim that they lack it. 
 5. Placement rates, provider split, and a short trend. (partly: [#29](https://github.com/Baker/open-deliverability/pull/29))
 6. Postmaster and SNDS.
 7. Share links and a read-only API.
-8. Zone health, mute, and severity on the catalog.
+8. Zone health, mute, and severity on the catalog. (partly: [#45](https://github.com/Baker/open-deliverability/pull/45))
 9. Optional SpamAssassin or Rspamd.
 10. DMARC aggregate collector as a sibling project.
 
