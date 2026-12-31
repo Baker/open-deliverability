@@ -478,8 +478,7 @@ export function SpfDetailBody({ spf }: { spf: DNSHealthSPFSnap }) {
     if (spf.chain) {
         return <SpfChain chain={spf.chain} />;
     }
-  const records =
-        spf.records && spf.records.length > 0 ? spf.records : spf.record ? [spf.record] : [];
+    const records = spf.records && spf.records.length > 0 ? spf.records : spf.record ? [spf.record] : [];
     if (records.length === 0) {
         return null;
     }
@@ -587,8 +586,7 @@ export function MxCheckBlock({ mx, stale }: { mx: DNSHealthMX; stale?: boolean }
 export function SpfCheckBlock({ spf, stale }: { spf: DNSHealthSPF; stale?: boolean }) {
     const showCurrentDetail = spf.status !== 'error';
     const snapshot = showCurrentDetail ? spf : null;
-    const lastGoodStale =
-        spf.status === 'error' && spf.last_good_at ? dnsHealthLastGoodStale(spf.last_good_at) : false;
+    const lastGoodStale = spf.status === 'error' && spf.last_good_at ? dnsHealthLastGoodStale(spf.last_good_at) : false;
     return (
         <DNSHealthCheckBlock
             title="Sender policy (SPF)"

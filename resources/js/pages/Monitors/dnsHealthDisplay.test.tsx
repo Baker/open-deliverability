@@ -207,7 +207,9 @@ describe('dns health display blocks', () => {
 
     it('covers void permerror copy and badge tone helpers', () => {
         const voidHtml = renderToStaticMarkup(
-            <SpfCheckBlock spf={{ status: 'permerror', reason: 'too_many_void_lookups', lookup_count: 3, void_count: 3 }} />,
+            <SpfCheckBlock
+                spf={{ status: 'permerror', reason: 'too_many_void_lookups', lookup_count: 3, void_count: 3 }}
+            />,
         );
         expect(voidHtml).toContain('3 void DNS lookup');
         expect(voidHtml).not.toContain('uses 3 of 10');
@@ -323,9 +325,9 @@ describe('dns health display blocks', () => {
         expect(spfExplanation({ status: 'permerror', reason: 'too_many_mx_names', lookup_count: 2 })).toContain(
             '10 mail hosts',
         );
-        expect(spfExplanation({ status: 'permerror', reason: 'include_loop', chain: { domain: 'loop.example' } })).toContain(
-            'include chain loops',
-        );
+        expect(
+            spfExplanation({ status: 'permerror', reason: 'include_loop', chain: { domain: 'loop.example' } }),
+        ).toContain('include chain loops');
         expect(mxExplanation({ status: 'weird' })).toBeNull();
 
         const exceeds = renderToStaticMarkup(
@@ -337,7 +339,14 @@ describe('dns health display blocks', () => {
                     chain: {
                         domain: 'root.example',
                         exceeds_lookup_limit: true,
-                        children: [{ domain: 'child.example', lookup_contribution: 1, cumulative_lookups: 11, exceeds_lookup_limit: true }],
+                        children: [
+                            {
+                                domain: 'child.example',
+                                lookup_contribution: 1,
+                                cumulative_lookups: 11,
+                                exceeds_lookup_limit: true,
+                            },
+                        ],
                     },
                 }}
             />,
@@ -367,7 +376,14 @@ describe('dns health display blocks', () => {
                         status: 'ok',
                         chain: {
                             domain: 'root.example',
-                            children: [{ domain: 'missing.example', void: true, lookup_contribution: 1, cumulative_lookups: 1 }],
+                            children: [
+                                {
+                                    domain: 'missing.example',
+                                    void: true,
+                                    lookup_contribution: 1,
+                                    cumulative_lookups: 1,
+                                },
+                            ],
                         },
                     }}
                 />,
@@ -382,7 +398,9 @@ describe('dns health display blocks', () => {
                         reason: 'include_no_spf',
                         chain: {
                             domain: 'root.example',
-                            children: [{ domain: 'nosp.example', included_from: 'root.example', error: 'include_no_spf' }],
+                            children: [
+                                { domain: 'nosp.example', included_from: 'root.example', error: 'include_no_spf' },
+                            ],
                         },
                     }}
                 />,

@@ -129,7 +129,7 @@ const longChainScenes = new Set([
     'spf-mx-heavy',
 ]);
 
-async function shot(page, baseUrl, domainId, domainName, outPath, sceneFile) {
+async function shot(page, baseUrl, domainId, domainName, outPath, sceneFile, width) {
     await page.goto(`${baseUrl}/monitored-domains/${domainId}`, { waitUntil: 'networkidle' });
     await page.getByRole('heading', { name: domainName, level: 1 }).waitFor();
     await page.getByRole('heading', { name: 'DNS health' }).waitFor();
@@ -148,20 +148,26 @@ async function shot(page, baseUrl, domainId, domainName, outPath, sceneFile) {
             throw new Error('spf-all-redirect-ignored should not expand redirect target hop');
         }
     }
-    if (longChainScenes.has(sceneFile)) {
+    const expandScroll = longChainScenes.has(sceneFile) || width === 390;
+    if (expandScroll) {
         await page.evaluate(() => {
-            const root = document.querySelector('main');
-            if (!(root instanceof HTMLElement)) {
-                return;
-            }
-            for (const el of root.querySelectorAll('*')) {
-                if (!(el instanceof HTMLElement)) {
+            const roots = [document.querySelector('main'), document.body].filter(Boolean);
+            for (const root of roots) {
+                if (!(root instanceof HTMLElement)) {
                     continue;
                 }
-                const oy = getComputedStyle(el).overflowY;
-                if (oy === 'auto' || oy === 'scroll') {
-                    el.style.overflow = 'visible';
-                    el.style.maxHeight = 'none';
+                for (const el of root.querySelectorAll('*')) {
+                    if (!(el instanceof HTMLElement)) {
+                        continue;
+                    }
+                    const oy = getComputedStyle(el).overflowY;
+                    const ox = getComputedStyle(el).overflowX;
+                    if (oy === 'auto' || oy === 'scroll' || ox === 'auto' || ox === 'scroll') {
+                        el.style.overflow = 'visible';
+                    }
+                    if (el.style.maxHeight || getComputedStyle(el).maxHeight !== 'none') {
+                        el.style.maxHeight = 'none';
+                    }
                 }
             }
         });
@@ -192,7 +198,7 @@ async function main() {
                 const domainId = await ensureDomain(dbPath, scene.domain);
                 await seedHealth(dbPath, domainId, scene);
                 const outPath = path.join(outDir, `${scene.file}${suffix}.png`);
-                const text = await shot(page, baseUrl, domainId, scene.domain.domain, outPath, scene.file);
+                const text = await shot(page, baseUrl, domainId, scene.domain.domain, outPath, scene.file, width);
                 manifest.push({
                     file: `${scene.file}${suffix}.png`,
                     scene: scene.file,
