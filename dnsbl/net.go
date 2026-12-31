@@ -51,7 +51,7 @@ func (n Net) Lookup(ctx context.Context, host string) ([]netip.Addr, error) {
 
 func lookupUplink(ctx context.Context, host string) ([]netip.Addr, error) {
 	// An A record is the only DNSBL answer. The trailing dot keeps the search domain from adding more queries.
-	host = fqdn(host)
+	host = blocklistFQDN(host)
 	resolver, servers := uplinkResolver()
 	addrs, err := resolver.LookupNetIP(ctx, "ip4", host)
 	return addrs, nameUplink(err, servers)
