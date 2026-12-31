@@ -62,6 +62,26 @@ describe('LinkHostsPanel', () => {
         expect(markup).toContain('1 link host: 1 same organization as From.');
     });
 
+    it('renders narrow layout list with full alignment labels', () => {
+        const markup = renderToStaticMarkup(
+            <LinkHostsPanel
+                fromDomain="news.example.co.uk"
+                linkHosts={{
+                    recorded: true,
+                    hosts: [
+                        { host: 'news.example.co.uk', count: 1, is_ip: false, same_org_as_from: true },
+                        { host: '8.8.8.8', count: 1, is_ip: true, same_org_as_from: false },
+                    ],
+                    omitted: 0,
+                }}
+            />,
+        );
+        expect(markup).toContain('sm:hidden');
+        expect(markup).toContain('Alignment with From</dt>');
+        expect(markup).toContain('Same organizational domain as From</dd>');
+        expect(markup).toContain('8.8.8.8');
+    });
+
     it('uses Showing 50 link hosts when hosts are capped with omitted count', () => {
         const hosts = Array.from({ length: 50 }, (_, index) => ({
             host: `host${index}.example`,

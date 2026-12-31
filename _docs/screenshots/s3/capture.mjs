@@ -170,18 +170,36 @@ for (const [key, file, height] of [
 ]) {
     await shotSeedTestPage(page, launch.url, ids[key], file, { width: 1280, height, fullPage: true });
 }
-async function shotLinkHostsPanel(page, baseUrl, testId, file, { width, height }) {
-    await page.setViewportSize({ width, height });
-    await page.goto(`${baseUrl}/seed-tests/${testId}`, { waitUntil: 'networkidle' });
-    const section = page.locator('section').filter({ hasText: 'Link hosts' }).first();
-    await section.scrollIntoViewIfNeeded();
-    await section.waitFor();
-    await section.screenshot({ path: path.join(outDir, file) });
+async function shotLinkHostsPanel(browser, baseUrl, testId, file, { width, height }) {
+    const context = await browser.newContext({
+        viewport: { width, height },
+        deviceScaleFactor: 1,
+    });
+    const narrowPage = await context.newPage();
+    try {
+        await login(narrowPage, baseUrl);
+        await narrowPage.goto(`${baseUrl}/seed-tests/${testId}`, { waitUntil: 'networkidle' });
+        const section = narrowPage.locator('section').filter({ hasText: 'Link hosts' }).first();
+        await section.scrollIntoViewIfNeeded();
+        await section.waitFor();
+        const box = await section.boundingBox();
+        if (!box) {
+            throw new Error('Link hosts section has no layout box');
+        }
+        const clipY = Math.max(0, Math.floor(box.y - 12));
+        const clipHeight = Math.min(Math.ceil(box.height + 24), height - clipY);
+        await narrowPage.screenshot({
+            path: path.join(outDir, file),
+            clip: { x: 0, y: clipY, width, height: clipHeight },
+        });
+    } finally {
+        await context.close();
+    }
 }
 
-await shotLinkHostsPanel(page, launch.url, ids.mixed, 'link-hosts-390.png', {
+await shotLinkHostsPanel(browser, launch.url, ids.mixed, 'link-hosts-390.png', {
     width: 390,
-    height: 900,
+    height: 1400,
 });
 for (const [key, file] of [
     ['dkim_failed_only', 'alignment-dkim-failed-from-header.png'],
