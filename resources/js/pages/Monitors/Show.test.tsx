@@ -1,7 +1,7 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 
-import Show from './Show';
+import Show, { DNSHealthSection } from './Show';
 import type { DNSHealth } from './dnsHealthDisplay';
 
 const checkedAt = '2026-12-09T21:00:01.000Z';
@@ -293,6 +293,19 @@ describe('dns health', () => {
         );
 
         expect(html).toContain('The first check runs within 30 minutes, or choose Check now.');
+    });
+
+    it('shows loading copy while dns health is pending', () => {
+        const emptyLoading = renderToStaticMarkup(<DNSHealthSection dnsHealth={null} loading />);
+        expect(emptyLoading).toContain('Running DNS health checks');
+
+        const updating = renderToStaticMarkup(
+            <DNSHealthSection
+                dnsHealth={domainHealth({ mx: { status: 'ok', records: [] }, spf: { status: 'none' } })}
+                loading
+            />,
+        );
+        expect(updating).toContain('Updating DNS health');
     });
 
     it('shows checked time in the dns health header', () => {

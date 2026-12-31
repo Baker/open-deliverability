@@ -7,6 +7,7 @@ import TimeCell, { Time } from '../../components/TimeCell';
 import { pageLayout } from '../../components/Layout';
 import Status from '../../components/Status';
 import { displayName } from '../../displayName';
+import { onDomainCheckFormStart } from './domainDnsCheckPending';
 import { type DNSHealth, MxCheckBlock, SpfCheckBlock } from './dnsHealthDisplay';
 
 type GroupOption = { id: number; name: string };
@@ -237,10 +238,14 @@ export default function Show({
                             action={`${base}/checks`}
                             method="post"
                             onStart={() => {
-                                if (kind === 'domain') {
-                                    dnsCheckedAtBeforePoll.current = dns_health?.checked_at ?? null;
-                                    setDnsCheckPending(true);
-                                }
+                                onDomainCheckFormStart(
+                                    kind,
+                                    dns_health,
+                                    (value) => {
+                                        dnsCheckedAtBeforePoll.current = value;
+                                    },
+                                    setDnsCheckPending,
+                                );
                             }}
                         >
                             <button
@@ -591,7 +596,7 @@ function PtrNamesList({ lines }: { lines: ReverseDNSPtrLine[] }) {
     );
 }
 
-function DNSHealthSection({ dnsHealth, loading }: { dnsHealth: DNSHealth | null; loading?: boolean }) {
+export function DNSHealthSection({ dnsHealth, loading }: { dnsHealth: DNSHealth | null; loading?: boolean }) {
     const intro = 'Checked automatically every 30 minutes and when you choose Check now.';
 
     if (!dnsHealth) {
