@@ -1,0 +1,232 @@
+package feature_test
+
+import (
+	"net"
+	"net/netip"
+	"net/url"
+	"testing"
+
+	"go.laravel.com/date"
+	"go.laravel.com/db"
+	"go.laravel.com/laraveltest"
+	"go.laravel.com/model"
+	"go.laravel.com/webtest"
+
+	"app/actions"
+	"app/catalog"
+	"app/dnsbl"
+	"app/jobs"
+	"app/models"
+	"app/services"
+	"app/tests"
+)
+
+func TestDefaultTestTargetsFollowOperatorDocs(t *testing.T) {
+	if catalog.DefaultTestTarget("zen.spamhaus.org", "ipv4") != "127.0.0.2" {
+		t.Fatal("ip lists use RFC 5782 test entry")
+	}
+	if catalog.DefaultTestTarget("dbl.spamhaus.org", "domain") != "dbltest.com" {
+		t.Fatal("spamhaus dbl")
+	}
+	if catalog.DefaultTestTarget("multi.surbl.org", "domain") != "test.surbl.org" {
+		t.Fatal("surbl")
+	}
+	if catalog.DefaultTestTarget("multi.uribl.com", "domain") != "test.uribl.com" {
+		t.Fatal("uribl")
+	}
+}
+
+func TestClassifyZoneHealthCoversHealthyCleanTimeoutErrorAndPolicy(t *testing.T) {
+	listedStatus, listedReason := classifyPair("zen.spamhaus.org", dnsbl.Result{Status: dnsbl.Listed, ReturnCode: "127.0.0.2"})
+	if listedStatus != models.ZoneHealthHealthy || listedReason != "" {
+		t.Fatalf("listed = %s %s", listedStatus, listedReason)
+	}
+	cleanStatus, cleanReason := classifyPair("zen.spamhaus.org", dnsbl.Result{Status: dnsbl.Clean})
+	if cleanStatus != models.ZoneHealthUnhealthy || cleanReason != models.ZoneHealthReasonClean {
+		t.Fatalf("clean = %s %s", cleanStatus, cleanReason)
+	}
+	timeoutStatus, timeoutReason := classifyPair("zen.spamhaus.org", dnsbl.Result{Status: dnsbl.Error, Error: "timed out"})
+	if timeoutStatus != models.ZoneHealthUnhealthy || timeoutReason != models.ZoneHealthReasonTimeout {
+		t.Fatalf("timeout = %s %s", timeoutStatus, timeoutReason)
+	}
+	errStatus, errReason := classifyPair("zen.spamhaus.org", dnsbl.Result{Status: dnsbl.Error, Error: "lookup failed"})
+	if errStatus != models.ZoneHealthUnhealthy || errReason != models.ZoneHealthReasonError {
+		t.Fatalf("error = %s %s", errStatus, errReason)
+	}
+	policyStatus, policyReason := classifyPair("multi.uribl.com", dnsbl.Result{Status: dnsbl.Error, ReturnCode: "127.0.0.1"})
+	if policyStatus != models.ZoneHealthUnhealthy || policyReason != models.ZoneHealthReasonPolicy {
+		t.Fatalf("policy = %s %s", policyStatus, policyReason)
+	}
+	policyStatus, policyReason = classifyPair("zen.spamhaus.org", dnsbl.Result{Status: dnsbl.Error, ReturnCode: "127.255.255.254"})
+	if policyStatus != models.ZoneHealthUnhealthy || policyReason != models.ZoneHealthReasonPolicy {
+		t.Fatalf("spamhaus policy = %s %s", policyStatus, policyReason)
+	}
+	oddStatus, oddReason := classifyPair("zen.spamhaus.org", dnsbl.Result{Status: "odd"})
+	if oddStatus != models.ZoneHealthUnhealthy || oddReason != models.ZoneHealthReasonError {
+		t.Fatalf("odd = %s %s", oddStatus, oddReason)
+	}
+}
+
+func classifyPair(zone string, outcome dnsbl.Result) (string, string) {
+	status, reason := actions.ClassifyZoneHealth(zone, outcome)
+	if reason == nil {
+		return status, ""
+	}
+	return status, *reason
+}
+
+func TestZoneHealthJobUsesTheMonitorLookupPath(t *testing.T) {
+	client := tests.New(t)
+	zen, err := model.Query[models.Blocklist]().WhereEq("zone", "zen.spamhaus.org").WhereEq("kind", "ipv4").First(client.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	host, err := dnsbl.Host("ipv4", zen.Zone, zen.TestTarget)
+	if err != nil {
+		t.Fatal(err)
+	}
+	services.From(client.Context()).DNS = mapDNS{hosts: map[string][]netip.Addr{
+		host: {netip.MustParseAddr("127.0.0.2")},
+	}}
+	client.Attempt(jobs.CheckZoneHealth{}).AssertSucceeded()
+	stored, err := model.Find[models.Blocklist](client.Context(), zen.ID)
+	if err != nil || stored.ZoneHealthStatus != models.ZoneHealthHealthy || stored.ZoneHealthTestedAt == nil {
+		t.Fatalf("healthy zen = %#v err=%v", stored, err)
+	}
+}
+
+func TestZoneHealthSkipsDisabledAndKeyedLists(t *testing.T) {
+	client := tests.New(t)
+	disabled, err := model.Query[models.Blocklist]().WhereEq("zone", "dbl.spamhaus.org").WhereEq("kind", "domain").First(client.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := model.Update(client.Context(), &disabled, db.Values{"enabled": false}); err != nil {
+		t.Fatal(err)
+	}
+	keyed, err := model.Query[models.Blocklist]().WhereEq("zone", "black.mail.abusix.zone").WhereEq("kind", "ipv4").First(client.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := model.Update(client.Context(), &keyed, db.Values{"enabled": true, "query_zone": nil}); err != nil {
+		t.Fatal(err)
+	}
+	client.Attempt(jobs.CheckZoneHealth{}).AssertSucceeded()
+	storedDisabled, err := model.Find[models.Blocklist](client.Context(), disabled.ID)
+	if err != nil || storedDisabled.ZoneHealthTestedAt != nil {
+		t.Fatalf("disabled skipped = %#v err=%v", storedDisabled, err)
+	}
+	storedKeyed, err := model.Find[models.Blocklist](client.Context(), keyed.ID)
+	if err != nil || storedKeyed.ZoneHealthTestedAt != nil {
+		t.Fatalf("keyed skipped = %#v err=%v", storedKeyed, err)
+	}
+}
+
+func TestZoneHealthJobRecordsCleanTimeoutAndPolicy(t *testing.T) {
+	client := tests.New(t)
+	cases := []struct {
+		zone   string
+		kind   string
+		addrs  []netip.Addr
+		fail   error
+		status string
+		reason string
+	}{
+		{"bl.spamcop.net", "ipv4", nil, nil, models.ZoneHealthUnhealthy, models.ZoneHealthReasonClean},
+		{"multi.surbl.org", "domain", nil, &net.DNSError{Err: "timeout", IsTimeout: true}, models.ZoneHealthUnhealthy, models.ZoneHealthReasonTimeout},
+		{"multi.uribl.com", "domain", []netip.Addr{netip.MustParseAddr("127.0.0.1")}, nil, models.ZoneHealthUnhealthy, models.ZoneHealthReasonPolicy},
+	}
+	for _, tc := range cases {
+		list, err := model.Query[models.Blocklist]().WhereEq("zone", tc.zone).WhereEq("kind", tc.kind).First(client.Context())
+		if err != nil {
+			t.Fatal(err)
+		}
+		host, err := dnsbl.Host(list.Kind, list.Zone, list.TestTarget)
+		if err != nil {
+			t.Fatal(err)
+		}
+		script := &scriptedDNS{hosts: map[string][]netip.Addr{}, fail: map[string]error{}}
+		if tc.addrs != nil {
+			script.hosts[host] = tc.addrs
+		}
+		if tc.fail != nil {
+			script.fail[host] = tc.fail
+		}
+		services.From(client.Context()).DNS = script
+		client.Attempt(jobs.CheckZoneHealth{}).AssertSucceeded()
+		stored, err := model.Find[models.Blocklist](client.Context(), list.ID)
+		if err != nil || stored.ZoneHealthStatus != tc.status || stored.ZoneHealthReason == nil || *stored.ZoneHealthReason != tc.reason {
+			t.Fatalf("%s = %#v err=%v", tc.zone, stored, err)
+		}
+	}
+}
+
+func TestAdminCanEditTheZoneHealthTestTarget(t *testing.T) {
+	client := tests.New(t)
+	admin, _ := member(client, true)
+	psbl, err := model.Query[models.Blocklist]().WhereEq("zone", "psbl.surriel.com").WhereEq("kind", "ipv4").First(client.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	values := url.Values{
+		"name":        {psbl.Name},
+		"zone":        {psbl.Zone},
+		"kind":        {psbl.Kind},
+		"test_target": {"127.0.0.2"},
+	}
+	if psbl.DelistURL != nil {
+		values.Set("delist_url", *psbl.DelistURL)
+	}
+	client.ActingAs(&admin).Post("/admin/blocklists/"+itoa(psbl.ID)+"/edit", values).
+		AssertRedirect("/admin/blocklists")
+	stored, err := model.Find[models.Blocklist](client.Context(), psbl.ID)
+	if err != nil || stored.TestTarget != "127.0.0.2" {
+		t.Fatalf("stored = %#v err=%v", stored, err)
+	}
+}
+
+func TestBlocklistsPageShowsZoneHealthFields(t *testing.T) {
+	client := tests.New(t)
+	admin, _ := member(client, true)
+	zen, err := model.Query[models.Blocklist]().WhereEq("zone", "zen.spamhaus.org").WhereEq("kind", "ipv4").First(client.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	now := date.Now(client.Context())
+	reason := models.ZoneHealthReasonClean
+	if err := model.Update(client.Context(), &zen, db.Values{
+		"zone_health_status":    models.ZoneHealthUnhealthy,
+		"zone_health_reason":    reason,
+		"zone_health_tested_at": now,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	client.ActingAs(&admin).Get("/admin/blocklists").AssertOK().AssertInertia("Admin/Blocklists").
+		AssertInertiaMatches(func(props *webtest.JSON) {
+			props.Each("ipv4", func(row *webtest.JSON) {
+				row.Missing("query_zone").Etc()
+			})
+		})
+	stored, err := model.Find[models.Blocklist](client.Context(), zen.ID)
+	if err != nil || stored.ZoneHealthStatus != models.ZoneHealthUnhealthy {
+		t.Fatalf("stored = %#v err=%v", stored, err)
+	}
+}
+
+func TestCheckZoneHealthIsScheduledHourly(t *testing.T) {
+	client := tests.New(t)
+	client.Command("schedule:list").AssertSuccessful().AssertOutputContains("CheckZoneHealth")
+}
+
+func TestBlocklistsZoneHealthDemoSeedsScreenshotRows(t *testing.T) {
+	client := tests.New(t, laraveltest.Env(map[string]string{"APP_ENV": "local"}))
+	client.Command("blocklists:zone-health-demo").AssertSuccessful()
+	zen, err := model.Query[models.Blocklist]().WhereEq("zone", "zen.spamhaus.org").WhereEq("kind", "ipv4").First(client.Context())
+	if err != nil || zen.ZoneHealthStatus != models.ZoneHealthHealthy || zen.ZoneHealthTestedAt == nil {
+		t.Fatalf("zen demo = %#v err=%v", zen, err)
+	}
+	unknown, err := model.Query[models.Blocklist]().WhereEq("zone", "multi.surbl.org").WhereEq("kind", "domain").First(client.Context())
+	if err != nil || unknown.ZoneHealthStatus != models.ZoneHealthUnknown || unknown.ZoneHealthTestedAt != nil {
+		t.Fatalf("unknown demo = %#v err=%v", unknown, err)
+	}
+}

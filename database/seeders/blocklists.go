@@ -8,6 +8,7 @@ import (
 	"go.laravel.com/model"
 	"go.laravel.com/schema"
 
+	"app/catalog"
 	"app/models"
 )
 
@@ -148,6 +149,7 @@ func Blocklists(ctx context.Context) error {
 			continue
 		}
 		row := list
+		row.TestTarget = catalog.DefaultTestTarget(list.Zone, list.Kind)
 		if err := model.Create(ctx, &row); err != nil {
 			return err
 		}

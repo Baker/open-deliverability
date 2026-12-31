@@ -13,7 +13,6 @@ import (
 
 	"app/dnsbl"
 	"app/models"
-	"app/services"
 )
 
 const lookupParallelism = 8
@@ -79,7 +78,6 @@ func queryLists(ctx context.Context, kind, target string, lists []models.Blockli
 	if len(lists) == 0 {
 		return results
 	}
-	resolver := services.From(ctx).DNS
 	slots := make(chan struct{}, lookupParallelism)
 	var group sync.WaitGroup
 	for i, list := range lists {
@@ -88,7 +86,7 @@ func queryLists(ctx context.Context, kind, target string, lists []models.Blockli
 			defer group.Done()
 			slots <- struct{}{}
 			defer func() { <-slots }()
-			results[i] = listResult{list: list, outcome: dnsbl.Query(ctx, resolver, kind, list.Zone, queryZoneText(list.QueryZone), target)}
+			results[i] = listResult{list: list, outcome: QueryList(ctx, list, target)}
 		}()
 	}
 	group.Wait()

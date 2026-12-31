@@ -12,6 +12,7 @@ import {
 } from 'react';
 
 import ConfirmDelete from '../../components/ConfirmDelete';
+import { zoneHealthHelp, zoneHealthSummary } from './zoneHealth';
 import ConfirmSubmit from '../../components/ConfirmSubmit';
 import { pageLayout } from '../../components/Layout';
 import TimeCell from '../../components/TimeCell';
@@ -23,6 +24,11 @@ type List = {
     zone: string;
     kind: string;
     enabled: boolean;
+    test_target: string;
+    zone_health_status: string;
+    zone_health_reason: string;
+    zone_health_tested_at: string | null;
+    zone_health_skipped: boolean;
     has_query_zone: boolean;
     query_label: string;
     delist_url: string;
@@ -921,7 +927,7 @@ function ListFields({
     errors,
 }: {
     list?: List;
-    errors: Partial<Record<'name' | 'kind' | 'zone' | 'query_zone' | 'delist_url', string>>;
+    errors: Partial<Record<'name' | 'kind' | 'zone' | 'test_target' | 'query_zone' | 'delist_url', string>>;
 }) {
     return (
         <>
@@ -959,6 +965,14 @@ function ListFields({
                 Public zone
                 <input name="zone" type="text" defaultValue={list?.zone} className={fieldClass} />
                 {errors.zone && <p className="text-red-700 dark:text-red-300">{errors.zone}</p>}
+            </label>
+            <label className="grid gap-1 text-base sm:text-sm">
+                Zone health test target
+                <input name="test_target" type="text" defaultValue={list?.test_target} className={fieldClass} />
+                <p className="text-base text-pretty text-stone-500 sm:text-sm dark:text-stone-400">
+                    Use 127.0.0.2 for IP lists, or the list operator&apos;s documented test domain for domain lists.
+                </p>
+                {errors.test_target && <p className="text-red-700 dark:text-red-300">{errors.test_target}</p>}
             </label>
             <label className="grid gap-1 text-base sm:text-sm">
                 Query zone
@@ -1084,6 +1098,7 @@ function ListGroup({
                             >
                                 {list.query_label || list.zone}
                             </p>
+                            <ZoneHealthLine list={list} />
                         </div>
                         <div className="flex flex-col gap-4 @min-[36rem]:flex-row @min-[36rem]:items-center">
                             <ListMetrics list={list} />
@@ -1114,6 +1129,25 @@ function ListGroup({
                 ))}
             </ul>
         </section>
+    );
+}
+
+function ZoneHealthLine({ list }: { list: List }) {
+    const summary = zoneHealthSummary(list);
+    const help = zoneHealthHelp(list);
+    const tone =
+        list.zone_health_status === 'healthy'
+            ? 'text-emerald-800 dark:text-emerald-300'
+            : list.zone_health_status === 'unhealthy'
+              ? 'text-red-800 dark:text-red-300'
+              : 'text-stone-600 dark:text-stone-400';
+    return (
+        <div className="mt-2 flex max-w-[56ch] flex-col gap-1">
+            <p className={`text-base text-pretty sm:text-sm ${tone}`}>{summary}</p>
+            {help ? (
+                <p className="text-base text-pretty text-stone-600 sm:text-sm dark:text-stone-400">{help}</p>
+            ) : null}
+        </div>
     );
 }
 
@@ -1235,7 +1269,7 @@ function EditBody({
     formId,
 }: {
     list: List;
-    errors: Partial<Record<'name' | 'kind' | 'zone' | 'query_zone' | 'delist_url', string>>;
+    errors: Partial<Record<'name' | 'kind' | 'zone' | 'test_target' | 'query_zone' | 'delist_url', string>>;
     processing: boolean;
     dialog: RefObject<HTMLDialogElement | null>;
     formId: string;
