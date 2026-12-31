@@ -36,10 +36,7 @@ export default function Show({
     const selectedIPIDs = new Set(listing_alert_scope_monitored_ip_ids);
     const selectedDomainIDs = new Set(listing_alert_scope_monitored_domain_ids);
 
-    const readScopeLabel =
-        listing_alert_scope === 'all'
-            ? 'All monitors'
-            : 'Only chosen monitors and groups';
+    const readScopeLabel = listing_alert_scope === 'all' ? 'All monitors' : 'Only chosen monitors and groups';
 
     return (
         <div className="space-y-8">
@@ -136,8 +133,8 @@ export default function Show({
                                                 </span>
                                                 <span className="mt-1 block text-stone-600 dark:text-stone-400">
                                                     Pick groups and/or individual monitors. Events for everything else
-                                                    are ignored (they will not be emailed later). With nothing
-                                                    selected, no listing alerts are sent while this mode is on.
+                                                    are ignored (they will not be emailed later). With nothing selected,
+                                                    no listing alerts are sent while this mode is on.
                                                 </span>
                                             </span>
                                         </label>

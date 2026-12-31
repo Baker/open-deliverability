@@ -803,34 +803,43 @@ func TestListingAlertScopeWithCooldownAndSkipsDelivery(t *testing.T) {
 
 	client.Travel(7 * time.Hour)
 	now = date.Now(client.Context())
-	secondListed := models.ListingEvent{
+	firstDelist := models.ListingEvent{
 		TargetType:  watched.MorphName(),
 		TargetID:    watched.ID,
 		BlocklistID: zen.ID,
-		Kind:        models.ListingEventListed,
+		Kind:        models.ListingEventDelisted,
 		Source:      models.ListingEventSourceLive,
 		OccurredAt:  now,
 		DetectedAt:  now,
 	}
-	thirdListed := models.ListingEvent{
+	secondDelist := models.ListingEvent{
 		TargetType:  watched.MorphName(),
 		TargetID:    watched.ID,
 		BlocklistID: zen.ID,
-		Kind:        models.ListingEventListed,
+		Kind:        models.ListingEventDelisted,
 		Source:      models.ListingEventSourceLive,
 		OccurredAt:  now.Add(time.Minute),
 		DetectedAt:  now.Add(2 * time.Minute),
 	}
-	for _, row := range []models.ListingEvent{secondListed, thirdListed} {
+	for _, row := range []models.ListingEvent{firstDelist, secondDelist} {
 		if err := model.Create(client.Context(), &row); err != nil {
 			t.Fatal(err)
 		}
+	}
+	if err := model.Create(client.Context(), &models.BlocklistCheck{
+		TargetType:  watched.MorphName(),
+		TargetID:    watched.ID,
+		BlocklistID: zen.ID,
+		Status:      "clean",
+		CheckedAt:   now,
+	}); err != nil {
+		t.Fatal(err)
 	}
 
 	client.Attempt(jobs.NotifyListingEvents{}).AssertSucceeded()
 	emails.AssertSentTimes[mails.ListingAlertDigest](2)
 	emails.AssertSent(func(_ mails.ListingAlertDigest, email *mail.Email) bool {
 		body := email.HTML + email.Text
-		return strings.Contains(body, "listed 2 times")
+		return strings.Contains(body, "delisted 2 times")
 	})
 }
