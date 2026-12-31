@@ -113,11 +113,11 @@ func splitScopeSkipped(ctx context.Context, skipped []models.ListingEvent) (supp
 			continue
 		}
 		key := listingEventKeyFor(event)
-		_, hasDelivery, err := loadListingAlertDelivery(ctx, key)
+		announced, err := listingEpisodeAnnounced(ctx, key)
 		if err != nil {
 			return nil, nil, err
 		}
-		if hasDelivery {
+		if announced {
 			closingDelists = append(closingDelists, event)
 			continue
 		}

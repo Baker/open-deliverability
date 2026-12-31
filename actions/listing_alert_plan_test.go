@@ -40,7 +40,7 @@ func TestPlanListingAlertBucketGroupedLine(t *testing.T) {
 	}
 
 	now := date.Now(ctx)
-	if err := actions.UpsertListingAlertDeliveryForTest(ctx, ip.MorphName(), ip.ID, zen.ID, models.ListingAlertStateClear, now.Add(-7*time.Hour)); err != nil {
+	if err := actions.UpsertListingAlertDeliveryForTest(ctx, ip.MorphName(), ip.ID, zen.ID, models.ListingAlertStateClear, now.Add(-7*time.Hour), nil); err != nil {
 		t.Fatal(err)
 	}
 
@@ -115,7 +115,21 @@ func TestPlanListingAlertBucketSingleHeldDelistLatestCheckFailed(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if err := actions.UpsertListingAlertDeliveryForTest(ctx, ip.MorphName(), ip.ID, zen.ID, models.ListingAlertStateClear, now.Add(-7*time.Hour)); err != nil {
+	listedAt := now.Add(-8 * time.Hour)
+	listed := models.ListingEvent{
+		TargetType: ip.MorphName(), TargetID: ip.ID, BlocklistID: zen.ID,
+		Kind: models.ListingEventListed, Source: models.ListingEventSourceLive,
+		OccurredAt: listedAt, DetectedAt: listedAt,
+	}
+	if err := model.Create(ctx, &listed); err != nil {
+		t.Fatal(err)
+	}
+	announcedID := listed.ID
+	if err := model.Create(ctx, &models.ListingAlertDelivery{
+		TargetType: ip.MorphName(), TargetID: ip.ID, BlocklistID: zen.ID,
+		LastState: models.ListingAlertStateClear, DeliveredAt: now.Add(-7 * time.Hour),
+		AnnouncedListingEventID: &announcedID,
+	}); err != nil {
 		t.Fatal(err)
 	}
 	delistAt := now.Add(-6 * time.Hour)
@@ -138,5 +152,40 @@ func TestPlanListingAlertBucketSingleHeldDelistLatestCheckFailed(t *testing.T) {
 	}
 	if !strings.Contains(headline, "latest check failed") {
 		t.Fatalf("headline=%q", headline)
+	}
+}
+
+func TestPlanListingAlertBucketUnannouncedDelistSuppressed(t *testing.T) {
+	client := tests.New(t)
+	ctx := client.Context()
+	client.Seed("blocklists")
+	team := client.Create(factories.Team)
+	ip := models.MonitoredIP{TeamID: team.ID, Kind: "ipv4", Address: "203.0.113.88", LastStatus: "clear"}
+	if err := model.Create(ctx, &ip); err != nil {
+		t.Fatal(err)
+	}
+	zen, err := model.Query[models.Blocklist]().WhereEq("zone", "zen.spamhaus.org").WhereEq("kind", "ipv4").First(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	now := date.Now(ctx)
+	if err := actions.UpsertListingAlertDeliveryForTest(ctx, ip.MorphName(), ip.ID, zen.ID, models.ListingAlertStateClear, now.Add(-7*time.Hour), nil); err != nil {
+		t.Fatal(err)
+	}
+	delistAt := now.Add(-time.Hour)
+	bucket := []models.ListingEvent{{
+		TargetType: ip.MorphName(), TargetID: ip.ID, BlocklistID: zen.ID,
+		Kind: models.ListingEventDelisted, Source: models.ListingEventSourceLive,
+		OccurredAt: delistAt, DetectedAt: delistAt, Blocklist: &zen,
+	}}
+	monitors := map[string]actions.MonitorRefForTest{
+		actions.MonitorKeyForTest(ip.MorphName(), ip.ID): {TeamID: team.ID, Target: ip.Address},
+	}
+	shouldSend, _, sendCount, _, err := actions.PlanListingAlertBucketForTest(ctx, ip.MorphName(), ip.ID, zen.ID, bucket, monitors, now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if shouldSend || sendCount != 0 {
+		t.Fatalf("unannounced delist should be suppressed: send=%v count=%d", shouldSend, sendCount)
 	}
 }

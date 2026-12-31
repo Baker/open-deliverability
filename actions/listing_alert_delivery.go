@@ -52,11 +52,11 @@ func syncListingAlertDeliveryForScopeSuppressed(ctx context.Context, events []mo
 		seen[listingEventKeyFor(event)] = struct{}{}
 	}
 	for key := range seen {
-		_, hasDelivery, err := loadListingAlertDelivery(ctx, key)
+		delivery, hasDelivery, err := loadListingAlertDelivery(ctx, key)
 		if err != nil {
 			return err
 		}
-		if !hasDelivery {
+		if !hasDelivery || delivery.AnnouncedListingEventID == nil {
 			continue
 		}
 		view, err := currentListStateView(ctx, key)
@@ -70,9 +70,12 @@ func syncListingAlertDeliveryForScopeSuppressed(ctx context.Context, events []mo
 	return nil
 }
 
-func upsertListingAlertDelivery(ctx context.Context, key listingEventKey, state string, deliveredAt time.Time) error {
+func upsertListingAlertDelivery(ctx context.Context, key listingEventKey, state string, deliveredAt time.Time, announcedListingEventID *int64) error {
 	if state == models.ListingAlertStateUnknown {
 		return nil
+	}
+	if state == models.ListingAlertStateClear {
+		announcedListingEventID = nil
 	}
 	existing, ok, err := loadListingAlertDelivery(ctx, key)
 	if err != nil {
@@ -81,14 +84,21 @@ func upsertListingAlertDelivery(ctx context.Context, key listingEventKey, state 
 	if ok {
 		existing.LastState = state
 		existing.DeliveredAt = deliveredAt
+		if announcedListingEventID != nil {
+			existing.AnnouncedListingEventID = announcedListingEventID
+		}
+		if state == models.ListingAlertStateClear {
+			existing.AnnouncedListingEventID = nil
+		}
 		return model.Save(ctx, &existing)
 	}
 	return model.Create(ctx, &models.ListingAlertDelivery{
-		TargetType:  key.targetType,
-		TargetID:    key.targetID,
-		BlocklistID: key.blocklistID,
-		LastState:   state,
-		DeliveredAt: deliveredAt,
+		TargetType:              key.targetType,
+		TargetID:                key.targetID,
+		BlocklistID:             key.blocklistID,
+		LastState:               state,
+		DeliveredAt:             deliveredAt,
+		AnnouncedListingEventID: announcedListingEventID,
 	})
 }
 
@@ -238,12 +248,16 @@ func planListingAlertBucket(ctx context.Context, key listingEventKey, bucket []m
 	if err != nil {
 		return plan, err
 	}
+	episodeAnnounced, err := listingEpisodeAnnounced(ctx, key)
+	if err != nil {
+		return plan, err
+	}
 	stateView, err := currentListStateView(ctx, key)
 	if err != nil {
 		return plan, err
 	}
-	if hasDelivery && now.Sub(delivery.DeliveredAt) < listingAlertCooldown {
-		closingAnnouncedListing := scopeClosingDelist && delistedN > 0 && listedN == 0 && stateView.state == models.ListingAlertStateClear
+	if hasDelivery && !delivery.DeliveredAt.IsZero() && now.Sub(delivery.DeliveredAt) < listingAlertCooldown {
+		closingAnnouncedListing := scopeClosingDelist && delistedN > 0 && listedN == 0 && stateView.state == models.ListingAlertStateClear && episodeAnnounced
 		if !closingAnnouncedListing {
 			return plan, nil
 		}
@@ -262,7 +276,7 @@ func planListingAlertBucket(ctx context.Context, key listingEventKey, bucket []m
 		}
 	}
 
-	if !hasDelivery && delistedN > 0 && listedN == 0 {
+	if !episodeAnnounced && delistedN > 0 && listedN == 0 {
 		plan.suppress = append(plan.suppress, emailable...)
 		return plan, nil
 	}

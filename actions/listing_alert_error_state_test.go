@@ -157,7 +157,7 @@ func TestPlanListingAlertBucketSkipsClearWhenNewestCheckErrored(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if err := actions.UpsertListingAlertDeliveryForTest(ctx, ip.MorphName(), ip.ID, zen.ID, models.ListingAlertStateClear, now.Add(-7*time.Hour)); err != nil {
+	if err := actions.UpsertListingAlertDeliveryForTest(ctx, ip.MorphName(), ip.ID, zen.ID, models.ListingAlertStateClear, now.Add(-7*time.Hour), nil); err != nil {
 		t.Fatal(err)
 	}
 	flap := now.Add(2 * time.Hour)

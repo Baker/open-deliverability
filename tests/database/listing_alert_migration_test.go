@@ -46,6 +46,30 @@ func TestMigration027DeployReplaySQL(t *testing.T) {
 	if !foundDigest {
 		t.Fatal("listing_events.digest_sent_at missing from migration 000027")
 	}
+	if _, err := db.From(ctx).QueryContext(ctx, "PRAGMA table_info(listing_alert_deliveries)"); err != nil {
+		t.Fatal(err)
+	}
+	var foundAnnounced bool
+	cols2, err := db.From(ctx).QueryContext(ctx, "PRAGMA table_info(listing_alert_deliveries)")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer cols2.Close()
+	for cols2.Next() {
+		var cid int
+		var name, ctype string
+		var notnull, pk int
+		var dflt any
+		if err := cols2.Scan(&cid, &name, &ctype, &notnull, &dflt, &pk); err != nil {
+			t.Fatal(err)
+		}
+		if name == "announced_listing_event_id" {
+			foundAnnounced = true
+		}
+	}
+	if !foundAnnounced {
+		t.Fatal("listing_alert_deliveries.announced_listing_event_id missing from migration 000029")
+	}
 }
 
 func TestMigration027BackfillsNotifiedAtOnExistingRows(t *testing.T) {

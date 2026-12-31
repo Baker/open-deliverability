@@ -51,12 +51,13 @@ type ListingEventSyncPending struct {
 }
 
 type ListingAlertDelivery struct {
-	ID          int64     `json:"id"`
-	TargetType  string    `json:"target_type"`
-	TargetID    int64     `json:"target_id"`
-	BlocklistID int64     `json:"blocklist_id"`
-	LastState   string    `json:"last_state"`
-	DeliveredAt time.Time `json:"delivered_at"`
-	CreatedAt   time.Time `json:"created_at"`
-	UpdatedAt   time.Time `json:"updated_at"`
+	ID                      int64     `json:"id"`
+	TargetType              string    `json:"target_type"`
+	TargetID                int64     `json:"target_id"`
+	BlocklistID             int64     `json:"blocklist_id"`
+	LastState               string    `json:"last_state"`
+	DeliveredAt             time.Time `json:"delivered_at"`
+	AnnouncedListingEventID *int64    `json:"announced_listing_event_id"`
+	CreatedAt               time.Time `json:"created_at"`
+	UpdatedAt               time.Time `json:"updated_at"`
 }

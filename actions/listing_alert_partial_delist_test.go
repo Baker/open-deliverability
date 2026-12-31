@@ -5,6 +5,7 @@ import (
 	"testing"
 	"time"
 
+	"go.laravel.com/date"
 	"go.laravel.com/mailtest"
 	"go.laravel.com/model"
 
@@ -108,6 +109,65 @@ func TestListingAlertPartialRecipientThenConfirmedDelistEmail(t *testing.T) {
 		t.Fatal("delist must not be marked sent without delivering mail")
 	}
 
+}
+
+func TestListingAlertRecipientSentWithoutAggregateStillDelists(t *testing.T) {
+	client := tests.New(t)
+	emails := mailtest.New(client)
+	team := client.Create(factories.Team, func(team *models.Team) {
+		team.ListingAlertEmails = true
+	})
+	client.Create(factories.User, func(u *models.User) {
+		u.CurrentTeamID = &team.ID
+		u.Email = "crash-a@example.com"
+	})
+
+	ip, zen := listingAlertTestListed(t, client, team, "203.0.113.53")
+	listed, err := model.Query[models.ListingEvent]().
+		WhereEq("target_id", ip.ID).
+		WhereEq("blocklist_id", zen.ID).
+		WhereEq("kind", models.ListingEventListed).
+		First(client.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	now := date.Now(client.Context())
+	user, err := model.Query[models.User]().WhereEq("email", "crash-a@example.com").First(client.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := model.Create(client.Context(), &models.ListingAlertRecipientDelivery{
+		ListingEventID: listed.ID,
+		UserID:         user.ID,
+		SentAt:         &now,
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	cleanDNS := &listingAlertTestDNS{hosts: nil}
+	services.From(client.Context()).DNS = cleanDNS
+	client.Travel(listingAlertTestScheduleGap)
+	if err := actions.CheckIP(client.Context(), &ip); err != nil {
+		t.Fatal(err)
+	}
+	client.Travel(listingAlertTestScheduleGap)
+	if err := actions.CheckIP(client.Context(), &ip); err != nil {
+		t.Fatal(err)
+	}
+
+	client.Travel(7 * time.Hour)
+	if err := actions.NotifyListingEvents(client.Context()); err != nil {
+		t.Fatal(err)
+	}
+	found := false
+	for _, msg := range emails.Sent[mails.ListingAlertDigest]() {
+		if msg.HasTo("crash-a@example.com") && strings.Contains(strings.ToLower(msg.HTML+msg.Text), "delist") {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatal("confirmed delist must email when listing was announced via recipient row only")
+	}
 }
 
 func TestListingAlertAllRecipientsFirstSendFailThenConfirmedDelist(t *testing.T) {

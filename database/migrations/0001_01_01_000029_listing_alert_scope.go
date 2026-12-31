@@ -29,9 +29,15 @@ func listingAlertScope(ctx context.Context) error {
 		return err
 	}
 
-	return schema.Create(ctx, "listing_alert_scope_monitored_domains", func(table *schema.Blueprint) {
+	if err := schema.Create(ctx, "listing_alert_scope_monitored_domains", func(table *schema.Blueprint) {
 		table.ForeignID("team_id").Constrained().CascadeOnDelete()
 		table.ForeignID("monitored_domain_id").Constrained().CascadeOnDelete()
 		table.Unique("team_id", "monitored_domain_id")
+	}); err != nil {
+		return err
+	}
+
+	return schema.Alter(ctx, "listing_alert_deliveries", func(table *schema.Blueprint) {
+		table.ForeignID("announced_listing_event_id").Nullable().References("listing_events").NullOnDelete()
 	})
 }

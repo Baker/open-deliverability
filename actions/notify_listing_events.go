@@ -199,6 +199,9 @@ func notifyTeam(ctx context.Context, team models.Team, events []models.ListingEv
 			continue
 		}
 		anyRecipientSent = true
+		if err := syncListingAlertDeliveryAfterRecipientSend(ctx, deliveries, now, false); err != nil {
+			lastErr = err
+		}
 	}
 
 	allDelivered, err := listingAlertAllRecipientsDelivered(ctx, claimed, users)
@@ -222,12 +225,8 @@ func notifyTeam(ctx context.Context, team models.Team, events []models.ListingEv
 		return err
 	}
 	if anyRecipientSent {
-		for _, plan := range deliveries {
-			if plan.recordState && plan.shouldSend {
-				if err := upsertListingAlertDelivery(ctx, plan.key, plan.lastState, now); err != nil {
-					return err
-				}
-			}
+		if err := syncListingAlertDeliveryAfterRecipientSend(ctx, deliveries, now, true); err != nil {
+			return err
 		}
 	}
 	return nil
