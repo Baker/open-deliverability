@@ -31,6 +31,7 @@ func CheckDomainDNSHealth(ctx context.Context, domain *models.MonitoredDomain) e
 		return err
 	}
 
+	checks = models.MergeDNSHealthChecks(existing.Checks.V, existing.CheckedAt, checks)
 	existing.CheckedAt = now
 	existing.Checks = db.NewJSON(checks)
 	return model.Save(ctx, &existing)

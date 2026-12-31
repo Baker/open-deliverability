@@ -1,4 +1,4 @@
-import { Form, Link } from '@inertiajs/react';
+import { Form, Link, usePoll } from '@inertiajs/react';
 import { useEffect, useId, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 
 import ConfirmDelete from '../../components/ConfirmDelete';
@@ -7,6 +7,11 @@ import TimeCell, { Time } from '../../components/TimeCell';
 import { pageLayout } from '../../components/Layout';
 import Status from '../../components/Status';
 import { displayName } from '../../displayName';
+import {
+    type DNSHealth,
+    MxCheckBlock,
+    SpfCheckBlock,
+} from './dnsHealthDisplay';
 
 type GroupOption = { id: number; name: string };
 
@@ -38,42 +43,6 @@ type Listing = {
     ended_at?: string;
 };
 
-type DNSHealthMXHost = { host: string; priority: number };
-
-type DNSHealthMXFallbackFamily = {
-    state: 'present' | 'absent' | 'unchecked';
-    addrs?: string[];
-};
-
-type DNSHealthMXFallback = {
-    a: DNSHealthMXFallbackFamily;
-    aaaa: DNSHealthMXFallbackFamily;
-};
-
-type DNSHealthMX = {
-    status: string;
-    reason?: string;
-    records?: DNSHealthMXHost[];
-    fallback?: DNSHealthMXFallback;
-};
-
-const mxAddRecordsHint = ' Add MX records for your mail provider, or a null MX if this domain should not receive mail.';
-
-const mxFallbackUnknownText =
-    "No MX records. We couldn't check whether this domain has an A or AAAA record, so we can't tell if senders can deliver mail. We'll retry on the next check.";
-
-const mxNoneUnrecognizedText = 'No MX records were found. Choose Check now to update this result.';
-
-const mxInvalidNullMXText =
-    'Remove the null MX to receive mail through your regular mail servers, or keep only the null MX with priority 0 if this domain accepts no mail.';
-
-type DNSHealth = {
-    checked_at: string;
-    checks: {
-        mx: DNSHealthMX;
-    };
-};
-
 type ReverseDNSForward = { name: string; addrs?: string[] };
 
 type ReverseDNS = {
@@ -85,13 +54,6 @@ type ReverseDNS = {
     confirmed?: string;
     forwards?: ReverseDNSForward[];
     truncated?: boolean;
-};
-
-const mxStatusBadgeLabels: Record<string, string> = {
-    ok: 'Mail servers found',
-    none: 'No MX records',
-    null_mx: "Doesn't accept mail",
-    error: "Couldn't check",
 };
 
 const reverseDNSStatusBadgeLabels: Record<string, string> = {
@@ -146,7 +108,33 @@ export default function Show({
     }, null);
     const lastChecked = lastCheckedAt ? formatWhen(lastCheckedAt) : null;
     const [checkedOpen, setCheckedOpen] = useState(false);
+    const [dnsCheckPending, setDnsCheckPending] = useState(false);
+    const dnsCheckedAtBeforePoll = useRef<string | null>(null);
+    const dnsPoll = usePoll(
+        2000,
+        { only: ['dns_health'], preserveScroll: true },
+        { autoStart: false },
+    );
     const columns = useLookupColumns();
+
+    useEffect(() => {
+        if (kind === 'domain' && dnsCheckPending) {
+            dnsPoll.start();
+        } else {
+            dnsPoll.stop();
+        }
+    }, [kind, dnsCheckPending, dnsPoll.start, dnsPoll.stop]);
+
+    useEffect(() => {
+        if (!dnsCheckPending || !dns_health) {
+            return;
+        }
+        const before = dnsCheckedAtBeforePoll.current;
+        if (before === null || dns_health.checked_at !== before) {
+            setDnsCheckPending(false);
+            dnsCheckedAtBeforePoll.current = null;
+        }
+    }, [dnsCheckPending, dns_health]);
 
     return (
         <div className="flex flex-col gap-10">
@@ -248,12 +236,22 @@ export default function Show({
                         <ConfirmDelete action={base} title={`Remove ${target}?`}>
                             <p>Blocklist checks for this {watched} stop, and it leaves its groups.</p>
                         </ConfirmDelete>
-                        <Form action={`${base}/checks`} method="post">
+                        <Form
+                            action={`${base}/checks`}
+                            method="post"
+                            onSuccess={() => {
+                                if (kind === 'domain') {
+                                    dnsCheckedAtBeforePoll.current = dns_health?.checked_at ?? null;
+                                    setDnsCheckPending(true);
+                                }
+                            }}
+                        >
                             <button
                                 type="submit"
-                                className="rounded-md bg-stone-900 px-3 py-2 text-sm text-white hover:bg-stone-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-500 dark:bg-stone-100 dark:text-stone-900 dark:hover:bg-stone-300"
+                                className="rounded-md bg-stone-900 px-3 py-2 text-sm text-white hover:bg-stone-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-500 disabled:opacity-60 dark:bg-stone-100 dark:text-stone-900 dark:hover:bg-stone-300"
+                                disabled={kind === 'domain' && dnsCheckPending}
                             >
-                                Check now
+                                {kind === 'domain' && dnsCheckPending ? 'Checking…' : 'Check now'}
                             </button>
                         </Form>
                     </div>
@@ -279,7 +277,9 @@ export default function Show({
                 </div>
             )}
 
-            {kind === 'domain' && <DNSHealthSection dnsHealth={dns_health} />}
+            {kind === 'domain' && (
+                <DNSHealthSection dnsHealth={dns_health} loading={dnsCheckPending && !dns_health} />
+            )}
             {kind === 'ip' && <ReverseDNSSection reverseDNS={reverse_dns} />}
 
             <section className="flex flex-col gap-4">
@@ -547,89 +547,7 @@ function PtrNamesList({ names, confirmed }: { names: string[]; confirmed?: strin
     );
 }
 
-function fallbackPresent(family: DNSHealthMXFallbackFamily | undefined): family is DNSHealthMXFallbackFamily & {
-    addrs: string[];
-} {
-    return family?.state === 'present' && !!family.addrs?.length;
-}
-
-function mxNodataExplanation(mx: DNSHealthMX): string {
-    const fb = mx.fallback;
-    if (!fb) {
-        return mxNoneUnrecognizedText;
-    }
-    const aPresent = fallbackPresent(fb.a);
-    const aaaaPresent = fallbackPresent(fb.aaaa);
-    const aAbsent = fb.a.state === 'absent';
-    const aaaaAbsent = fb.aaaa.state === 'absent';
-    const aUnchecked = fb.a.state === 'unchecked';
-    const aaaaUnchecked = fb.aaaa.state === 'unchecked';
-
-    if (aAbsent && aaaaAbsent) {
-        return `No MX records and there's no A or AAAA record either, so mail can't be delivered.${mxAddRecordsHint}`;
-    }
-    if (aUnchecked && aaaaUnchecked) {
-        return mxFallbackUnknownText;
-    }
-    if ((aUnchecked && aaaaAbsent && !aaaaPresent) || (aaaaUnchecked && aAbsent && !aPresent)) {
-        return mxFallbackUnknownText;
-    }
-    if (aPresent && aaaaUnchecked) {
-        const addrs = fb.a.addrs!.join(', ');
-        return `No MX records. Mail may fall back to this domain's A record (${addrs}). We couldn't check whether this domain has an AAAA record.${mxAddRecordsHint}`;
-    }
-    if (aaaaPresent && aUnchecked) {
-        const addrs = fb.aaaa.addrs!.join(', ');
-        return `No MX records. Mail may fall back to this domain's AAAA record (${addrs}). We couldn't check whether this domain has an A record.${mxAddRecordsHint}`;
-    }
-    if (aPresent && aaaaPresent) {
-        return `No MX records. Mail may fall back to this domain's A record (${fb.a.addrs!.join(', ')}) and AAAA record (${fb.aaaa.addrs!.join(', ')}).${mxAddRecordsHint}`;
-    }
-    if (aPresent && aaaaAbsent) {
-        return `No MX records. Mail falls back to this domain's A record (${fb.a.addrs!.join(', ')}).${mxAddRecordsHint}`;
-    }
-    if (aaaaPresent && aAbsent) {
-        return `No MX records. Mail falls back to this domain's AAAA record (${fb.aaaa.addrs!.join(', ')}).${mxAddRecordsHint}`;
-    }
-    return mxFallbackUnknownText;
-}
-
-function mxBadgeLabel(mx: DNSHealthMX): string {
-    if (mx.status === 'error' && (mx.reason === 'mixed_null_mx' || mx.reason === 'invalid_null_mx')) {
-        return 'Invalid MX records';
-    }
-    return mxStatusBadgeLabels[mx.status] ?? mx.status;
-}
-
-function mxExplanation(mx: DNSHealthMX): string | null {
-    if (mx.status === 'ok') {
-        return 'Mail to this domain goes to the lowest priority number first.';
-    }
-    if (mx.status === 'null_mx') {
-        return "This domain says it accepts no mail. If that's intentional, nothing to do. If you send from it or expect replies or bounces, replace it with your provider's MX records.";
-    }
-    if (mx.status === 'none' && mx.reason === 'nxdomain') {
-        return "This domain doesn't exist in DNS. Check the spelling and registration.";
-    }
-    if (mx.status === 'none' && mx.reason === 'nodata') {
-        return mxNodataExplanation(mx);
-    }
-    if (mx.status === 'none' && !mx.reason) {
-        return mxNoneUnrecognizedText;
-    }
-    if (mx.status === 'error') {
-        if (mx.reason === 'mixed_null_mx' || mx.reason === 'invalid_null_mx') {
-            return mxInvalidNullMXText;
-        }
-        return "Couldn't check MX records (DNS lookup failed or timed out). We'll retry on the next check.";
-    }
-    if (!mxStatusBadgeLabels[mx.status]) {
-        return mxNoneUnrecognizedText;
-    }
-    return null;
-}
-
-function DNSHealthSection({ dnsHealth }: { dnsHealth: DNSHealth | null }) {
+function DNSHealthSection({ dnsHealth, loading }: { dnsHealth: DNSHealth | null; loading?: boolean }) {
     const intro = 'Checked automatically every 30 minutes and when you choose Check now.';
 
     if (!dnsHealth) {
@@ -642,42 +560,37 @@ function DNSHealthSection({ dnsHealth }: { dnsHealth: DNSHealth | null }) {
                     </p>
                 </div>
                 <p className="text-base/7 text-pretty text-stone-500 sm:text-sm/6 dark:text-stone-400">
-                    No DNS health check yet.
+                    {loading
+                        ? 'Running DNS health checks…'
+                        : 'The first check runs within 30 minutes, or choose Check now.'}
                 </p>
             </section>
         );
     }
 
     const mx = dnsHealth.checks.mx;
-    const detailText = mxExplanation(mx);
+    const spf = dnsHealth.checks.spf ?? { status: 'none' };
 
     return (
-        <section className="flex flex-col gap-4">
-            <div className="flex flex-col gap-2">
-                <h2 className="font-serif text-2xl tracking-tight text-balance">DNS health</h2>
-                <p className="max-w-[56ch] text-base/7 text-pretty text-stone-600 sm:text-sm/6 dark:text-stone-400">
-                    {intro}
-                </p>
-            </div>
-            <div className="flex flex-col gap-3">
-                <div className="flex flex-wrap items-center justify-between gap-3">
-                    <div className="flex flex-wrap items-center gap-2">
-                        <h3 className="text-base font-medium text-stone-900 sm:text-sm dark:text-stone-100">
-                            Mail servers (MX)
-                        </h3>
-                        <Status value={mx.status} label={mxBadgeLabel(mx)} />
-                    </div>
-                    <p className="text-base text-stone-500 sm:text-sm dark:text-stone-400">
-                        Checked <Time value={dnsHealth.checked_at} />
+        <section className="flex flex-col gap-6">
+            <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-end sm:justify-between">
+                <div className="flex flex-col gap-2">
+                    <h2 className="font-serif text-2xl tracking-tight text-balance">DNS health</h2>
+                    <p className="max-w-[56ch] text-base/7 text-pretty text-stone-600 sm:text-sm/6 dark:text-stone-400">
+                        {intro}
                     </p>
                 </div>
-                {detailText && (
-                    <p className="max-w-[56ch] text-base/7 text-pretty text-stone-600 sm:text-sm/6 dark:text-stone-400">
-                        {detailText}
-                    </p>
-                )}
-                {mx.status === 'ok' && mx.records && mx.records.length > 0 && <MxRecordsTable records={mx.records} />}
+                <p className="text-base text-stone-500 sm:text-sm dark:text-stone-400">
+                    Checked <Time value={dnsHealth.checked_at} />
+                </p>
             </div>
+            {loading && (
+                <p className="text-base/7 text-pretty text-stone-500 sm:text-sm/6 dark:text-stone-400">
+                    Updating DNS health…
+                </p>
+            )}
+            <MxCheckBlock mx={mx} stale={dnsHealth.stale} />
+            <SpfCheckBlock spf={spf} stale={dnsHealth.stale} />
         </section>
     );
 }
@@ -703,57 +616,6 @@ function Stat({
             </p>
             <p className="truncate text-base text-stone-500 sm:text-sm dark:text-stone-400">{detail}</p>
         </div>
-    );
-}
-
-function MxRecordsTable({ records }: { records: DNSHealthMXHost[] }) {
-    const mxHeadClass =
-        'border-b border-stone-950/10 py-3 pr-4 text-base font-medium text-stone-900 last:pr-0 sm:text-sm dark:border-white/10 dark:text-stone-100';
-    const mxHostCell =
-        'min-w-0 border-b border-stone-950/5 py-3 pr-4 text-base font-medium break-all whitespace-normal text-stone-900 last:pr-0 sm:text-sm dark:border-white/5 dark:text-stone-100';
-    const mxPriorityCell =
-        'w-20 border-b border-stone-950/5 py-3 pr-0 text-right text-base whitespace-nowrap text-stone-600 tabular-nums sm:text-sm dark:border-white/5 dark:text-stone-400';
-
-    return (
-        <>
-            <ul className="flex min-w-0 flex-col gap-3 sm:hidden">
-                {records.map((row) => (
-                    <li
-                        key={`${row.priority}-${row.host}`}
-                        className="min-w-0 rounded-lg border border-stone-950/10 px-4 py-3 dark:border-white/10"
-                    >
-                        <p className="text-sm text-stone-500 dark:text-stone-400">Host</p>
-                        <p className="mt-0.5 min-w-0 font-medium break-all text-stone-900 dark:text-stone-100">
-                            {row.host}
-                        </p>
-                        <p className="mt-3 text-sm text-stone-500 dark:text-stone-400">Priority</p>
-                        <p className="mt-0.5 tabular-nums text-stone-900 dark:text-stone-100">{row.priority}</p>
-                    </li>
-                ))}
-            </ul>
-            <div className="hidden min-w-0 sm:block">
-                <table className="w-full table-fixed text-left">
-                    <colgroup>
-                        <col />
-                        <col className="w-24" />
-                    </colgroup>
-                    <thead>
-                        <tr>
-                            <th className={mxHeadClass}>Host</th>
-                            <th className={`${mxHeadClass} text-right`}>Priority</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        {records.map((row) => (
-                            <tr key={`${row.priority}-${row.host}`}>
-                                <td className={mxHostCell}>{row.host}</td>
-                                <td className={mxPriorityCell}>{row.priority}</td>
-                            </tr>
-                        ))}
-                    </tbody>
-                </table>
-            </div>
-        </>
     );
 }
 
