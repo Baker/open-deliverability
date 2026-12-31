@@ -18,6 +18,7 @@ import (
 
 	"app/actions"
 	"app/database/factories"
+	"app/database/migrations"
 	"app/dnsbl"
 	"app/mails"
 	"app/models"
@@ -578,12 +579,7 @@ func TestListingAlertPreDeployChecksStaySilent(t *testing.T) {
 	if err := model.CreateRelated(client.Context(), &ip, &check, "checks"); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := db.From(client.Context()).ExecContext(client.Context(), `
-		INSERT INTO listing_sync_watermarks (target_type, target_id, blocklist_id, last_synced_check_id, last_synced_at, created_at, updated_at)
-		SELECT target_type, target_id, blocklist_id, MAX(id), MAX(checked_at), CURRENT_TIMESTAMP, CURRENT_TIMESTAMP
-		FROM blocklist_checks
-		WHERE target_id = ? AND blocklist_id = ?
-		GROUP BY target_type, target_id, blocklist_id`, ip.ID, zen.ID); err != nil {
+	if err := migrations.ListingAlertEmailsSeedSyncWatermarks(client.Context()); err != nil {
 		t.Fatal(err)
 	}
 	zenHost, err := dnsbl.Host("ipv4", "zen.spamhaus.org", ip.Address)

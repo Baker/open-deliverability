@@ -3,7 +3,6 @@ package migrations
 import (
 	"context"
 
-	"go.laravel.com/db"
 	"go.laravel.com/schema"
 )
 
@@ -64,13 +63,5 @@ func listingAlertEmails(ctx context.Context) error {
 		return err
 	}
 
-	if _, err := db.From(ctx).ExecContext(ctx, `UPDATE listing_events SET notified_at = CURRENT_TIMESTAMP, digest_sent_at = CURRENT_TIMESTAMP WHERE notified_at IS NULL`); err != nil {
-		return err
-	}
-	_, err := db.From(ctx).ExecContext(ctx, `
-		INSERT INTO listing_sync_watermarks (target_type, target_id, blocklist_id, last_synced_check_id, last_synced_at, created_at, updated_at)
-		SELECT target_type, target_id, blocklist_id, MAX(id), MAX(checked_at), CURRENT_TIMESTAMP, CURRENT_TIMESTAMP
-		FROM blocklist_checks
-		GROUP BY target_type, target_id, blocklist_id`)
-	return err
+	return listingAlertEmailsDeployData(ctx)
 }

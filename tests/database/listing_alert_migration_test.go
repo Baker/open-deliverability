@@ -8,6 +8,7 @@ import (
 	"go.laravel.com/db"
 	"go.laravel.com/model"
 
+	"app/database/migrations"
 	"app/models"
 	"app/tests"
 )
@@ -79,7 +80,7 @@ func TestMigration027BackfillsNotifiedAtOnExistingRows(t *testing.T) {
 	if _, err := db.From(ctx).ExecContext(ctx, `UPDATE listing_events SET notified_at = NULL, digest_sent_at = NULL WHERE id = ?`, event.ID); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := db.From(ctx).ExecContext(ctx, `UPDATE listing_events SET notified_at = CURRENT_TIMESTAMP, digest_sent_at = CURRENT_TIMESTAMP WHERE notified_at IS NULL`); err != nil {
+	if err := migrations.ListingAlertEmailsDeployBackfill(ctx); err != nil {
 		t.Fatal(err)
 	}
 	reloaded, err := model.Find[models.ListingEvent](ctx, event.ID)

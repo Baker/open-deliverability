@@ -7,12 +7,12 @@ import (
 	"time"
 
 	"go.laravel.com/date"
-	"go.laravel.com/db"
 	"go.laravel.com/mail"
 	"go.laravel.com/mailtest"
 	"go.laravel.com/model"
 
 	"app/actions"
+	"app/database/migrations"
 	"app/dnsbl"
 	"app/jobs"
 	"app/mails"
@@ -79,7 +79,7 @@ func TestListingAlertDeployHistoryStaysSilent(t *testing.T) {
 	if err := model.Create(client.Context(), &event); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := db.From(client.Context()).ExecContext(client.Context(), `UPDATE listing_events SET notified_at = CURRENT_TIMESTAMP, digest_sent_at = CURRENT_TIMESTAMP WHERE notified_at IS NULL`); err != nil {
+	if err := migrations.ListingAlertEmailsDeployBackfill(client.Context()); err != nil {
 		t.Fatal(err)
 	}
 
