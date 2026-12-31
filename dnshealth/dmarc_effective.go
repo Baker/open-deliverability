@@ -56,24 +56,6 @@ func dmarcStatusFromEffectivePolicy(policy string, subdomainContext bool) string
 	}
 }
 
-func dmarcNPNote(raw string) string {
-	raw = strings.ToLower(raw)
-	for _, part := range strings.Split(raw, ";") {
-		part = strings.TrimSpace(part)
-		name, val, ok := strings.Cut(part, "=")
-		if !ok {
-			continue
-		}
-		if strings.TrimSpace(name) == "np" {
-			val = strings.TrimSpace(val)
-			if val != "" {
-				return "Non-existent subdomains of the organizational domain use np=" + val + "."
-			}
-		}
-	}
-	return ""
-}
-
 func dmarcTagPresent(raw, tag string) bool {
 	tag = strings.ToLower(tag)
 	for _, part := range strings.Split(raw, ";") {

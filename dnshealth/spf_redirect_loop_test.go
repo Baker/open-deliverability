@@ -13,26 +13,27 @@ import (
 
 func assertCheckSPFFast(t *testing.T, domain string) models.DNSHealthSPF {
 	t.Helper()
+	stub := &recordDNSStub{}
+	server := startRecordDNSStub(t, stub)
+	t.Setenv("DNSBL_NAMESERVER", server)
+	switch domain {
+	case "selfredir.example":
+		zone := "selfredir.example."
+		stub.set(zone, dns.TypeTXT, spfTXT(zone, "v=spf1 redirect=selfredir.example"))
+	case "loopab.a.example":
+		stub.set("loopab.a.example.", dns.TypeTXT, spfTXT("loopab.a.example.", "v=spf1 redirect=loopab.b.example"))
+		stub.set("loopab.b.example.", dns.TypeTXT, spfTXT("loopab.b.example.", "v=spf1 redirect=loopab.a.example"))
+	case "redirinc.example":
+		stub.set("redirinc.example.", dns.TypeTXT, spfTXT("redirinc.example.", "v=spf1 redirect=redirinc.child.example"))
+		stub.set("redirinc.child.example.", dns.TypeTXT, spfTXT("redirinc.child.example.", "v=spf1 include:redirinc.example -all"))
+	default:
+		t.Fatalf("unknown domain %q", domain)
+	}
+
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
 	defer cancel()
 	done := make(chan models.DNSHealthSPF, 1)
 	go func() {
-		stub := &recordDNSStub{}
-		server := startRecordDNSStub(t, stub)
-		t.Setenv("DNSBL_NAMESERVER", server)
-		switch domain {
-		case "selfredir.example":
-			zone := "selfredir.example."
-			stub.set(zone, dns.TypeTXT, spfTXT(zone, "v=spf1 redirect=selfredir.example"))
-		case "loopab.a.example":
-			stub.set("loopab.a.example.", dns.TypeTXT, spfTXT("loopab.a.example.", "v=spf1 redirect=loopab.b.example"))
-			stub.set("loopab.b.example.", dns.TypeTXT, spfTXT("loopab.b.example.", "v=spf1 redirect=loopab.a.example"))
-		case "redirinc.example":
-			stub.set("redirinc.example.", dns.TypeTXT, spfTXT("redirinc.example.", "v=spf1 redirect=redirinc.child.example"))
-			stub.set("redirinc.child.example.", dns.TypeTXT, spfTXT("redirinc.child.example.", "v=spf1 include:redirinc.example -all"))
-		default:
-			t.Fatalf("unknown domain %q", domain)
-		}
 		done <- CheckSPF(context.Background(), dnsbl.RecordNet{}, domain)
 	}()
 	select {
