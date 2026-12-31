@@ -44,7 +44,8 @@ Each feature file starts with an H1 title and one paragraph describing the user-
 
 ## Features
 
-- [Log in](./log-in.md) covers the home page, `/login`, a wrong password, the dashboard after a real sign-in, the Team folder, and the account button on that dashboard.
+- [Log in](./log-in.md) covers the home page, `/login`, the Forgot password link, a wrong password, the dashboard after a real sign-in, the Team folder, and the account button on that dashboard.
+- [Password reset](./password-reset.md) covers requesting a reset link, opening that link from the log mail, saving a new password, and signing in with it.
 - [User settings](./user-settings.md) covers changing the name and email, confirming the new address, changing the password, the Name and Email sections, and the vertical Settings and Security tabs.
 - [Team](./team.md) covers the Overview page, renaming the team, the Members page, two-factor marks on Members, pending invitations on Members, the account teams page, inviting the other launch account, the pending invitation on that account page, accepting that invitation, sharing monitors, switching teams, the refusals for a member invite and a last owner, and leaving the last team.
 - [Two-factor authentication](./two-factor.md) covers password confirmation, authenticator setup, the one-time recovery-code reveal with copy and download, a later hidden state with the last generated time, regenerating codes, a challenged login, turning two-factor off, the Password section, and the vertical Settings and Security tabs on the security page.
@@ -55,7 +56,7 @@ Each feature file starts with an H1 title and one paragraph describing the user-
 - [Import history](./import-history.md) covers the empty combined history page, a finished import, a later draft, IP and domain rows together, and opening those imports again.
 - [Create a group](./create-group.md) covers a named group, its empty membership, and a duplicate name.
 - [Seed list](./seed-list.md) covers the four trigger addresses, the empty panel, the CSV download, and rotation.
-- [Register](./register.md) covers creating an account, the four trigger addresses that account receives, and the refusal of a later signup on the admin blocklist page.
+- [Register](./register.md) covers creating an account with a company name, confirming that email, the team named from that company, the four trigger addresses that account receives, and the refusal of a later signup on the admin blocklist page.
 - [Check now and listing history](./check-now.md) covers Check now, a listed Spamhaus ZEN result, and a listing that stays open after a later check.
 - [Group membership](./group-membership.md) covers adding a saved IP to a group, removing it, saving groups from the monitor Edit dialog, the list count, and attaching imported addresses.
 - [Seed tests](./seed-tests.md) covers the empty seed-test list and the link to the seed list.

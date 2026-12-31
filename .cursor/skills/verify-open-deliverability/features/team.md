@@ -1,6 +1,6 @@
 # Team
 
-Team lets a signed-in person open the current team, rename it from Overview, manage the teams on the account, invite another account from the Members page, and share that team's monitors after the invitee accepts. Owners and admins always see pending invitations on Members, including when none are waiting. Roles show with a capital first letter. Each member name has a lock when that person has two-factor authentication on, and an open lock when it is off. The account-menu `Team` item opens `/user/teams`, where the person can see those teams, leave one after confirming, and open a pending invitation. A member can use the monitors and cannot invite. The last owner cannot leave, be demoted, or be removed. When a person belongs to more than one team, the account menu can switch the current team. After the last membership is gone, `/team` and `/user/teams` stay available, the dashboard sends the person back to `/team`, and monitor nav and the Members link are hidden.
+Team lets a signed-in person with a verified email open the current team, rename it from Overview, manage the teams on the account, invite another account from the Members page, and share that team's monitors after the invitee accepts. Owners and admins always see pending invitations on Members, including when none are waiting. Roles show with a capital first letter. Each member name has a lock when that person has two-factor authentication on, and an open lock when it is off. The account-menu `Team` item opens `/user/teams`, where the person can see those teams, leave one after confirming, and open a pending invitation. A member can use the monitors and cannot invite. The last owner cannot leave, be demoted, or be removed. When a person belongs to more than one team, the account menu can switch the current team. After the last membership is gone, `/team` and `/user/teams` stay available, the dashboard sends the person back to `/team`, and monitor nav and the Members link are hidden.
 
 ## Sub-features
 
@@ -43,6 +43,7 @@ Preconditions:
 - The verification server is healthy.
 - The browser has no session. A fresh launch is that state.
 - `user@example.com` owns `Regular`. `admin@example.com` owns `Admin`.
+- Both launch accounts have a verified email. A fresh launch is that state.
 - `doctor` reports the expected URL and isolated database.
 
 - **Sign in.** Run `.cursor/skills/verify-open-deliverability/bin/control-open-deliverability browser goto /login`, `.cursor/skills/verify-open-deliverability/bin/control-open-deliverability browser fill --role textbox --name "Email" --value "user@example.com"`, `.cursor/skills/verify-open-deliverability/bin/control-open-deliverability browser fill --label "Password" --value "password"`, and `.cursor/skills/verify-open-deliverability/bin/control-open-deliverability browser click --role button --name "Log in"`. Run `.cursor/skills/verify-open-deliverability/bin/control-open-deliverability browser see --role heading --name "Dashboard"`.
@@ -67,7 +68,7 @@ Preconditions:
 ## Gotchas
 
 - The invitation link is also in the log mail. `open-invitation-link` reads the latest `/team-invitations/` URL from this run's server log and opens it. `open-verification-link` only opens `/email/verify/` URLs. This recipe opens the invite from `/user/teams` with `View invitation`.
-- Invitation pages require a session. A guest is sent to `/login`. After sign-in, login returns to the stored invitation URL. Wait for the dashboard after the invitee signs in, then open the invitation.
+- Invitation pages require a session and a verified email. A guest is sent to `/login`. After sign-in, login returns to the stored invitation URL. An unverified account is then sent to `/email/verify`. Wait for the dashboard after the invitee signs in, then open the invitation.
 - The invitee must be signed in as the invited email. A different signed-in account sees `Sign in as` that email and does not get `Accept invitation`.
 - `Regular - User` appears on the Members page and on the account button. Assert `user@example.com · Owner` or `admin@example.com · Member` instead of the display name.
 - Each member row has `Role for` that person's display name. The invite Role field is also labeled `Role`. Leave the default `Member` unless the recipe scopes the invite field.

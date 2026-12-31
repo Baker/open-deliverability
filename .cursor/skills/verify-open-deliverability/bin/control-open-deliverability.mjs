@@ -366,6 +366,16 @@ async function act(page, state, memory, line) {
         if (status < 200 || status >= 400) throw new Error(`verification link returned ${status}`);
         return { url: page.url(), status, text: target };
     }
+    if (msg.op === 'open-reset-link') {
+        const log = fs.readFileSync(state.log, 'utf8');
+        const matches = [...log.matchAll(/https?:\/\/[^"\\\s]+\/reset-password\/[^"\\\s]+/g)];
+        if (matches.length === 0) throw new Error('no reset link in the server log');
+        const target = matches.at(-1)[0];
+        const response = await page.goto(target, { waitUntil: 'networkidle' });
+        const status = response?.status() ?? 0;
+        if (status < 200 || status >= 400) throw new Error(`reset link returned ${status}`);
+        return { url: page.url(), status, text: target };
+    }
     if (msg.op === 'open-invitation-link') {
         const log = fs.readFileSync(state.log, 'utf8');
         const matches = [...log.matchAll(/https?:\/\/[^"\\\s]+\/team-invitations\/[^"\\\s]+/g)];

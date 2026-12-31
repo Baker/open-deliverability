@@ -10,7 +10,7 @@ export default function VerifyEmail({ email }: { email: string }) {
             <div className={pageHeaderClass}>
                 <h1 className={pageTitleClass}>Confirm your email</h1>
                 <p className={leadClass}>
-                    We sent a confirmation link to {email}. Open it to finish changing this address.
+                    We sent a confirmation link to {email}. Open it to confirm this address.
                 </p>
             </div>
             <Form action="/email/verification-notification" method="post">

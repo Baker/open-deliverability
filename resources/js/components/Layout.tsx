@@ -130,7 +130,14 @@ export function pageLayout(page: ReactNode) {
 
 function isMarketing(url: string) {
     const path = pathOf(url);
-    return path === '/' || path === '/login' || path === '/register' || path === '/two-factor-challenge';
+    return (
+        path === '/' ||
+        path === '/login' ||
+        path === '/register' ||
+        path === '/forgot-password' ||
+        path.startsWith('/reset-password/') ||
+        path === '/two-factor-challenge'
+    );
 }
 
 function PublicHeader({ name, user }: { name: string; user: User | null }) {

@@ -38,8 +38,10 @@ vi.mock('@inertiajs/react', async () => {
 import Blocklists from '../pages/Admin/Blocklists';
 import SeedInboxes from '../pages/Admin/SeedInboxes';
 import ConfirmPassword from '../pages/Auth/ConfirmPassword';
+import ForgotPassword from '../pages/Auth/ForgotPassword';
 import Login from '../pages/Auth/Login';
 import Register from '../pages/Auth/Register';
+import ResetPassword from '../pages/Auth/ResetPassword';
 import TwoFactorChallenge from '../pages/Auth/TwoFactorChallenge';
 import Dashboard from '../pages/Dashboard';
 import VerifyEmail from '../pages/Auth/VerifyEmail';
@@ -62,6 +64,8 @@ const pages = [
     Welcome,
     Login,
     Register,
+    ForgotPassword,
+    ResetPassword,
     ConfirmPassword,
     TwoFactorChallenge,
     Dashboard,

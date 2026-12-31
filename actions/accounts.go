@@ -10,6 +10,7 @@ import (
 	"go.laravel.com/db"
 	"go.laravel.com/hash"
 	"go.laravel.com/model"
+	"go.laravel.com/str"
 
 	"app/database/factories"
 	"app/models"
@@ -20,10 +21,11 @@ import (
 const SeedAddressCount = 4
 
 type Registration struct {
-	FirstName string
-	LastName  string
-	Email     string
-	Password  string
+	FirstName   string
+	LastName    string
+	CompanyName string
+	Email       string
+	Password    string
 }
 
 func (form Registration) FullName() string {
@@ -55,7 +57,7 @@ func register(ctx context.Context, form Registration, hashed string) (models.Use
 	}
 
 	name := form.FullName()
-	team := models.Team{Name: name}
+	team := models.Team{Name: str.Squish(form.CompanyName)}
 	if err := model.Create(ctx, &team); err != nil {
 		return models.User{}, err
 	}

@@ -19,6 +19,13 @@ export default function Register() {
                     <>
                         <Field label="First name" name="first_name" type="text" error={errors.first_name} />
                         <Field label="Last name" name="last_name" type="text" error={errors.last_name} />
+                        <Field
+                            label="Company name"
+                            name="company_name"
+                            type="text"
+                            autoComplete="organization"
+                            error={errors.company_name}
+                        />
                         <Field label="Email" name="email" type="email" error={errors.email} />
                         <Field label="Password" name="password" type="password" error={errors.password} />
                         <Field

@@ -1,4 +1,4 @@
-import { Form } from '@inertiajs/react';
+import { Form, Link } from '@inertiajs/react';
 import type { ReactNode } from 'react';
 
 import Field from '../../components/Field';
@@ -14,6 +14,11 @@ export default function Login() {
                     <>
                         <Field label="Email" name="email" type="email" error={errors.email} />
                         <Field label="Password" name="password" type="password" error={errors.password} />
+                        <p className="text-base text-stone-600 sm:text-sm dark:text-stone-400">
+                            <Link href="/forgot-password" className="underline">
+                                Forgot password?
+                            </Link>
+                        </p>
                         <label className="flex items-center gap-2 text-base text-stone-600 sm:text-sm dark:text-stone-400">
                             <input type="checkbox" name="remember" value="1" />
                             Remember me

@@ -38,13 +38,15 @@ func TestRegistrationCreatesATeamAndTriggerAddress(t *testing.T) {
 	client.Post("/register", url.Values{
 		"first_name":            {"Ada"},
 		"last_name":             {"Lovelace"},
+		"company_name":          {"  Analytical   Engines  "},
 		"email":                 {"ada@example.com"},
 		"password":              {"password123"},
 		"password_confirmation": {"password123"},
-	}).AssertRedirect("/dashboard")
+	}).AssertRedirect("/email/verify")
 
 	client.AssertDatabaseHas("users", db.Values{"email": "ada@example.com", "is_admin": true})
 	client.AssertDatabaseCount("teams", 1)
+	client.AssertDatabaseHas("teams", db.Values{"name": "Analytical Engines"})
 	client.AssertDatabaseHas("team_memberships", db.Values{"role": "owner"})
 	client.AssertDatabaseCount("seed_addresses", 4)
 }

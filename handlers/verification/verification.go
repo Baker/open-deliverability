@@ -14,7 +14,7 @@ import (
 func Notice(r *web.Request) *web.Response {
 	user := models.CurrentUser(r)
 	if user.HasVerifiedEmail() {
-		return web.RedirectRoute("user.settings")
+		return auth.RedirectIntendedRoute("dashboard")
 	}
 
 	return inertia.Render("Auth/VerifyEmail", inertia.Props{
@@ -25,7 +25,7 @@ func Notice(r *web.Request) *web.Response {
 func Resend(r *web.Request) *web.Response {
 	user := models.CurrentUser(r)
 	if user.HasVerifiedEmail() {
-		return web.RedirectRoute("user.settings")
+		return auth.RedirectIntendedRoute("dashboard")
 	}
 
 	if err := auth.SendVerificationLink(r, user); err != nil {
@@ -48,5 +48,5 @@ func Verify(r *web.Request) *web.Response {
 	}
 
 	inertia.Flash(r, "toast", "Your email is confirmed.")
-	return web.RedirectRoute("user.settings")
+	return auth.RedirectIntendedRoute("dashboard")
 }

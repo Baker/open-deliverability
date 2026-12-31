@@ -61,6 +61,7 @@ func TestUsersCanUpdateTheirEmailAndConfirmIt(t *testing.T) {
 	if !user.HasVerifiedEmail() {
 		t.Fatal("expected the new email to be confirmed")
 	}
+	client.ActingAs(&user).Get("/dashboard").AssertOK()
 }
 
 func TestUsersCanUpdateTheirPassword(t *testing.T) {

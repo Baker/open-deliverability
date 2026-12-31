@@ -22,21 +22,31 @@ func TestASecondRegistrantIsNotTheOperator(t *testing.T) {
 	client.Post("/register", url.Values{
 		"first_name":            {"Ada"},
 		"last_name":             {"Lovelace"},
+		"company_name":          {"Analytical Engines"},
 		"email":                 {"ada@example.com"},
 		"password":              {"password123"},
 		"password_confirmation": {"password123"},
-	}).AssertRedirect("/dashboard")
+	}).AssertRedirect("/email/verify")
 	client.Post("/logout", nil).AssertRedirect("/login")
 
 	client.Post("/register", url.Values{
 		"first_name":            {"Grace"},
 		"last_name":             {"Hopper"},
+		"company_name":          {"US Navy"},
 		"email":                 {"grace@example.com"},
 		"password":              {"password123"},
 		"password_confirmation": {"password123"},
-	}).AssertRedirect("/dashboard")
+	}).AssertRedirect("/email/verify")
 
 	client.AssertDatabaseHas("users", db.Values{"email": "grace@example.com", "is_admin": false})
+	client.Get("/admin/blocklists").AssertRedirect("/email/verify")
+	grace, err := model.Query[models.User]().WhereEq("email", "grace@example.com").First(client.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := model.Update(client.Context(), &grace, db.Values{"email_verified_at": grace.CreatedAt}); err != nil {
+		t.Fatal(err)
+	}
 	client.Get("/admin/blocklists").AssertForbidden()
 	client.Get("/admin/seed-inboxes").AssertForbidden()
 }
@@ -46,10 +56,11 @@ func TestLocalAccountsSeedAfterASelfSignupOperator(t *testing.T) {
 	client.Post("/register", url.Values{
 		"first_name":            {"Ada"},
 		"last_name":             {"Lovelace"},
+		"company_name":          {"Analytical Engines"},
 		"email":                 {"ada@example.com"},
 		"password":              {"password123"},
 		"password_confirmation": {"password123"},
-	}).AssertRedirect("/dashboard")
+	}).AssertRedirect("/email/verify")
 
 	client.Command("db:seed database").AssertSuccessful()
 
@@ -66,7 +77,7 @@ func TestLocalAccountsSeedAfterASelfSignupOperator(t *testing.T) {
 
 func TestAFailedSignupLeavesNoTeam(t *testing.T) {
 	client := tests.New(t)
-	form := actions.Registration{FirstName: "Ada", LastName: "Lovelace", Email: "ada@example.com", Password: "password"}
+	form := actions.Registration{FirstName: "Ada", LastName: "Lovelace", CompanyName: "Analytical Engines", Email: "ada@example.com", Password: "password"}
 	if _, err := actions.Register(client.Context(), form); err != nil {
 		t.Fatal(err)
 	}

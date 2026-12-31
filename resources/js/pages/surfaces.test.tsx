@@ -11,8 +11,10 @@ vi.mock('@inertiajs/react', async () => {
 
 import SeedInboxes from './Admin/SeedInboxes';
 import ConfirmPassword from './Auth/ConfirmPassword';
+import ForgotPassword from './Auth/ForgotPassword';
 import Login from './Auth/Login';
 import Register from './Auth/Register';
+import ResetPassword from './Auth/ResetPassword';
 import TwoFactorChallenge from './Auth/TwoFactorChallenge';
 import Dashboard from './Dashboard';
 import VerifyEmail from './Auth/VerifyEmail';
@@ -69,8 +71,14 @@ describe('pages render their main states', () => {
     it('renders the public and account pages', () => {
         expect(renderToStaticMarkup(<Welcome laravelVersion="0.3.0" />)).toContain('Laravel Go 0.3.0');
         expect(renderToStaticMarkup(<Login />)).toContain('Log in');
+        expect(renderToStaticMarkup(<Login />)).toContain('Forgot password?');
+        expect(renderToStaticMarkup(<ForgotPassword />)).toContain('Email reset link');
+        expect(renderToStaticMarkup(<ResetPassword token="reset-token" email="ada@example.com" />)).toContain(
+            'Reset password',
+        );
         expect(renderToStaticMarkup(<Register />)).toContain('First name');
         expect(renderToStaticMarkup(<Register />)).toContain('Last name');
+        expect(renderToStaticMarkup(<Register />)).toContain('Company name');
         expect(renderToStaticMarkup(<ConfirmPassword />)).toContain('Confirm your password');
         expect(renderToStaticMarkup(<TwoFactorChallenge />)).toContain('Two-factor authentication');
         expect(
@@ -96,6 +104,9 @@ describe('pages render their main states', () => {
             ),
         ).toContain('Resend confirmation link');
         expect(renderToStaticMarkup(<VerifyEmail email="ada@example.com" />)).toContain('Confirm your email');
+        expect(renderToStaticMarkup(<VerifyEmail email="ada@example.com" />)).toContain(
+            'Open it to confirm this address.',
+        );
         expect(renderToStaticMarkup(<Security {...securityOff} />)).toContain('Enable two-factor authentication');
         expect(
             renderToStaticMarkup(<Security {...securityOff} setup={{ qrCode: '<svg></svg>', key: 'SETUPKEY' }} />),

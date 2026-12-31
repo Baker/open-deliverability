@@ -7,6 +7,7 @@ export default function Field({
     error,
     autoComplete,
     defaultValue,
+    readOnly,
 }: {
     label: string;
     name: string;
@@ -14,6 +15,7 @@ export default function Field({
     error?: string;
     autoComplete?: string;
     defaultValue?: string;
+    readOnly?: boolean;
 }) {
     return (
         <label className={labelClass}>
@@ -23,6 +25,7 @@ export default function Field({
                 type={type}
                 autoComplete={autoComplete}
                 defaultValue={defaultValue}
+                readOnly={readOnly}
                 aria-invalid={error ? true : undefined}
                 className={`mt-1 ${fieldClass}`}
             />

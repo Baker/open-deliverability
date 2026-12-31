@@ -1,6 +1,6 @@
 # Two-factor authentication
 
-Two-factor authentication lets a signed-in person open security, confirm their password, pair an authenticator, and finish a later sign-in with an authenticator code or a recovery code. After setup or a regenerate, Security shows the recovery codes once, with copy and a TXT download named `open-deliverability-<email>-<date>.txt`. A later visit hides the codes, shows how many remain, and shows when they were last generated. Turning two-factor off returns the account to password-only sign-in. Security shows a Password section, then Two-factor authentication. Settings and Security are vertical tabs. On a wide screen they sit beside the form. On a narrow screen they stack above it. Switching between those pages keeps the tabs and the form column in the same place.
+Two-factor authentication lets a signed-in person with a verified email open security, confirm their password, pair an authenticator, and finish a later sign-in with an authenticator code or a recovery code. After setup or a regenerate, Security shows the recovery codes once, with copy and a TXT download named `open-deliverability-<email>-<date>.txt`. A later visit hides the codes, shows how many remain, and shows when they were last generated. Turning two-factor off returns the account to password-only sign-in. Security shows a Password section, then Two-factor authentication. Settings and Security are vertical tabs. On a wide screen they sit beside the form. On a narrow screen they stack above it. Switching between those pages keeps the tabs and the form column in the same place.
 
 ## Sub-features
 
@@ -27,6 +27,7 @@ Preconditions:
 
 - The verification server is healthy.
 - Signed in as `user@example.com`.
+- That account's email is verified. A fresh launch is that state.
 - That account has two-factor off. A fresh launch is that state.
 - `doctor` reports the expected URL and isolated database.
 
@@ -49,7 +50,7 @@ Preconditions:
 
 ## Gotchas
 
-- Security stays behind password confirmation. A fresh sign-in opens `Confirm your password` before the security page. Settings itself opens the Name section, then the Email section.
+- Security stays behind a verified email and password confirmation. A fresh sign-in opens `Confirm your password` before the security page. An unverified visit opens `Confirm your email`. Settings itself opens the Name section, then the Email section.
 - Settings is in the account menu. Open that menu with `Regular - User`, then choose `Settings`, then the `Security` tab. That name is unique. The security page shows the same vertical Settings and Security tabs.
 - Settings, Team, and Log out in that menu are menu items. Click them with `--role menuitem`. Account-menu `Team` opens `/user/teams`. Settings and Security stack vertically. At the 1280×800 verification viewport they sit beside the form.
 - Log out is inside the account menu. Open the menu before clicking `Log out`.
