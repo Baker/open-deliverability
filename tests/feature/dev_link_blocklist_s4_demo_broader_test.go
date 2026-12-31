@@ -32,5 +32,6 @@ func TestDevLinkBlocklistS4DemoBroaderAndIPHosts(t *testing.T) {
 		AssertProp("link_blocklists.hosts.0.status", "listed_broader").
 		AssertProp("link_blocklists.hosts.1.status", "listed")
 	client.ActingAs(&user).Get("/seed-tests/"+itoa(ipHost.ID)).AssertOK().
-		AssertProp("link_blocklists.hosts.0.status", "listed")
+		AssertProp("link_blocklists.hosts.0.status", "clean").
+		AssertProp("link_blocklists.hosts.1.status", "listed")
 }

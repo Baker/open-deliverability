@@ -137,8 +137,19 @@ func TestHostLinkBlocklistRollup(t *testing.T) {
 	}, true) != "listed_broader" {
 		t.Fatal("errors should not cancel broader-only rollup")
 	}
-	if linkBlocklistHostNextSteps("clean", []models.SeedLinkListing{{Status: dnsbl.Clean}, {Status: dnsbl.Clean}}) != nil {
-		t.Fatal("clean status should not add clean-on-N copy")
+	stepsClean := linkBlocklistHostNextSteps("clean", []models.SeedLinkListing{
+		{Status: dnsbl.Clean, BlocklistID: 1},
+		{Status: dnsbl.Clean, BlocklistID: 2},
+	})
+	if len(stepsClean) != 1 || stepsClean[0] != "Clean on 2 lists." {
+		t.Fatalf("clean host steps = %#v", stepsClean)
+	}
+	pblNote := "zen:pbl"
+	pblCode := "127.0.0.10"
+	if hostLinkBlocklistStatus([]models.SeedLinkListing{
+		{Status: dnsbl.Clean, Blocklist: &models.Blocklist{Zone: "zen.spamhaus.org"}, Note: &pblNote, ReturnCode: &pblCode},
+	}, true) != "clean" {
+		t.Fatal("PBL-only zen row should roll up as clean")
 	}
 	steps := linkBlocklistHostNextSteps("incomplete", []models.SeedLinkListing{
 		{Status: dnsbl.Error, BlocklistID: 1},
