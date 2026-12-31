@@ -14,7 +14,7 @@ import (
 	"app/models"
 )
 
-func listingAlertLines(ctx context.Context, events []models.ListingEvent, monitors monitorLookup, track listingAlertTrack) ([]mails.ListingAlertLine, error) {
+func listingAlertLines(ctx context.Context, events []models.ListingEvent, monitors monitorLookup) ([]mails.ListingAlertLine, error) {
 	lines := make([]mails.ListingAlertLine, 0, len(events))
 	for _, event := range events {
 		monitor, ok := monitors.lookup(event.TargetType, event.TargetID)
@@ -45,9 +45,7 @@ func listingAlertLines(ctx context.Context, events []models.ListingEvent, monito
 			if delistTemplate != nil && strings.TrimSpace(*delistTemplate) != "" {
 				line.DelistURL = DelistHref(*delistTemplate, monitor.target)
 			}
-			first, firstListed, _ := track.firstCheck(listingEventKeyFor(event))
-			origin := listingEventOriginFor(event, first, firstListed)
-			line.Headline, line.Duration = listedHeadlineAndDuration(origin, event.OccurredAt, event.DetectedAt)
+			line.Headline, line.Duration = listedHeadlineAndDuration(event, event.DetectedAt)
 		case models.ListingEventDelisted:
 			firstClear, confirmed, err := delistChecks(ctx, event)
 			if err != nil {
@@ -62,7 +60,7 @@ func listingAlertLines(ctx context.Context, events []models.ListingEvent, monito
 			line.Headline = "First seen clear"
 			line.FirstSeenClearAt = firstClear.CheckedAt
 			line.ConfirmedAt = confirmed.CheckedAt
-			if listedStart, atLeast, err := pairedListedStart(ctx, track, event); err != nil {
+			if listedStart, atLeast, err := pairedListedStart(ctx, event); err != nil {
 				return nil, err
 			} else if !listedStart.IsZero() {
 				line.Duration = formatListingDuration(listedStart, firstClear.CheckedAt, atLeast)
@@ -78,15 +76,6 @@ func displayLabel(monitor monitorRef) string {
 		return monitor.target
 	}
 	return monitor.display
-}
-
-func listedHeadlineAndDuration(origin listingEventOrigin, started, now time.Time) (string, string) {
-	switch origin {
-	case listingOriginAlreadyListedAtStart:
-		return "Already listed when monitoring started", formatListingDuration(started, now, true)
-	default:
-		return "First seen listed", formatListingDuration(started, now, false)
-	}
 }
 
 func formatListingDuration(from, until time.Time, atLeast bool) string {
@@ -164,7 +153,7 @@ func delistChecks(ctx context.Context, event models.ListingEvent) (firstClear, c
 	return firstClear, confirmed, nil
 }
 
-func pairedListedStart(ctx context.Context, track listingAlertTrack, delist models.ListingEvent) (time.Time, bool, error) {
+func pairedListedStart(ctx context.Context, delist models.ListingEvent) (time.Time, bool, error) {
 	listed, err := model.Query[models.ListingEvent]().
 		WhereEq("target_type", delist.TargetType).
 		WhereEq("target_id", delist.TargetID).
@@ -179,8 +168,7 @@ func pairedListedStart(ctx context.Context, track listingAlertTrack, delist mode
 		}
 		return time.Time{}, false, err
 	}
-	first, listedOnFirst, _ := track.firstCheck(listingEventKeyFor(delist))
-	atLeast := listingEventOriginFor(listed, first, listedOnFirst) == listingOriginAlreadyListedAtStart
+	atLeast := listed.Source == models.ListingEventSourceInitial
 	return listed.OccurredAt, atLeast, nil
 }
 

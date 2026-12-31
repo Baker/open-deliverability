@@ -1,11 +1,13 @@
 package feature_test
 
 import (
+	"net"
 	"net/netip"
 	"net/url"
 	"testing"
 	"time"
 
+	"go.laravel.com/date"
 	"go.laravel.com/laraveltest"
 	"go.laravel.com/model"
 
@@ -256,4 +258,201 @@ func TestFirstCheckAlreadyListedWritesOneListedEvent(t *testing.T) {
 	if events[0].DetectedAt.Before(checks[0].CheckedAt) {
 		t.Fatalf("detected_at = %s before check %s", events[0].DetectedAt, checks[0].CheckedAt)
 	}
+	if events[0].Source != models.ListingEventSourceInitial {
+		t.Fatalf("source = %s, want initial", events[0].Source)
+	}
 }
+
+func TestRelistAfterConfirmedDelistKeepsDelistAndAddsLiveListed(t *testing.T) {
+	client := tests.New(t)
+	client.Seed("blocklists")
+	_, team := member(client, false)
+	ip := models.MonitoredIP{TeamID: team.ID, Kind: "ipv4", Address: "203.0.113.207", LastStatus: "unknown"}
+	if err := model.Create(client.Context(), &ip); err != nil {
+		t.Fatal(err)
+	}
+	zen, err := model.Query[models.Blocklist]().WhereEq("zone", "zen.spamhaus.org").WhereEq("kind", "ipv4").First(client.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	zenHost, err := dnsbl.Host("ipv4", "zen.spamhaus.org", ip.Address)
+	if err != nil {
+		t.Fatal(err)
+	}
+	dns := &scriptedDNS{hosts: map[string][]netip.Addr{zenHost: {netip.MustParseAddr("127.0.0.2")}}}
+	services.From(client.Context()).DNS = dns
+	check := func() {
+		client.Attempt(jobs.CheckBlocklists{MonitoredIPID: &ip.ID}).AssertSucceeded()
+		client.Travel(time.Minute)
+	}
+	check()
+	dns.hosts = nil
+	check()
+	check()
+	dns.hosts = map[string][]netip.Addr{zenHost: {netip.MustParseAddr("127.0.0.4")}}
+	check()
+
+	events := listingEvents(t, client, ip, zen)
+	if len(events) != 3 {
+		t.Fatalf("events = %+v", events)
+	}
+	if events[0].Kind != models.ListingEventListed || events[1].Kind != models.ListingEventDelisted || events[2].Kind != models.ListingEventListed {
+		t.Fatalf("kinds = %s, %s, %s", events[0].Kind, events[1].Kind, events[2].Kind)
+	}
+	if events[2].Source != models.ListingEventSourceLive {
+		t.Fatalf("relisted source = %s, want live", events[2].Source)
+	}
+}
+
+func TestStaleDelistIsRemovedWhenListingIsOpenAgain(t *testing.T) {
+	client := tests.New(t)
+	client.Seed("blocklists")
+	_, team := member(client, false)
+	ip := models.MonitoredIP{TeamID: team.ID, Kind: "ipv4", Address: "203.0.113.208", LastStatus: "unknown"}
+	if err := model.Create(client.Context(), &ip); err != nil {
+		t.Fatal(err)
+	}
+	zen, err := model.Query[models.Blocklist]().WhereEq("zone", "zen.spamhaus.org").WhereEq("kind", "ipv4").First(client.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	zenHost, err := dnsbl.Host("ipv4", "zen.spamhaus.org", ip.Address)
+	if err != nil {
+		t.Fatal(err)
+	}
+	dns := &scriptedDNS{hosts: map[string][]netip.Addr{zenHost: {netip.MustParseAddr("127.0.0.2")}}}
+	services.From(client.Context()).DNS = dns
+	check := func() {
+		client.Attempt(jobs.CheckBlocklists{MonitoredIPID: &ip.ID}).AssertSucceeded()
+		client.Travel(time.Minute)
+	}
+	check()
+	dns.hosts = nil
+	check()
+	dns.hosts = map[string][]netip.Addr{zenHost: {netip.MustParseAddr("127.0.0.10")}}
+	check()
+
+	when := date.Now(client.Context())
+	bogus := models.ListingEvent{
+		TargetType:  ip.MorphName(),
+		TargetID:    ip.ID,
+		BlocklistID: zen.ID,
+		Kind:        models.ListingEventDelisted,
+		Source:      models.ListingEventSourceLive,
+		OccurredAt:  when,
+		DetectedAt:  when,
+	}
+	if err := model.Create(client.Context(), &bogus); err != nil {
+		t.Fatal(err)
+	}
+	client.Attempt(jobs.CheckBlocklists{MonitoredIPID: &ip.ID}).AssertSucceeded()
+
+	for _, event := range listingEvents(t, client, ip, zen) {
+		if event.Kind == models.ListingEventDelisted {
+			t.Fatalf("stale delist still present: %+v", event)
+		}
+	}
+}
+
+func TestDomainTargetWritesListingEvents(t *testing.T) {
+	client := tests.New(t)
+	client.Seed("blocklists")
+	_, team := member(client, false)
+	domain := models.MonitoredDomain{TeamID: team.ID, Domain: "listed.example.test", LastStatus: "unknown"}
+	if err := model.Create(client.Context(), &domain); err != nil {
+		t.Fatal(err)
+	}
+	list, err := model.Query[models.Blocklist]().WhereEq("zone", "dbl.spamhaus.org").First(client.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	host, err := dnsbl.Host("domain", "dbl.spamhaus.org", domain.Domain)
+	if err != nil {
+		t.Fatal(err)
+	}
+	services.From(client.Context()).DNS = mapDNS{hosts: map[string][]netip.Addr{
+		host: {netip.MustParseAddr("127.0.0.2")},
+	}}
+	client.Attempt(jobs.CheckBlocklists{MonitoredDomainID: &domain.ID}).AssertSucceeded()
+
+	events, err := model.Query[models.ListingEvent]().
+		WhereEq("target_type", domain.MorphName()).
+		WhereEq("target_id", domain.ID).
+		WhereEq("blocklist_id", list.ID).
+		Get(client.Context())
+	if err != nil || len(events) != 1 || events[0].Kind != models.ListingEventListed {
+		t.Fatalf("events = %+v err=%v", events, err)
+	}
+}
+
+func TestBackfillMarksHistoricalEventsOnFirstSync(t *testing.T) {
+	client := tests.New(t)
+	client.Seed("blocklists")
+	_, team := member(client, false)
+	ip := models.MonitoredIP{TeamID: team.ID, Kind: "ipv4", Address: "203.0.113.209", LastStatus: "unknown"}
+	if err := model.Create(client.Context(), &ip); err != nil {
+		t.Fatal(err)
+	}
+	zen, err := model.Query[models.Blocklist]().WhereEq("zone", "zen.spamhaus.org").WhereEq("kind", "ipv4").First(client.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	when := date.Now(client.Context())
+	checks := []models.BlocklistCheck{
+		{BlocklistID: zen.ID, Status: dnsbl.Listed, CheckedAt: when, ReturnCode: strPtr("127.0.0.2")},
+		{BlocklistID: zen.ID, Status: dnsbl.Clean, CheckedAt: when.Add(time.Minute)},
+		{BlocklistID: zen.ID, Status: dnsbl.Clean, CheckedAt: when.Add(2 * time.Minute)},
+	}
+	for i := range checks {
+		if err := model.CreateRelated(client.Context(), &ip, &checks[i], "checks"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	client.Travel(time.Minute)
+	zenHost, err := dnsbl.Host("ipv4", "zen.spamhaus.org", ip.Address)
+	if err != nil {
+		t.Fatal(err)
+	}
+	services.From(client.Context()).DNS = mapDNS{hosts: map[string][]netip.Addr{
+		zenHost: {netip.MustParseAddr("127.0.0.2")},
+	}}
+	client.Attempt(jobs.CheckBlocklists{MonitoredIPID: &ip.ID}).AssertSucceeded()
+
+	for _, event := range listingEvents(t, client, ip, zen) {
+		if event.Source != models.ListingEventSourceBackfill {
+			t.Fatalf("event source = %s, want backfill: %+v", event.Source, event)
+		}
+	}
+}
+
+func TestErrorDuringOpenListingKeepsListedEvent(t *testing.T) {
+	client := tests.New(t)
+	client.Seed("blocklists")
+	_, team := member(client, false)
+	ip := models.MonitoredIP{TeamID: team.ID, Kind: "ipv4", Address: "203.0.113.210", LastStatus: "unknown"}
+	if err := model.Create(client.Context(), &ip); err != nil {
+		t.Fatal(err)
+	}
+	zen, err := model.Query[models.Blocklist]().WhereEq("zone", "zen.spamhaus.org").WhereEq("kind", "ipv4").First(client.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	zenHost, err := dnsbl.Host("ipv4", "zen.spamhaus.org", ip.Address)
+	if err != nil {
+		t.Fatal(err)
+	}
+	dns := &scriptedDNS{hosts: map[string][]netip.Addr{zenHost: {netip.MustParseAddr("127.0.0.2")}}}
+	services.From(client.Context()).DNS = dns
+	client.Attempt(jobs.CheckBlocklists{MonitoredIPID: &ip.ID}).AssertSucceeded()
+	client.Travel(time.Minute)
+	dns.hosts = nil
+	dns.fail = map[string]error{zenHost: &net.DNSError{Err: "timeout", Name: zenHost, IsTimeout: true}}
+	client.Attempt(jobs.CheckBlocklists{MonitoredIPID: &ip.ID}).AssertSucceeded()
+
+	events := listingEvents(t, client, ip, zen)
+	if len(events) != 1 || events[0].Kind != models.ListingEventListed {
+		t.Fatalf("events = %+v", events)
+	}
+}
+
+func strPtr(s string) *string { return &s }

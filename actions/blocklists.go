@@ -3,6 +3,7 @@ package actions
 import (
 	"context"
 	"fmt"
+	"log/slog"
 	"sync"
 	"time"
 
@@ -63,7 +64,7 @@ func checkTarget(ctx context.Context, kind, target string, parent any) error {
 	targetType, targetID, ok := blocklistTarget(parent)
 	if ok {
 		if err := SyncListingEvents(ctx, targetType, targetID, blocklistIDs); err != nil {
-			return err
+			slog.ErrorContext(ctx, "Listing event sync failed.", "target_type", targetType, "target_id", targetID, "error", err)
 		}
 	}
 

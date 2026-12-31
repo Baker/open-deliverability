@@ -29,5 +29,6 @@ var All = []db.Migration{
 	{Name: "0001_01_01_000023_add_dismissed_import_ids_to_users_table", Run: addDismissedImportIDsToUsersTable},
 	{Name: "0001_01_01_000024_harden_monitor_and_delist_urls", Run: HardenMonitorAndDelistURLs},
 	{Name: "0001_01_01_000025_create_listing_events_table", Run: createListingEventsTable},
-	{Name: "0001_01_01_000026_listing_alert_emails", Run: listingAlertEmails},
+	{Name: "0001_01_01_000026_add_listing_event_source", Run: addListingEventSource},
+	{Name: "0001_01_01_000027_listing_alert_emails", Run: listingAlertEmails},
 }

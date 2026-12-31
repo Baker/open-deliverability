@@ -7,30 +7,21 @@ import (
 	"app/models"
 )
 
-func TestListingEventOriginBackfill(t *testing.T) {
-	now := time.Date(2026, 1, 2, 12, 0, 0, 0, time.UTC)
-	event := models.ListingEvent{
-		Kind:       models.ListingEventListed,
-		OccurredAt: now.Add(-48 * time.Hour),
-		DetectedAt: now,
+func TestShouldEmailListingEventSkipsBackfill(t *testing.T) {
+	event := models.ListingEvent{Kind: models.ListingEventListed, Source: models.ListingEventSourceBackfill}
+	if shouldEmailListingEvent(event) {
+		t.Fatal("backfill listing should not email")
 	}
-	got := listingEventOriginFor(event, now, false)
-	if got != listingOriginHistoricalBackfill {
-		t.Fatalf("origin = %d, want backfill", got)
-	}
-	if shouldEmailListingEvent(got) {
-		t.Fatal("backfill should not email")
+	event = models.ListingEvent{Kind: models.ListingEventListed, Source: models.ListingEventSourceLive}
+	if !shouldEmailListingEvent(event) {
+		t.Fatal("live listing should email")
 	}
 }
 
-func TestListingEventOriginAlreadyListedAtStart(t *testing.T) {
-	now := time.Date(2026, 1, 2, 12, 0, 0, 0, time.UTC)
-	event := models.ListingEvent{
-		Kind:       models.ListingEventListed,
-		OccurredAt: now,
-		DetectedAt: now,
-	}
-	if origin := listingEventOriginFor(event, now, true); origin != listingOriginAlreadyListedAtStart {
-		t.Fatalf("origin = %d, want already listed", origin)
+func TestListedHeadlineForInitialSource(t *testing.T) {
+	event := models.ListingEvent{Source: models.ListingEventSourceInitial, OccurredAt: time.Now(), DetectedAt: time.Now()}
+	headline, _ := listedHeadlineAndDuration(event, event.DetectedAt)
+	if headline != "Already listed when monitoring started" {
+		t.Fatalf("headline = %q", headline)
 	}
 }

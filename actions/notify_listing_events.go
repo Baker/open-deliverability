@@ -68,7 +68,7 @@ func NotifyListingEvents(ctx context.Context) error {
 }
 
 func notifyTeam(ctx context.Context, team models.Team, events []models.ListingEvent, monitors monitorLookup) error {
-	mailable, suppressed, track, err := prepareTeamListingAlerts(ctx, events)
+	mailable, suppressed, err := prepareTeamListingAlerts(ctx, events)
 	if err != nil {
 		return err
 	}
@@ -85,11 +85,11 @@ func notifyTeam(ctx context.Context, team models.Team, events []models.ListingEv
 		listed := filterEvents(mailable, models.ListingEventListed)
 		delisted := filterEvents(mailable, models.ListingEventDelisted)
 
-		listedLines, err := listingAlertLines(ctx, listed, monitors, track)
+		listedLines, err := listingAlertLines(ctx, listed, monitors)
 		if err != nil {
 			return err
 		}
-		delistedLines, err := listingAlertLines(ctx, delisted, monitors, track)
+		delistedLines, err := listingAlertLines(ctx, delisted, monitors)
 		if err != nil {
 			return err
 		}
