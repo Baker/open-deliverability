@@ -28,5 +28,5 @@ var All = []db.Migration{
 	{Name: "0001_01_01_000022_add_group_id_to_monitor_import_rows", Run: addGroupIDToMonitorImportRows},
 	{Name: "0001_01_01_000023_add_dismissed_import_ids_to_users_table", Run: addDismissedImportIDsToUsersTable},
 	{Name: "0001_01_01_000024_harden_monitor_and_delist_urls", Run: HardenMonitorAndDelistURLs},
-	{Name: "0001_01_01_000025_add_seed_test_diagnostics", Run: AddSeedTestDiagnostics},
+	{Name: "0001_01_01_000031_add_seed_test_diagnostics", Run: AddSeedTestDiagnostics},
 }
