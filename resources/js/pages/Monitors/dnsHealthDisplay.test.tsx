@@ -315,6 +315,9 @@ describe('dns health display blocks', () => {
             expect(spfBadgeLabel({ status: 'permerror', reason })).toBe(label);
         }
 
+        expect(spfExplanation({ status: 'permerror', reason: 'include_no_spf' })).toContain(
+            'An included domain has no SPF',
+        );
         expect(
             spfExplanation({
                 status: 'permerror',
@@ -584,5 +587,18 @@ describe('dns health display blocks', () => {
         expect(dmarcExplanation({ status: 'error', reason: 'timeout' })).toContain('timed out');
         expect(dmarcExplanation({ status: 'error' })).toContain("Couldn't check DMARC");
         expect(dmarcExplanation({ status: 'none', warnings: ['weak_subdomain_policy'] })).toContain('subdomain');
+        expect(
+            dmarcExplanation({
+                status: 'ok',
+                parsed: { p: 'quarantine', pct: 100, adkim: 'r', aspf: 'r' },
+            }),
+        ).toContain('Receivers send mail that fails DMARC to spam.');
+        expect(dmarcExplanation({ status: 'invalid', reason: 'bad_pct' })).toContain('RFC 7489');
+        expect(
+            dmarcExplanation({
+                status: 'ok',
+                parsed: { p: 'reject', pct: 100, adkim: 'r', aspf: 'r' },
+            }),
+        ).toBe('Receivers reject mail that fails DMARC.');
     });
 });
