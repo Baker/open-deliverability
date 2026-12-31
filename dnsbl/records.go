@@ -47,14 +47,6 @@ type lookupMeta struct {
 	ErrReason string  `json:"error,omitempty"`
 }
 
-func lookupMetaFrom(outcome Outcome, err error) lookupMeta {
-	m := lookupMeta{Outcome: outcome, Err: err}
-	if err != nil {
-		m.ErrReason = err.Error()
-	}
-	return m
-}
-
 func (m lookupMeta) IsOK() bool       { return m.Outcome.IsOK() }
 func (m lookupMeta) IsNXDomain() bool { return m.Outcome.IsNXDomain() }
 func (m lookupMeta) IsNoData() bool   { return m.Outcome.IsNoData() }
@@ -238,6 +230,7 @@ const (
 	FCrDNSForwardConfirmed FCrDNSStatus = "forward_confirmed"
 	FCrDNSMissing          FCrDNSStatus = "missing"
 	FCrDNSMismatch         FCrDNSStatus = "mismatch"
+	FCrDNSPartialNoMatch   FCrDNSStatus = "partial_no_match"
 	FCrDNSError            FCrDNSStatus = "error"
 	FCrDNSSkipped          FCrDNSStatus = "skipped"
 )
@@ -247,6 +240,7 @@ func (s FCrDNSStatus) String() string { return string(s) }
 // FCrDNSForwardLookup is the forward A/AAAA result for one PTR hostname.
 type FCrDNSForwardLookup struct {
 	Name      string       `json:"name"`
+	Family    string       `json:"family,omitempty"` // "a" or "aaaa"
 	Outcome   Outcome      `json:"outcome"`
 	Addrs     []netip.Addr `json:"addrs,omitempty"`
 	Err       error        `json:"-"`
@@ -255,21 +249,34 @@ type FCrDNSForwardLookup struct {
 
 // FCrDNSResult holds PTR names, per-name forward lookups, and overall status.
 type FCrDNSResult struct {
-	Status      FCrDNSStatus          `json:"status"`
-	Names       []string              `json:"names,omitempty"`
-	Forwards    []FCrDNSForwardLookup `json:"forwards,omitempty"`
-	Confirmed   string                `json:"confirmed,omitempty"`
-	FailedStage string                `json:"failed_stage,omitempty"`
-	Err         error                 `json:"-"`
-	ErrReason   string                `json:"error,omitempty"`
+	Status           FCrDNSStatus          `json:"status"`
+	Names            []string              `json:"names,omitempty"`
+	Forwards         []FCrDNSForwardLookup `json:"forwards,omitempty"`
+	Confirmed        string                `json:"confirmed,omitempty"`
+	FailedStage      string                `json:"failed_stage,omitempty"`
+	SkipKind         string                `json:"skip_kind,omitempty"`
+	Truncated        bool                  `json:"truncated,omitempty"`
+	AnyForwardErrors bool                  `json:"any_forward_errors,omitempty"`
+	Err              error                 `json:"-"`
+	ErrReason        string                `json:"error,omitempty"`
+}
+
+const fcrdnsTruncatedReason = "Only the first 10 PTR names were checked"
+
+// FCrDNSTruncatedReason is the internal reason when more than ten PTR names exist and none forward-confirm.
+func FCrDNSTruncatedReason() string { return fcrdnsTruncatedReason }
+
+// PTRZone returns the PTR QNAME for addr (in-addr.arpa or ip6.arpa), matching RecordNet lookups.
+func PTRZone(addr netip.Addr) (string, error) {
+	return ptrQName(addr.Unmap())
 }
 
 // ForwardConfirmedReverseDNS looks up PTR for addr and checks that a returned name resolves back to addr.
 func ForwardConfirmedReverseDNS(ctx context.Context, lookup RecordLookup, addr netip.Addr) FCrDNSResult {
-	addr = addr.Unmap()
-	if skipFCrDNS(addr) {
-		return FCrDNSResult{Status: FCrDNSSkipped}
+	if kind, skip := fcrdnsSkipKind(addr); skip {
+		return FCrDNSResult{Status: FCrDNSSkipped, SkipKind: kind}
 	}
+	addr = addr.Unmap()
 	ptr := lookup.LookupPTR(ctx, addr)
 	if ptrOutcomeFailed(ptr) {
 		return FCrDNSResult{
@@ -277,7 +284,7 @@ func ForwardConfirmedReverseDNS(ctx context.Context, lookup RecordLookup, addr n
 			Names:       ptr.Names,
 			FailedStage: "ptr",
 			Err:         ptr.Err,
-			ErrReason:   ptr.ErrReason,
+			ErrReason:   ClientDNSReason(ptr.Err),
 		}
 	}
 	if ptr.IsNXDomain() || ptr.IsNoData() || len(ptr.Names) == 0 {
@@ -287,11 +294,16 @@ func ForwardConfirmedReverseDNS(ctx context.Context, lookup RecordLookup, addr n
 	var forwards []FCrDNSForwardLookup
 	var confirmed string
 	var anyLookupError bool
+	truncated := len(names) > MaxFCrDNSPTRForwardLookups
 	limit := len(names)
 	if limit > MaxFCrDNSPTRForwardLookups {
 		limit = MaxFCrDNSPTRForwardLookups
 	}
 	for _, name := range names[:limit] {
+		if isRootPTRName(name) {
+			forwards = append(forwards, FCrDNSForwardLookup{Name: name, Outcome: OutcomeOK})
+			continue
+		}
 		fwd := forwardLookup(ctx, lookup, addr, name)
 		forwards = append(forwards, fwd)
 		if forwardOutcomeFailed(fwd) {
@@ -302,17 +314,33 @@ func ForwardConfirmedReverseDNS(ctx context.Context, lookup RecordLookup, addr n
 		}
 	}
 	if confirmed != "" {
-		return FCrDNSResult{Status: FCrDNSForwardConfirmed, Names: names, Forwards: forwards, Confirmed: confirmed}
+		return FCrDNSResult{
+			Status: FCrDNSForwardConfirmed, Names: names, Forwards: forwards, Confirmed: confirmed,
+			Truncated: truncated, AnyForwardErrors: anyLookupError,
+		}
 	}
 	if anyLookupError {
 		err := firstForwardError(forwards)
+		reason := ClientDNSReason(err)
+		if truncated && reason == "" {
+			reason = fcrdnsTruncatedReason
+		}
 		return FCrDNSResult{
 			Status:      FCrDNSError,
 			Names:       names,
 			Forwards:    forwards,
 			FailedStage: "forward",
+			Truncated:   truncated,
 			Err:         err,
-			ErrReason:   errReason(err),
+			ErrReason:   reason,
+		}
+	}
+	if truncated {
+		return FCrDNSResult{
+			Status:    FCrDNSPartialNoMatch,
+			Names:     names,
+			Forwards:  forwards,
+			Truncated: true,
 		}
 	}
 	return FCrDNSResult{Status: FCrDNSMismatch, Names: names, Forwards: forwards}
@@ -323,29 +351,36 @@ func forwardLookup(ctx context.Context, lookup RecordLookup, addr netip.Addr, na
 		ans := lookup.LookupA(ctx, name)
 		return FCrDNSForwardLookup{
 			Name:      name,
+			Family:    "a",
 			Outcome:   ans.Outcome,
 			Addrs:     append([]netip.Addr(nil), ans.Addrs...),
 			Err:       ans.Err,
-			ErrReason: ans.ErrReason,
+			ErrReason: clientForwardErrReason(ans),
 		}
 	}
-	{
-		ans := lookup.LookupAAAA(ctx, name)
-		return FCrDNSForwardLookup{
-			Name:      name,
-			Outcome:   ans.Outcome,
-			Addrs:     append([]netip.Addr(nil), ans.Addrs...),
-			Err:       ans.Err,
-			ErrReason: ans.ErrReason,
-		}
+	ans := lookup.LookupAAAA(ctx, name)
+	return FCrDNSForwardLookup{
+		Name:      name,
+		Family:    "aaaa",
+		Outcome:   ans.Outcome,
+		Addrs:     append([]netip.Addr(nil), ans.Addrs...),
+		Err:       ans.Err,
+		ErrReason: clientForwardErrReasonAAAA(ans),
 	}
 }
 
-func errReason(err error) string {
-	if err == nil {
-		return ""
+func clientForwardErrReason(ans AAnswer) string {
+	if ans.ErrReason != "" {
+		return ClientDNSReasonString(ans.ErrReason)
 	}
-	return err.Error()
+	return ClientDNSReason(ans.Err)
+}
+
+func clientForwardErrReasonAAAA(ans AAAAAnswer) string {
+	if ans.ErrReason != "" {
+		return ClientDNSReasonString(ans.ErrReason)
+	}
+	return ClientDNSReason(ans.Err)
 }
 
 func forwardOutcomeFailed(fwd FCrDNSForwardLookup) bool {
@@ -367,17 +402,41 @@ func firstForwardError(forwards []FCrDNSForwardLookup) error {
 	return nil
 }
 
-func skipFCrDNS(addr netip.Addr) bool {
-	if !addr.IsValid() || addr.IsUnspecified() {
+func isRootPTRName(name string) bool {
+	return name == "" || name == "."
+}
+
+func isIPv4ThisNetwork(addr netip.Addr) bool {
+	b := addr.As4()
+	return b[0] == 0
+}
+
+func isIPv4Reserved(addr netip.Addr) bool {
+	b := addr.As4()
+	return b[0] >= 240
+}
+
+func isIPv4Broadcast(addr netip.Addr) bool {
+	return addr == netip.MustParseAddr("255.255.255.255")
+}
+
+func isIPv4Documentation(addr netip.Addr) bool {
+	b := addr.As4()
+	switch {
+	case b[0] == 192 && b[1] == 0 && b[2] == 2:
 		return true
-	}
-	if addr.IsPrivate() || addr.IsLoopback() || addr.IsLinkLocalUnicast() || addr.IsMulticast() {
+	case b[0] == 198 && b[1] == 51 && b[2] == 100:
 		return true
-	}
-	if addr.Is4() && isCGNAT(addr) {
+	case b[0] == 203 && b[1] == 0 && b[2] == 113:
 		return true
+	default:
+		return false
 	}
-	return false
+}
+
+func isIPv6Documentation(addr netip.Addr) bool {
+	prefix, _ := netip.ParsePrefix("2001:db8::/32")
+	return prefix.Contains(addr)
 }
 
 func isCGNAT(addr netip.Addr) bool {

@@ -259,3 +259,107 @@ describe('dns health', () => {
         expect(html).toContain('No DNS health check yet.');
     });
 });
+
+const longPtr = 'mail-relay-hostname-with-many-labels.example.com';
+
+function ipReversePage(reverse_dns: NonNullable<Parameters<typeof Show>[0]['reverse_dns']>) {
+    return renderToStaticMarkup(
+        <Show
+            kind="ip"
+            monitor={{ id: 3, label: 'edge', address: '203.0.113.10', last_status: 'unknown' }}
+            checks={[]}
+            reverse_dns={reverse_dns}
+        />,
+    );
+}
+
+describe('reverse dns', () => {
+    it('shows empty copy before the first check', () => {
+        const html = renderToStaticMarkup(
+            <Show
+                kind="ip"
+                monitor={{ id: 3, label: 'edge', address: '203.0.113.10', last_status: 'unknown' }}
+                checks={[]}
+                reverse_dns={null}
+            />,
+        );
+
+        expect(html).toContain('No reverse DNS check yet.');
+    });
+
+    it('renders forward confirmed with stacked mobile ptr cards', () => {
+        const html = ipReversePage({
+            checked_at: checkedAt,
+            status: 'forward_confirmed',
+            label: 'Reverse DNS confirmed',
+            detail: "This IP's PTR name resolves back to it (forward-confirmed reverse DNS). Use this hostname in your server's HELO/EHLO.",
+            confirmed: longPtr,
+            names: [longPtr, 'alt.example.com'],
+            ptr_lines: [{ name: longPtr, detail: `${longPtr} resolves to 203.0.113.10, which matches this IP.` }],
+        });
+
+        expect(html).toContain('Reverse DNS confirmed');
+        expect(html).toContain(longPtr);
+        expect(html).toContain('Forward lookup');
+        expect(html).toContain('sm:hidden');
+    });
+
+    it('renders missing, mismatch, error, skipped, and partial labels', () => {
+        const missing = ipReversePage({
+            checked_at: checkedAt,
+            status: 'missing',
+            label: 'No reverse DNS (PTR) record',
+            detail: 'Some mailbox providers reject or spam-filter mail from IPs without matching reverse DNS.',
+        });
+        expect(missing).toContain('No reverse DNS (PTR) record');
+
+        const mismatch = ipReversePage({
+            checked_at: checkedAt,
+            status: 'mismatch',
+            label: 'Reverse DNS does not match this IP',
+            detail: 'Some mailbox providers reject or spam-filter mail from IPs without matching reverse DNS.',
+            ptr_lines: [
+                {
+                    name: 'mail.example.com',
+                    detail: 'mail.example.com resolves to 203.0.113.99, which does not match this IP.',
+                },
+            ],
+        });
+        expect(mismatch).toContain('Reverse DNS does not match this IP');
+        expect(mismatch).toContain('203.0.113.99');
+
+        const error = ipReversePage({
+            checked_at: checkedAt,
+            status: 'error',
+            label: "Couldn't check reverse DNS",
+            detail: "DNS lookup timed out. We'll retry on the next check, or choose Check now.",
+        });
+        expect(error).toContain('check reverse DNS');
+
+        const skipped = ipReversePage({
+            checked_at: checkedAt,
+            status: 'skipped',
+            label: 'Not checked: not a public sending IP',
+            detail: 'This is a private address. Monitor the public IP your mail actually leaves from.',
+        });
+        expect(skipped).toContain('Not checked: not a public sending IP');
+
+        const partial = ipReversePage({
+            checked_at: checkedAt,
+            status: 'partial_no_match',
+            label: 'No match in the first 10 PTR names',
+            detail: 'Only the first 10 PTR names were checked, and none resolves back to this IP.',
+            partial_summary: '1 more name was not checked.',
+            partial_unchecked_hint: 'The names under "We did not check" might still match this IP.',
+            partial_unchecked_names: ['b.example.com'],
+            truncated: true,
+        });
+        expect(partial).toContain('No match in the first 10 PTR names');
+        expect(partial).toContain('We did not check');
+        expect(partial).toContain('b.example.com');
+        expect(partial).toContain('might still match this IP');
+        expect(partial).toContain('1 more name was not checked.');
+        expect(partial).not.toContain('Check again after removing unused PTR records');
+        expect(partial).not.toContain('none resolves back to this IP. 1 more');
+    });
+});

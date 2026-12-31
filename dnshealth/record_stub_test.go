@@ -92,14 +92,27 @@ func (s *recordDNSStub) serveDNS(w dns.ResponseWriter, req *dns.Msg) {
 
 func startRecordDNSStub(t *testing.T, stub *recordDNSStub) string {
 	t.Helper()
-	udpConn, err := net.ListenUDP("udp", &net.UDPAddr{IP: net.IPv4(127, 0, 0, 1), Port: 0})
-	if err != nil {
-		t.Fatal(err)
-	}
-	port := udpConn.LocalAddr().(*net.UDPAddr).Port
-	tcpListener, err := net.ListenTCP("tcp", &net.TCPAddr{IP: net.IPv4(127, 0, 0, 1), Port: port})
-	if err != nil {
-		t.Fatal(err)
+	addr := &net.UDPAddr{IP: net.IPv4(127, 0, 0, 1), Port: 0}
+	var (
+		udpConn     *net.UDPConn
+		tcpListener *net.TCPListener
+		err         error
+	)
+	for attempt := 0; attempt < 8; attempt++ {
+		udpConn, err = net.ListenUDP("udp", addr)
+		if err != nil {
+			t.Fatal(err)
+		}
+		port := udpConn.LocalAddr().(*net.UDPAddr).Port
+		tcpListener, err = net.ListenTCP("tcp", &net.TCPAddr{IP: net.IPv4(127, 0, 0, 1), Port: port})
+		if err == nil {
+			break
+		}
+		_ = udpConn.Close()
+		udpConn = nil
+		if attempt == 7 {
+			t.Fatal(err)
+		}
 	}
 	handler := dns.HandlerFunc(stub.serveDNS)
 	udpSrv := &dns.Server{PacketConn: udpConn, Handler: handler}

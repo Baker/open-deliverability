@@ -37,6 +37,9 @@ func Store(r *web.Request) *web.Response {
 	if _, err := queue.Dispatch(r, jobs.CheckBlocklists{MonitoredIPID: &ip.ID}); err != nil {
 		return web.Fail(err)
 	}
-	inertia.Flash(r, "toast", "Blocklist check queued.")
+	if _, err := queue.Dispatch(r, jobs.CheckIPReverseDNS{MonitoredIPID: &ip.ID}); err != nil {
+		return web.Fail(err)
+	}
+	inertia.Flash(r, "toast", "Blocklist and reverse DNS checks queued.")
 	return web.RedirectRoute("monitored-ips.show", "monitored_ip", ip.ID)
 }
