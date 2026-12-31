@@ -167,6 +167,29 @@ describe('dns health display blocks', () => {
         ).toContain('redirect=');
     });
 
+    it('covers spf redirect loop fallbacks and hop without included_from', () => {
+        expect(spfExplanation({ status: 'permerror', reason: 'redirect_loop' })).toContain('redirect chain loops');
+        const html = renderToStaticMarkup(
+            <SpfChain
+                chain={{
+                    domain: 'solo.example',
+                    children: [{ domain: 'solo.example', error: 'redirect_loop' }],
+                }}
+            />,
+        );
+        expect(html).not.toContain('Problem at this hop in the include chain');
+        expect(
+            spfExplanation({
+                status: 'permerror',
+                reason: 'redirect_loop',
+                chain: {
+                    domain: 'x.example',
+                    children: [{ domain: 'x.example', error: 'redirect_loop' }],
+                },
+            }),
+        ).toContain('creates the cycle');
+    });
+
     it('covers spf include loop hop copy in chain', () => {
         const html = renderToStaticMarkup(
             <SpfCheckBlock
@@ -564,6 +587,17 @@ describe('dns health display blocks', () => {
         expect(dmarcExplanation({ status: 'error' })).toContain("Couldn't check DMARC");
         expect(dmarcExplanation({ status: 'mystery' })).toContain("isn't recognized");
         expect(dmarcExplanation({ status: 'invalid', reason: 'missing_p' })).toContain('p=none');
+        expect(dmarcExplanation({ status: 'invalid', reason: 'duplicate_p' })).toContain('only one p=');
+        expect(dmarcExplanation({ status: 'invalid', reason: 'duplicate_tag' })).toContain('at most once');
+        expect(dmarcExplanation({ status: 'invalid', reason: 'malformed' })).toContain('v=DMARC1');
+        expect(dmarcExplanation({ status: 'invalid', reason: 'unknown_syntax' })).toContain('valid DMARC');
+        expect(
+            dmarcExplanation({
+                status: 'ok',
+                parsed: { p: 'reject', pct: 100, adkim: 'r', aspf: 'r' },
+                warnings: ['partial_pct'],
+            }),
+        ).toContain('pct is below 100');
 
         const lastGood = renderToStaticMarkup(
             <DmarcCheckBlock
