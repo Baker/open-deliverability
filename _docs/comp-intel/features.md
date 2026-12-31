@@ -24,9 +24,9 @@ The seed page answers where the copy landed. GlockApps, MailGenius, Unspam, Mail
 
 Inbound Parse already posts HTML, headers, and authentication results. The app keeps a 2,000-character text preview and drops the HTML. Use what is already on the webhook:
 
-- Sending IP, reverse DNS, and HELO
+- Sending IP, reverse DNS, and HELO (partly: [#43](https://github.com/Baker/open-deliverability/pull/43))
 - ~~SPF and DKIM alignment with the From domain~~ ([#33](https://github.com/Baker/open-deliverability/pull/33))
-- List-Unsubscribe and List-Unsubscribe-Post
+- ~~List-Unsubscribe and List-Unsubscribe-Post~~ ([#47](https://github.com/Baker/open-deliverability/pull/47))
 - Message size, with a Gmail clipping warning around 102 KB
 - ~~Hosts extracted from links in the text and HTML~~ ([#40](https://github.com/Baker/open-deliverability/pull/40))
 
@@ -135,7 +135,7 @@ SpamSpike's idea without the Klaviyo lock-in: store Feedback-IDs from Postmaster
 ## Sequence
 
 1. Listing alerts. (partly: [#28](https://github.com/Baker/open-deliverability/pull/28))
-2. Make a seed test explain itself, including link checks. (partly: [#33](https://github.com/Baker/open-deliverability/pull/33), [#40](https://github.com/Baker/open-deliverability/pull/40), [#41](https://github.com/Baker/open-deliverability/pull/41))
+2. Make a seed test explain itself, including link checks. (partly: [#33](https://github.com/Baker/open-deliverability/pull/33), [#40](https://github.com/Baker/open-deliverability/pull/40), [#41](https://github.com/Baker/open-deliverability/pull/41), [#43](https://github.com/Baker/open-deliverability/pull/43), [#47](https://github.com/Baker/open-deliverability/pull/47))
 3. Watch DNS on monitored domains and PTR on IPs. (partly: [#39](https://github.com/Baker/open-deliverability/pull/39), [#42](https://github.com/Baker/open-deliverability/pull/42), [#44](https://github.com/Baker/open-deliverability/pull/44))
 4. Postmaster and SNDS.
 5. Share links, API, optional SpamAssassin.

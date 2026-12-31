@@ -105,7 +105,7 @@ We record where a copy landed. We do not report it the way the placement product
 | Weighted placement by list mix | None | Inbox Monster, GreenArrow, Validity | Missing |
 | Live placement as mail arrives | Poll until deadline | GMass | Partial |
 | Delivery time per inbox | IMAP internal date in metadata | Warmy | Partial |
-| Sending IP on the seed test | None | Warmy, GlockApps, AboutMy.email | Missing |
+| ~~Sending IP on the seed test~~ ([#43](https://github.com/Baker/open-deliverability/pull/43)) | None | Warmy, GlockApps, AboutMy.email | Missing |
 | Placement next to the sending IP | None | GlockApps IP analytics | Missing |
 | Mailbox age and type on the seed row | Provider and address | MailReach | Missing |
 | Corporate filter mailboxes | Only if the operator adds one | GreenArrow, GMass, Validity | Partial |
@@ -129,14 +129,14 @@ This is the widest gap. The seed page answers where the copy landed. The testers
 | DMARC policy tag, not only pass/fail | Pass/fail only | Unspam, Mailook, Sender Audit | Missing |
 | ~~DMARC alignment~~ ([#33](https://github.com/Baker/open-deliverability/pull/33)) | None | MailGenius, Unspam, Sender Audit | Missing |
 | BIMI record, certificate, image | None | MailGenius, Unspam, AboutMy.email, Sender Audit | Missing |
-| Sending IP | None | AboutMy.email, Warmy, GlockApps | Missing |
-| Reverse DNS and forward-confirm (partly: [#42](https://github.com/Baker/open-deliverability/pull/42)) | None | MailGenius, Unspam, Mailook, GlockApps, Folderly Lens | Missing |
+| ~~Sending IP~~ ([#43](https://github.com/Baker/open-deliverability/pull/43)) | None | AboutMy.email, Warmy, GlockApps | Missing |
+| ~~Reverse DNS and forward-confirm~~ ([#42](https://github.com/Baker/open-deliverability/pull/42), [#43](https://github.com/Baker/open-deliverability/pull/43)) | None | MailGenius, Unspam, Mailook, GlockApps, Folderly Lens | Missing |
 | HELO / EHLO and alignment with rDNS | None | MailGenius, Unspam, GlockApps | Missing |
 | SMTP session | None | AboutMy.email | Missing |
 | TLS on delivery | None | AboutMy.email, Sender Audit, Roundtrip | Missing |
 | IPv6 on delivery | None | AboutMy.email | Missing |
-| List-Unsubscribe | Headers stored, not checked | MailGenius, Unspam, Mailook, AboutMy.email, Sender Audit | Partial |
-| List-Unsubscribe-Post one-click | Headers stored, not checked | AboutMy.email, Sender Audit, Unspam | Partial |
+| ~~List-Unsubscribe~~ ([#47](https://github.com/Baker/open-deliverability/pull/47)) | Headers stored, not checked | MailGenius, Unspam, Mailook, AboutMy.email, Sender Audit | Partial |
+| ~~List-Unsubscribe-Post one-click~~ ([#47](https://github.com/Baker/open-deliverability/pull/47)) | Headers stored, not checked | AboutMy.email, Sender Audit, Unspam | Partial |
 | List-Id | Headers stored, not checked | AboutMy.email | Partial |
 | Body unsubscribe link | None | AboutMy.email | Missing |
 | Message size and Gmail 102 KB clipping | Size on the placement row | AboutMy.email, Roundtrip | Partial |
@@ -304,7 +304,7 @@ What each product has that we do not. A blank is not a claim that they lack it. 
 ## Gaps we should close, in order
 
 1. Listing and delist alerts. (partly: [#28](https://github.com/Baker/open-deliverability/pull/28))
-2. Seed test diagnosis: sending path, alignment, unsubscribe, size, links. (partly: [#33](https://github.com/Baker/open-deliverability/pull/33), [#40](https://github.com/Baker/open-deliverability/pull/40), [#41](https://github.com/Baker/open-deliverability/pull/41))
+2. Seed test diagnosis: sending path, alignment, unsubscribe, size, links. (partly: [#33](https://github.com/Baker/open-deliverability/pull/33), [#40](https://github.com/Baker/open-deliverability/pull/40), [#41](https://github.com/Baker/open-deliverability/pull/41), [#43](https://github.com/Baker/open-deliverability/pull/43), [#47](https://github.com/Baker/open-deliverability/pull/47))
 3. ~~Body-link blocklist pass.~~ ([#41](https://github.com/Baker/open-deliverability/pull/41))
 4. Domain DNS health and PTR. (partly: [#39](https://github.com/Baker/open-deliverability/pull/39), [#42](https://github.com/Baker/open-deliverability/pull/42), [#44](https://github.com/Baker/open-deliverability/pull/44))
 5. Placement rates, provider split, and a short trend. (partly: [#29](https://github.com/Baker/open-deliverability/pull/29))
