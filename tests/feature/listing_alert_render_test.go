@@ -86,16 +86,13 @@ func TestListingAlertDigestRenderWritesFixture(t *testing.T) {
 		"Confirmed delist",
 		"Every 30 minutes",
 		"Already listed when monitoring started",
-		"List-Unsubscribe",
 	} {
-		needle := snippet
-		hay := rendered.HTML
-		if snippet == "List-Unsubscribe" {
-			hay = rendered.Headers["List-Unsubscribe"]
+		if !strings.Contains(rendered.HTML, snippet) {
+			t.Fatalf("fixture HTML missing %q", snippet)
 		}
-		if !strings.Contains(hay, needle) {
-			t.Fatalf("fixture missing %q", snippet)
-		}
+	}
+	if !strings.Contains(rendered.Headers["List-Unsubscribe"], sample.SettingsURL) {
+		t.Fatalf("List-Unsubscribe header = %q", rendered.Headers["List-Unsubscribe"])
 	}
 	dir := filepath.Join("..", "..", ".github", "pr-assets", "m2")
 	if err := os.MkdirAll(dir, 0o755); err != nil {
