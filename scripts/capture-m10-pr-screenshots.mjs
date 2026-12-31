@@ -91,16 +91,22 @@ async function login(page, baseUrl) {
 }
 
 const expects = {
-    'before-parent': ['Mail servers found', 'SPF record found', 'v=spf1 -all'],
+    'before-parent': ['Mail servers found', 'SPF record found', 'v=spf1 -all', 'Not checked yet', 'DMARC policy'],
     'dmarc-ok-reject': ['DMARC enforced', 'Mail servers found', 'SPF record found', 'p=reject'],
     'dmarc-ok-quarantine': ['DMARC enforced', 'p=quarantine', 'Mail servers found'],
     'dmarc-ok-warn': ['pct is below 100', 'subdomain policy', 'Mail servers found', 'SPF record found'],
     'dmarc-none': ['Monitor only', 'p=none', 'Mail servers found'],
     'dmarc-missing': ['No DMARC record', '_dmarc', 'Mail servers found'],
-    'dmarc-multiple': ['More than one DMARC record', 'Mail servers found'],
+    'dmarc-multiple': ['More than one DMARC record', '2 DMARC records', 'Record 1', 'Record 2', 'Mail servers found'],
     'dmarc-invalid': ['Invalid pct value', 'Mail servers found'],
     'dmarc-error-last-good': ["Couldn't check DMARC", 'Last successful check', 'Mail servers found'],
     'dmarc-org-fallback': ['organizational domain', 'dmarc.test', 'Mail servers found'],
+    'dmarc-org-fallback-sp-none': [
+        'Not enforced for this subdomain',
+        'organizational domain',
+        'example.co.uk',
+        'Mail servers found',
+    ],
     'dmarc-stale': ['Stale', 'DMARC enforced', 'Mail servers found'],
 };
 
@@ -254,12 +260,6 @@ async function shot(page, baseUrl, domainId, domainName, outPath, sceneFile) {
     for (const needle of needles) {
         if (!body.includes(needle)) {
             throw new Error(`scene ${sceneFile} missing ${JSON.stringify(needle)} in:\n${body.slice(0, 1200)}`);
-        }
-    }
-    if (sceneFile === 'before-parent') {
-        const dmarcHeading = main.getByRole('heading', { name: 'DMARC policy' });
-        if ((await dmarcHeading.count()) > 0) {
-            throw new Error('before-parent must not show DMARC block');
         }
     }
     await expandPageForFullScreenshot(page);

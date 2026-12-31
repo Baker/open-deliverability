@@ -263,6 +263,13 @@ func main() {
 		stubDMARC(stub, "dmarc.test", "v=DMARC1; p=reject; rua=mailto:reports@dmarc.test")
 	}, freshAt)
 
+	add("dmarc-org-fallback-sp-none", "a.b.example.co.uk", func(stub *seedDNSStub) {
+		sub := "a.b.example.co.uk"
+		stubHealthyMXSPF(stub, sub)
+		stub.set(dmarcZone(sub), dns.TypeTXT, dnsReply{rcode: dns.RcodeNameError})
+		stubDMARC(stub, "example.co.uk", "v=DMARC1; p=reject; sp=none; rua=mailto:d@example.co.uk")
+	}, freshAt)
+
 	add("dmarc-stale", "dmarc-stale.example.com", func(stub *seedDNSStub) {
 		stubHealthyMXSPF(stub, "dmarc-stale.example.com")
 		stubDMARC(stub, "dmarc-stale.example.com", "v=DMARC1; p=reject; rua=mailto:reports@dmarc-stale.example.com")
