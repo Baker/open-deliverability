@@ -42,5 +42,28 @@ describe('LinkBlocklistsPanel', () => {
         );
         expect(listed).toContain('Listed on a blocklist');
         expect(listed).toContain('black');
+
+        const stacked = renderToStaticMarkup(
+            <LinkBlocklistsPanel
+                linkBlocklists={{
+                    recorded: true,
+                    state: 'ready',
+                    hosts: [
+                        {
+                            host: 'mix.example',
+                            status: 'incomplete',
+                            issues: [{ list_name: 'URIBL', category: 'timeout' }],
+                        },
+                        {
+                            host: 'clean.example',
+                            status: 'clean',
+                        },
+                    ],
+                }}
+            />,
+        );
+        expect(stacked).toContain('sm:hidden');
+        expect(stacked).toContain('timeout');
+        expect(stacked).toContain('No listings');
     });
 });
