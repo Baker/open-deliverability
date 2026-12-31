@@ -3,7 +3,11 @@ package actions
 import (
 	"context"
 	"fmt"
+	"log/slog"
+	"strings"
+	"time"
 
+	"go.laravel.com/config"
 	"go.laravel.com/date"
 	"go.laravel.com/db"
 	"go.laravel.com/mail"
@@ -13,7 +17,7 @@ import (
 	"app/models"
 )
 
-// NotifyListingEvents sends one digest email per team for unnotified listing events.
+// NotifyListingEvents sends digest emails for unnotified listing events.
 func NotifyListingEvents(ctx context.Context) error {
 	events, err := model.Query[models.ListingEvent]().
 		WhereNull("notified_at").
@@ -34,12 +38,21 @@ func NotifyListingEvents(ctx context.Context) error {
 	}
 
 	byTeam := make(map[int64][]models.ListingEvent)
+	var orphan []models.ListingEvent
 	for _, event := range events {
 		monitor, ok := monitors.lookup(event.TargetType, event.TargetID)
 		if !ok {
+			orphan = append(orphan, event)
 			continue
 		}
 		byTeam[monitor.teamID] = append(byTeam[monitor.teamID], event)
+	}
+
+	now := date.Now(ctx)
+	if len(orphan) > 0 {
+		if err := markSuppressed(ctx, orphan, now); err != nil {
+			return err
+		}
 	}
 
 	teamIDs := make([]int64, 0, len(byTeam))
@@ -58,67 +71,134 @@ func NotifyListingEvents(ctx context.Context) error {
 	for teamID, teamEvents := range byTeam {
 		team := teamByID[teamID]
 		if !team.ListingAlertEmails {
+			if err := markSuppressed(ctx, teamEvents, now); err != nil {
+				return err
+			}
 			continue
 		}
-		if err := notifyTeam(ctx, team, teamEvents, monitors); err != nil {
-			return err
+		if err := notifyTeam(ctx, team, teamEvents, monitors, now); err != nil {
+			slog.ErrorContext(ctx, "Listing alert notify failed for team.", "team_id", team.ID, "error", err)
 		}
 	}
 	return nil
 }
 
-func notifyTeam(ctx context.Context, team models.Team, events []models.ListingEvent, monitors monitorLookup) error {
-	mailable, suppressed, err := prepareTeamListingAlerts(ctx, events)
+func notifyTeam(ctx context.Context, team models.Team, events []models.ListingEvent, monitors monitorLookup, now time.Time) error {
+	listed, initial, delisted, send, suppress, deliveries, err := prepareTeamListingAlerts(ctx, events, monitors, now)
 	if err != nil {
 		return err
 	}
-	if len(mailable) == 0 && len(suppressed) == 0 {
+
+	if len(suppress) > 0 {
+		if err := markSuppressed(ctx, suppress, now); err != nil {
+			return err
+		}
+	}
+	if len(send) == 0 {
+		return nil
+	}
+
+	claimed, err := claimListingEvents(ctx, eventIDs(send), now)
+	if err != nil {
+		return err
+	}
+	if len(claimed) == 0 {
 		return nil
 	}
 
 	users, err := model.Query[models.User]().WhereEq("current_team_id", team.ID).Get(ctx)
 	if err != nil {
+		if relErr := releaseListingEventClaims(ctx, claimed); relErr != nil {
+			return relErr
+		}
 		return err
 	}
 
-	if len(mailable) > 0 && len(users) > 0 {
-		listed := filterEvents(mailable, models.ListingEventListed)
-		delisted := filterEvents(mailable, models.ListingEventDelisted)
-
-		listedLines, err := listingAlertLines(ctx, listed, monitors)
-		if err != nil {
-			return err
-		}
-		delistedLines, err := listingAlertLines(ctx, delisted, monitors)
-		if err != nil {
-			return err
-		}
-
-		mailableDigest := mails.ListingAlertDigest{
-			TeamName:      team.Name,
-			Listed:        listedLines,
-			Delisted:      delistedLines,
-			ListedCount:   len(listedLines),
-			DelistedCount: len(delistedLines),
-		}
-
-		recipients := make([]mail.Recipient, len(users))
-		for i := range users {
-			recipients[i] = users[i]
-		}
-		if err := mail.To(recipients...).Send(ctx, mailableDigest); err != nil {
-			return err
-		}
-	}
-
-	now := date.Now(ctx)
-	notify := append(eventIDs(mailable), eventIDs(suppressed)...)
-	if len(notify) == 0 {
+	// Teams with no members still clear the queue: there is nobody to email but stale
+	// unnotified rows would otherwise retry forever.
+	if len(users) == 0 {
 		return nil
 	}
-	_, err = db.Table("listing_events").
-		WhereIn("id", notify).
+
+	baseURL := strings.TrimRight(config.From(ctx).App.URL, "/")
+	digest := mails.ListingAlertDigest{
+		TeamName:     team.Name,
+		Listed:       listed,
+		Initial:      initial,
+		Delisted:     delisted,
+		DashboardURL: baseURL + "/dashboard",
+		SettingsURL:  baseURL + "/settings",
+	}
+	digest.ListedCount = len(listed) + len(initial)
+	digest.DelistedCount = len(delisted)
+
+	for _, user := range users {
+		if err := mail.To(user).Send(ctx, digest); err != nil {
+			if relErr := releaseListingEventClaims(ctx, claimed); relErr != nil {
+				return relErr
+			}
+			return err
+		}
+	}
+
+	if err := markDigestSent(ctx, claimed, now); err != nil {
+		return err
+	}
+	for _, plan := range deliveries {
+		if plan.recordState && plan.shouldSend {
+			if err := upsertListingAlertDelivery(ctx, plan.key, plan.lastState, now); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
+func claimListingEvents(ctx context.Context, ids []int64, now time.Time) ([]int64, error) {
+	claimed := make([]int64, 0, len(ids))
+	for _, id := range ids {
+		affected, err := db.Table("listing_events").
+			WhereEq("id", id).
+			WhereNull("notified_at").
+			Update(ctx, db.Values{"notified_at": now})
+		if err != nil {
+			return nil, err
+		}
+		if affected > 0 {
+			claimed = append(claimed, id)
+		}
+	}
+	return claimed, nil
+}
+
+func releaseListingEventClaims(ctx context.Context, ids []int64) error {
+	if len(ids) == 0 {
+		return nil
+	}
+	_, err := db.Table("listing_events").
+		WhereIn("id", ids).
+		Update(ctx, db.Values{"notified_at": nil, "digest_sent_at": nil})
+	return err
+}
+
+func markSuppressed(ctx context.Context, events []models.ListingEvent, now time.Time) error {
+	if len(events) == 0 {
+		return nil
+	}
+	_, err := db.Table("listing_events").
+		WhereIn("id", eventIDs(events)).
+		WhereNull("notified_at").
 		Update(ctx, db.Values{"notified_at": now})
+	return err
+}
+
+func markDigestSent(ctx context.Context, ids []int64, now time.Time) error {
+	if len(ids) == 0 {
+		return nil
+	}
+	_, err := db.Table("listing_events").
+		WhereIn("id", ids).
+		Update(ctx, db.Values{"digest_sent_at": now})
 	return err
 }
 

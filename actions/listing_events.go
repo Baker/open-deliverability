@@ -13,20 +13,16 @@ import (
 	"app/models"
 )
 
-var listingEventSyncFailOnce bool
-
-// SetListingEventSyncFailOnce makes the next SyncListingEvents call fail. Tests only.
-func SetListingEventSyncFailOnce() {
-	listingEventSyncFailOnce = true
-}
-
 // SyncListingEvents writes listed and delisted events for the blocklists that
 // were just checked. newChecks maps each blocklist ID to the check row created
-// on this sync. Source is decided from whether that new check confirmed the
-// transition, not from time gaps between checks.
+// on this sync.
 func SyncListingEvents(ctx context.Context, targetType string, targetID int64, newChecks map[int64]int64) error {
-	if listingEventSyncFailOnce {
-		listingEventSyncFailOnce = false
+	if listingSyncShouldFail(ctx) {
+		for blocklistID := range newChecks {
+			if err := markListingSyncPending(ctx, targetType, targetID, blocklistID); err != nil {
+				return err
+			}
+		}
 		return errors.New("listing event sync failed (test)")
 	}
 	if len(newChecks) == 0 {
@@ -35,6 +31,9 @@ func SyncListingEvents(ctx context.Context, targetType string, targetID int64, n
 	detectedAt := date.Now(ctx)
 	for blocklistID, newCheckID := range newChecks {
 		if err := syncBlocklistEvents(ctx, targetType, targetID, blocklistID, newCheckID, detectedAt); err != nil {
+			if markErr := markListingSyncPending(ctx, targetType, targetID, blocklistID); markErr != nil {
+				return errors.Join(err, markErr)
+			}
 			return err
 		}
 	}
@@ -43,6 +42,11 @@ func SyncListingEvents(ctx context.Context, targetType string, targetID int64, n
 
 func syncBlocklistEvents(ctx context.Context, targetType string, targetID, blocklistID, newCheckID int64, detectedAt time.Time) error {
 	return db.Transaction(ctx, func(ctx context.Context) error {
+		recovering, err := hasListingSyncPending(ctx, targetType, targetID, blocklistID)
+		if err != nil {
+			return err
+		}
+
 		checks, err := model.Query[models.BlocklistCheck]().
 			With("blocklist").
 			WhereEq("target_type", targetType).
@@ -68,24 +72,38 @@ func syncBlocklistEvents(ctx context.Context, targetType string, targetID, block
 
 		for _, listing := range openFull {
 			source := listedEventSource(checks, newCheckID, listing.StartedAt, beforeStarts, fullStarts)
+			source = recoverySource(source, recovering)
 			if err := insertListingEvent(ctx, targetType, targetID, blocklistID, models.ListingEventListed, source, listing.StartedAt, detectedAt); err != nil {
 				return err
 			}
 		}
 		for _, listing := range closedFull {
 			source := listedEventSource(checks, newCheckID, listing.StartedAt, beforeStarts, fullStarts)
+			source = recoverySource(source, recovering)
 			if err := insertListingEvent(ctx, targetType, targetID, blocklistID, models.ListingEventListed, source, listing.StartedAt, detectedAt); err != nil {
 				return err
 			}
 			if listing.EndedAt != nil {
 				source := delistedEventSource(*listing.EndedAt, closedBefore, closedFull)
+				source = recoverySource(source, recovering)
 				if err := insertListingEvent(ctx, targetType, targetID, blocklistID, models.ListingEventDelisted, source, *listing.EndedAt, detectedAt); err != nil {
 					return err
 				}
 			}
 		}
+
+		if recovering {
+			return clearListingSyncPending(ctx, targetType, targetID, blocklistID)
+		}
 		return nil
 	})
+}
+
+func recoverySource(source string, recovering bool) string {
+	if recovering && source == models.ListingEventSourceBackfill {
+		return models.ListingEventSourceRecovered
+	}
+	return source
 }
 
 func checksWithoutID(checks []models.BlocklistCheck, id int64) []models.BlocklistCheck {

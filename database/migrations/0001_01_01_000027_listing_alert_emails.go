@@ -3,6 +3,7 @@ package migrations
 import (
 	"context"
 
+	"go.laravel.com/db"
 	"go.laravel.com/schema"
 )
 
@@ -13,8 +14,39 @@ func listingAlertEmails(ctx context.Context) error {
 		return err
 	}
 
-	return schema.Alter(ctx, "listing_events", func(table *schema.Blueprint) {
+	if err := schema.Alter(ctx, "listing_events", func(table *schema.Blueprint) {
 		table.Timestamp("notified_at").Nullable()
+		table.Timestamp("digest_sent_at").Nullable()
 		table.Index("notified_at")
-	})
+		table.Index("digest_sent_at")
+	}); err != nil {
+		return err
+	}
+
+	if err := schema.Create(ctx, "listing_event_sync_pending", func(table *schema.Blueprint) {
+		table.String("target_type")
+		table.ForeignID("target_id")
+		table.ForeignID("blocklist_id").Constrained().CascadeOnDelete()
+		table.Timestamps()
+		table.Unique("target_type", "target_id", "blocklist_id")
+	}); err != nil {
+		return err
+	}
+
+	if err := schema.Create(ctx, "listing_alert_deliveries", func(table *schema.Blueprint) {
+		table.ID()
+		table.String("target_type")
+		table.ForeignID("target_id")
+		table.ForeignID("blocklist_id").Constrained().CascadeOnDelete()
+		table.String("last_state")
+		table.Timestamp("delivered_at")
+		table.Timestamps()
+		table.Unique("target_type", "target_id", "blocklist_id")
+		table.Index("delivered_at")
+	}); err != nil {
+		return err
+	}
+
+	_, err := db.From(ctx).ExecContext(ctx, `UPDATE listing_events SET notified_at = CURRENT_TIMESTAMP WHERE notified_at IS NULL`)
+	return err
 }
