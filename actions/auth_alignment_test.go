@@ -327,6 +327,38 @@ func TestAuthAlignmentDKIMWhyWhenNotAligned(t *testing.T) {
 	}
 }
 
+func TestAuthAlignmentDKIMWhyStrictIncludesExactMatch(t *testing.T) {
+	auth := map[string]any{
+		"dkim": map[string]any{
+			"details": []any{map[string]any{"domain": "other.co.uk", "valid": true}},
+		},
+		"dmarc": map[string]any{
+			"policy":         "none",
+			"spf_alignment":  "s",
+			"dkim_alignment": "s",
+		},
+	}
+	out := DiagnoseSeedAuthAlignment("ada@news.example.co.uk", auth, nil)
+	if !strings.Contains(out.DKIM[0].Why, "Strict alignment requires an exact match") {
+		t.Fatalf("why = %q", out.DKIM[0].Why)
+	}
+}
+
+func TestAuthAlignmentSPFWhyStrictIncludesExactMatch(t *testing.T) {
+	auth := map[string]any{
+		"spf": map[string]any{"result": "pass", "sender": "x@mail.other.co.uk"},
+		"dmarc": map[string]any{
+			"policy":        "none",
+			"spf_domain":    "mail.other.co.uk",
+			"spf_alignment": "s",
+		},
+	}
+	out := DiagnoseSeedAuthAlignment("ada@news.example.co.uk", auth, nil)
+	if !strings.Contains(out.SPF.Why, "MAIL FROM domain") || !strings.Contains(out.SPF.Why, "Strict alignment") {
+		t.Fatalf("why = %q", out.SPF.Why)
+	}
+}
+
 func TestAuthAlignmentSPFWhyWhenNotAligned(t *testing.T) {
 	auth := map[string]any{
 		"spf": map[string]any{"result": "pass", "sender": "x@mail.other.co.uk"},
@@ -338,6 +370,16 @@ func TestAuthAlignmentSPFWhyWhenNotAligned(t *testing.T) {
 	out := DiagnoseSeedAuthAlignment("ada@news.example.co.uk", auth, nil)
 	if out.SPF.Why == "" {
 		t.Fatal("expected spf why text")
+	}
+}
+
+func TestAuthAlignmentDMARCLookupFailedTemperror(t *testing.T) {
+	auth := map[string]any{
+		"dmarc": map[string]any{"result": "temperror"},
+	}
+	out := DiagnoseSeedAuthAlignment("ada@example.com", auth, nil)
+	if out.ComparisonBasis != dmarcLookupFailedLabel() {
+		t.Fatalf("basis = %q", out.ComparisonBasis)
 	}
 }
 
@@ -418,6 +460,57 @@ func TestAuthAlignmentDKIMFailedAndGoodRows(t *testing.T) {
 	}
 	if out.AuthenticatedAlign == nil || !out.AuthenticatedAlign.DKIM {
 		t.Fatal("expected dkim authenticated alignment from good signature")
+	}
+}
+
+func TestMatchDKIMSelectorEdgeCases(t *testing.T) {
+	t.Parallel()
+	if matchDKIMSelector("example.com", map[string][]string{"example.com": {}}) != "unknown" {
+		t.Fatal("empty selector list should be unknown")
+	}
+	if matchDKIMSelector("example.com", map[string][]string{"example.com": {"a", "b"}}) != "unknown" {
+		t.Fatal("ambiguous selectors should be unknown")
+	}
+	if got := matchDKIMSelector("example.com", map[string][]string{"example.com": {"", "x"}}); got != "x" {
+		t.Fatalf("unique non-empty selector = %q", got)
+	}
+}
+
+func TestAuthAlignmentAlignmentBetweenUnknownMode(t *testing.T) {
+	if alignmentBetween("a.com", "b.com", AlignmentUnknown) != AlignUnknown {
+		t.Fatal("unknown mode")
+	}
+}
+
+func TestAuthAlignmentDMARCNoneWithTopLevelErrorLookupFailed(t *testing.T) {
+	auth := map[string]any{
+		"dmarc": map[string]any{
+			"result": "none",
+			"error":  "dns timeout",
+			"policy": "none",
+		},
+	}
+	out := DiagnoseSeedAuthAlignment("ada@example.com", auth, nil)
+	if out.ComparisonBasis != dmarcLookupFailedLabel() {
+		t.Fatalf("basis = %q", out.ComparisonBasis)
+	}
+}
+
+func TestAuthAlignmentDMARCStrictAlignmentModes(t *testing.T) {
+	auth := map[string]any{
+		"dmarc": map[string]any{
+			"policy":         "reject",
+			"spf_alignment":  "s",
+			"dkim_alignment": "S",
+		},
+		"spf": map[string]any{"sender": "bounce@other.com", "result": "pass"},
+	}
+	out := DiagnoseSeedAuthAlignment("ada@example.com", auth, nil)
+	if out.ComparisonBasis != "DMARC policy (SPF strict, DKIM strict)" {
+		t.Fatalf("basis = %q", out.ComparisonBasis)
+	}
+	if out.SPF.Aligned != AlignNotAligned {
+		t.Fatalf("spf alignment = %s", out.SPF.Aligned)
 	}
 }
 

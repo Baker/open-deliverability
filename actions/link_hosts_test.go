@@ -117,6 +117,49 @@ func TestDiagnosticsJSONNeverStoresPathsOrQueries(t *testing.T) {
 	}
 }
 
+func TestTruncateUTF8BytesRespectsRuneBoundary(t *testing.T) {
+	t.Parallel()
+	// 3 bytes per 日; cut at 4 should back up to 3, not split a rune.
+	s := strings.Repeat("日", 3)
+	out := truncateUTF8Bytes(s, 4)
+	if len(out) != 3 || out != "日" {
+		t.Fatalf("len = %d, out = %q", len(out), out)
+	}
+}
+
+func TestLinkHostRejectsBareRelativeSegment(t *testing.T) {
+	t.Parallel()
+	got := ExtractSeedLinkHosts("a@example.com", "see //not-a-host/path", "")
+	if len(got.Hosts) != 0 {
+		t.Fatalf("hosts %#v", got.Hosts)
+	}
+}
+
+func TestLinkHostIPv6PublicStored(t *testing.T) {
+	t.Parallel()
+	got := ExtractSeedLinkHosts("a@example.com", "", `<a href="https://[2001:db8::1]/x">`)
+	if len(got.Hosts) != 1 || !got.Hosts[0].IsIP || got.Hosts[0].Host != "2001:db8::1" {
+		t.Fatalf("hosts %#v", got.Hosts)
+	}
+}
+
+func TestLinkHostAreaTagAndProtocolRelative(t *testing.T) {
+	t.Parallel()
+	html := `<area href="//cdn.example.com/x"><a href="ftp://files.example.com/y">z</a>`
+	got := ExtractSeedLinkHosts("a@example.com", "", html)
+	if len(got.Hosts) != 1 || got.Hosts[0].Host != "cdn.example.com" {
+		t.Fatalf("hosts %#v", got.Hosts)
+	}
+}
+
+func TestLinkHostRejectsBareHostnameWithoutScheme(t *testing.T) {
+	t.Parallel()
+	got := ExtractSeedLinkHosts("a@example.com", "visit example.com/path", "")
+	if len(got.Hosts) != 0 {
+		t.Fatalf("bare host: %#v", got.Hosts)
+	}
+}
+
 func TestPresentSeedLinkHostsStates(t *testing.T) {
 	t.Parallel()
 	if got := PresentSeedLinkHosts(nil); got["recorded"] != false {
