@@ -3,6 +3,7 @@ import type { ReactNode } from 'react';
 
 import { pageLayout } from '../../components/Layout';
 import { AuthAlignmentPanel, type SeedAuthAlignmentData } from '../../components/AuthAlignment';
+import { UnsubscribeCheckPanel, type SeedUnsubscribeCheckData } from '../../components/UnsubscribeCheck';
 import {
     PlacementSummaryPanel,
     ProviderPlacementTable,
@@ -51,9 +52,10 @@ type Props = {
     placements: Placement[];
     placement_summary: SeedTestPlacementSummary;
     auth_alignment: SeedAuthAlignmentData;
+    unsubscribe_check: SeedUnsubscribeCheckData;
 };
 
-export default function Show({ test, placements, placement_summary, auth_alignment }: Props) {
+export default function Show({ test, placements, placement_summary, auth_alignment, unsubscribe_check }: Props) {
     const auth = test.authentication_results ?? {};
     const showTestStatus = !(placement_summary.overall.provisional && test.status === 'complete');
 
@@ -91,6 +93,7 @@ export default function Show({ test, placements, placement_summary, auth_alignme
                     <Auth label="DMARC" value={authValue(auth.dmarc)} />
                 </dl>
                 <AuthAlignmentPanel alignment={auth_alignment} />
+                <UnsubscribeCheckPanel check={unsubscribe_check} />
                 {test.text_preview && (
                     <p className="mt-4 text-sm whitespace-pre-wrap text-stone-700 dark:text-stone-300">
                         {test.text_preview}
