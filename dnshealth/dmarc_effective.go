@@ -72,6 +72,7 @@ func dmarcParsedFromRecord(rec *dmarc.Record, raw string) (*models.DNSHealthDMAR
 	if rec == nil {
 		return nil, nil
 	}
+	decoded := dmarcDecodeTXTEscapes(raw)
 	pct := 100
 	pctDefault := true
 	if rec.Percent != nil {
@@ -80,15 +81,15 @@ func dmarcParsedFromRecord(rec *dmarc.Record, raw string) (*models.DNSHealthDMAR
 	}
 	adkim := string(rec.DKIMAlignment)
 	aspf := string(rec.SPFAlignment)
-	adkimDefault := !dmarcTagPresent(raw, "adkim")
-	aspfDefault := !dmarcTagPresent(raw, "aspf")
+	adkimDefault := !dmarcTagPresent(decoded, "adkim")
+	aspfDefault := !dmarcTagPresent(decoded, "aspf")
 	if adkimDefault && adkim == "" {
 		adkim = "r"
 	}
 	if aspfDefault && aspf == "" {
 		aspf = "r"
 	}
-	pImplicit := !dmarcTagPresent(raw, "p")
+	pImplicit := !dmarcTagPresent(decoded, "p")
 	parsed := &models.DNSHealthDMARCParsed{
 		P:            string(rec.Policy),
 		PImplicit:    pImplicit,

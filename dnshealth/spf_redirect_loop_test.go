@@ -47,15 +47,32 @@ func assertCheckSPFFast(t *testing.T, domain string) models.DNSHealthSPF {
 
 func TestCheckSPFSelfRedirectLoop(t *testing.T) {
 	got := assertCheckSPFFast(t, "selfredir.example")
-	if got.Status != models.SPFStatusPermError || got.Reason != models.SPFPermReasonIncludeLoop {
+	if got.Status != models.SPFStatusPermError || got.Reason != models.SPFPermReasonRedirectLoop {
 		t.Fatalf("got = %+v", got)
 	}
 }
 
 func TestCheckSPFTwoHopRedirectLoop(t *testing.T) {
 	got := assertCheckSPFFast(t, "loopab.a.example")
-	if got.Status != models.SPFStatusPermError || got.Reason != models.SPFPermReasonIncludeLoop {
-		t.Fatalf("got = %+v", got)
+	if got.Status != models.SPFStatusPermError || got.Reason != models.SPFPermReasonRedirectLoop {
+		t.Fatalf("got = %#v", got)
+	}
+	var loopHop *models.DNSHealthSPFNode
+	var walk func(*models.DNSHealthSPFNode)
+	walk = func(n *models.DNSHealthSPFNode) {
+		if n == nil {
+			return
+		}
+		if n.Error == models.SPFPermReasonRedirectLoop {
+			loopHop = n
+		}
+		for i := range n.Children {
+			walk(&n.Children[i])
+		}
+	}
+	walk(got.Chain)
+	if loopHop == nil || loopHop.IncludedFrom != "loopab.b.example" || loopHop.Domain != "loopab.a.example" {
+		t.Fatalf("loop hop = %#v chain=%#v", loopHop, got.Chain)
 	}
 }
 

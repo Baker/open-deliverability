@@ -131,6 +131,7 @@ const spfPermReasonLabels: Record<string, string> = {
     too_many_void_lookups: 'Too many void DNS lookups',
     too_many_mx_names: 'Too many MX hostnames',
     include_loop: 'SPF include loop',
+    redirect_loop: 'SPF redirect loop',
     include_no_spf: 'Included domain has no SPF',
 };
 
@@ -382,6 +383,8 @@ export function spfExplanation(spf: DNSHealthSPF): string | null {
                 return spfIncludeNoSpfCopy(spf.chain);
             case 'include_loop':
                 return spfIncludeLoopCopy(spf.chain);
+            case 'redirect_loop':
+                return spfRedirectLoopCopy(spf.chain);
             default:
                 return lookupLine;
         }
@@ -416,6 +419,17 @@ function spfIncludeLoopCopy(chain?: DNSHealthSPFNode): string | null {
         return `${hop.included_from} includes ${hop.domain}, which points back in a loop. Remove that include.`;
     }
     return `${hop.domain} points back in an include loop. Remove the include that creates the cycle.`;
+}
+
+function spfRedirectLoopCopy(chain?: DNSHealthSPFNode): string | null {
+    const hop = findSpfChainHop(chain, 'redirect_loop');
+    if (!hop) {
+        return 'This SPF redirect chain loops. Change or remove the redirect= that points back.';
+    }
+    if (hop.included_from) {
+        return `SPF redirect loop: ${hop.included_from} redirects back to ${hop.domain}. Change or remove the redirect= on ${hop.included_from}.`;
+    }
+    return `SPF redirect loop: ${hop.domain} points back. Change or remove the redirect= that creates the cycle.`;
 }
 
 function findSpfChainHop(node: DNSHealthSPFNode | undefined, error: string): DNSHealthSPFNode | null {
@@ -512,7 +526,15 @@ function SpfChainNode({
                     {node.included_from} includes {node.domain}, which points back in a loop.
                 </p>
             )}
-            {node.error && node.error !== 'include_no_spf' && node.error !== 'include_loop' && (
+            {node.error === 'redirect_loop' && node.included_from && (
+                <p className="text-sm text-amber-800 dark:text-amber-200">
+                    SPF redirect loop: {node.included_from} redirects back to {node.domain}.
+                </p>
+            )}
+            {node.error &&
+                node.error !== 'include_no_spf' &&
+                node.error !== 'include_loop' &&
+                node.error !== 'redirect_loop' && (
                 <p className="text-sm text-red-700 dark:text-red-300">Problem at this hop in the include chain.</p>
             )}
             {node.children && node.children.length > 0 && (
@@ -882,10 +904,14 @@ export function dmarcExplanation(dmarc: DNSHealthDMARC): string | null {
         return 'No DMARC record. Publish a TXT record at _dmarc.<domain>, starting with v=DMARC1; p=none; rua=mailto:...';
     }
     if (dmarc.status === 'subdomain_not_enforced' && dmarc.parsed) {
-        const spVal = dmarc.parsed.sp ?? 'none';
         const org = dmarc.lookup_host ?? 'the organizational domain';
+        const parsed = dmarc.parsed;
+        const inheritsOrgP = parsed.sp_default && parsed.effective_from === 'p';
+        const lead = inheritsOrgP
+            ? `The organizational record has no sp, so p=${parsed.p} applies to this subdomain.`
+            : `The organizational record sets sp=${parsed.sp ?? 'none'}, so receivers don't block spoofed mail for this subdomain.`;
         return join([
-            `The organizational record sets sp=${spVal}, so receivers don't block spoofed mail for this subdomain.`,
+            lead,
             `To protect it, set sp=quarantine or sp=reject on ${org}, or publish a DMARC record at this subdomain.`,
         ]);
     }

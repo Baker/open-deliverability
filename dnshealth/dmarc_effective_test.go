@@ -81,6 +81,60 @@ func TestParseDMARCSPTagCaseInsensitive(t *testing.T) {
 	}
 }
 
+func TestCheckDMARCWrongVersionValueMissing(t *testing.T) {
+	stub := &recordDNSStub{}
+	server := startRecordDNSStub(t, stub)
+	t.Setenv("DNSBL_NAMESERVER", server)
+	domain := "wrongv.dmarc.test"
+	stub.set(dmarcZone(domain), dns.TypeTXT, dmarcTXT(dmarcZone(domain), "v=dmarc1; p=reject"))
+	stub.set(dmarcZone("dmarc.test"), dns.TypeTXT, dnsReply{rcode: dns.RcodeNameError})
+	got := CheckDMARC(context.Background(), dnsbl.RecordNet{}, domain)
+	if got.Status != models.DMARCStatusMissing {
+		t.Fatalf("got %#v", got)
+	}
+}
+
+func TestCheckDMARCWrongVersionSubdomainFallsBackToOrg(t *testing.T) {
+	stub := &recordDNSStub{}
+	server := startRecordDNSStub(t, stub)
+	t.Setenv("DNSBL_NAMESERVER", server)
+	sub := "mail.sub.wrongv.test"
+	stub.set(dmarcZone(sub), dns.TypeTXT, dmarcTXT(dmarcZone(sub), "v=dmarc1; p=reject"))
+	stub.set(dmarcZone("wrongv.test"), dns.TypeTXT, dmarcTXT(dmarcZone("wrongv.test"), "V=DMARC1; p=reject; rua=mailto:d@wrongv.test"))
+	got := CheckDMARC(context.Background(), dnsbl.RecordNet{}, sub)
+	if got.Status != models.DMARCStatusOK || got.LookupSource != models.DMARCSourceOrganizational {
+		t.Fatalf("got %#v", got)
+	}
+}
+
+func TestCheckDMARCOrgFallbackInheritsPNoneSubdomainNotEnforced(t *testing.T) {
+	stub := &recordDNSStub{}
+	server := startRecordDNSStub(t, stub)
+	t.Setenv("DNSBL_NAMESERVER", server)
+	sub := "mail.noneorg.dmarc.test"
+	stub.set(dmarcZone(sub), dns.TypeTXT, dnsReply{rcode: dns.RcodeNameError})
+	stub.set(dmarcZone("dmarc.test"), dns.TypeTXT, dmarcTXT(dmarcZone("dmarc.test"), "v=DMARC1; p=none; rua=mailto:d@dmarc.test"))
+	got := CheckDMARC(context.Background(), dnsbl.RecordNet{}, sub)
+	if got.Status != models.DMARCStatusSubdomainNotEnforced || got.Parsed == nil {
+		t.Fatalf("got %#v", got)
+	}
+	if !got.Parsed.SPDefault || got.Parsed.EffectiveFrom != "p" || got.Parsed.EffectiveP != "none" {
+		t.Fatalf("parsed %#v", got.Parsed)
+	}
+}
+
+func TestDmarcParsedFromRecordTabBeforeTag(t *testing.T) {
+	raw := `v=DMARC1;\009p=none`
+	rec, reason := ParseDMARCRecord(raw)
+	if reason != "" || rec == nil {
+		t.Fatalf("rec=%#v reason=%q", rec, reason)
+	}
+	parsed, _ := dmarcParsedFromRecord(rec, raw)
+	if parsed == nil || parsed.PImplicit || parsed.P != "none" {
+		t.Fatalf("parsed=%#v", parsed)
+	}
+}
+
 func TestDmarcParsedExplicitAlignmentNotDefault(t *testing.T) {
 	rec, _ := ParseDMARCRecord("v=DMARC1; p=none; adkim=r; aspf=r")
 	parsed, _ := dmarcParsedFromRecord(rec, "v=DMARC1; p=none; adkim=r; aspf=r")

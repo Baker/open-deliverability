@@ -120,6 +120,7 @@ const (
 	SPFPermReasonTooManyVoid    = "too_many_void_lookups"
 	SPFPermReasonTooManyMXNames = "too_many_mx_names"
 	SPFPermReasonIncludeLoop    = "include_loop"
+	SPFPermReasonRedirectLoop   = "redirect_loop"
 	SPFPermReasonIncludeNoSPF   = "include_no_spf"
 
 	SPFWarnPlusAll         = "plus_all"
@@ -231,7 +232,7 @@ func mxReasonSafeForClient(reason string) bool {
 func spfReasonSafeForClient(reason string) bool {
 	switch reason {
 	case SPFPermReasonMultiple, SPFPermReasonSyntax, SPFPermReasonTooManyLookups, SPFPermReasonTooManyVoid,
-		SPFPermReasonTooManyMXNames, SPFPermReasonIncludeLoop, SPFPermReasonIncludeNoSPF:
+		SPFPermReasonTooManyMXNames, SPFPermReasonIncludeLoop, SPFPermReasonRedirectLoop, SPFPermReasonIncludeNoSPF:
 		return true
 	default:
 		return false

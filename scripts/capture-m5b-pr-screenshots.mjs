@@ -100,6 +100,7 @@ const expects = {
     'spf-void-lookups': ['3 void DNS lookup'],
     'spf-include-no-spf': ['Included domain has no SPF', 'has no SPF record', 'nosp.example'],
     'spf-include-loop': ['include loop', 'points back in a loop'],
+    'spf-redirect-loop': ['SPF redirect loop', 'redirects back', 'redirect='],
     'spf-macro': ['Not evaluated without a sender IP'],
     'spf-plus-all': ['Allows any sender (+all)', '+all lets any server'],
     'spf-question-all': ['Permissive ?all', '?all is unusually permissive'],
@@ -127,6 +128,7 @@ const longChainScenes = new Set([
     'spf-error-last-good',
     'spf-nested-include',
     'spf-include-loop',
+    'spf-redirect-loop',
     'spf-deep-nesting',
     'spf-mx-heavy',
     'spf-too-many-mx-names',
@@ -312,7 +314,8 @@ async function shot(page, baseUrl, domainId, domainName, outPath, sceneFile, wid
 }
 
 async function main() {
-    const scenes = loadScenes();
+    const sceneOnly = process.env.SCENE_ONLY;
+    const scenes = loadScenes().filter((s) => !sceneOnly || s.file === sceneOnly);
     const latest = readLatest();
     const dbPath = latest.database;
     const baseUrl = latest.url;

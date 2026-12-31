@@ -36,6 +36,35 @@ func dmarcDecodeTXTEscapes(s string) string {
 
 func isDecDigit(b byte) bool { return b >= '0' && b <= '9' }
 
+func dmarcKnownTag(name string) bool {
+	switch name {
+	case "v", "p", "sp", "pct", "rua", "ruf", "fo", "rf", "ri", "adkim", "aspf":
+		return true
+	default:
+		return false
+	}
+}
+
+// dmarcRecordHasValidVersion reports whether raw TXT contains v=DMARC1 with the
+// value exactly DMARC1 (RFC 7489 §6.3). The tag name is matched case-insensitively.
+func dmarcRecordHasValidVersion(raw string) bool {
+	decoded := dmarcDecodeTXTEscapes(strings.TrimSpace(raw))
+	for _, part := range strings.Split(decoded, ";") {
+		part = strings.TrimSpace(part)
+		if part == "" {
+			continue
+		}
+		name, val, ok := strings.Cut(part, "=")
+		if !ok {
+			continue
+		}
+		if strings.EqualFold(strings.TrimSpace(name), "v") {
+			return strings.TrimSpace(val) == "DMARC1"
+		}
+	}
+	return false
+}
+
 func dmarcDuplicateTagReason(s string) string {
 	seen := map[string]bool{}
 	for _, part := range strings.Split(s, ";") {
@@ -55,7 +84,10 @@ func dmarcDuplicateTagReason(s string) string {
 			if name == "p" {
 				return models.DMARCInvalidReasonDuplicateP
 			}
-			return models.DMARCInvalidReasonDuplicateTag
+			if dmarcKnownTag(name) {
+				return models.DMARCInvalidReasonDuplicateTag
+			}
+			continue
 		}
 		seen[name] = true
 	}
@@ -85,10 +117,11 @@ func dmarcNormalizeForParse(s string) string {
 func dmarcNormalizeTagValue(name, val string) string {
 	switch name {
 	case "v":
-		if strings.EqualFold(strings.TrimSpace(val), "DMARC1") {
+		val = strings.TrimSpace(val)
+		if val == "DMARC1" {
 			return "DMARC1"
 		}
-		return strings.ToLower(val)
+		return val
 	case "p", "sp":
 		return strings.ToLower(val)
 	case "adkim", "aspf":

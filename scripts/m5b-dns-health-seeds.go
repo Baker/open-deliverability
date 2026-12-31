@@ -351,6 +351,14 @@ func main() {
 			},
 		},
 		{
+			file:   "spf-redirect-loop",
+			domain: "spf-redir-loop.example.com",
+			setup: func(stub *seedDNSStub) {
+				stub.set(zone("spf-redir-loop.example.com"), dns.TypeTXT, txt("spf-redir-loop.example.com", "v=spf1 redirect=peer.spf-redir-loop.example.com"))
+				stub.set(zone("peer.spf-redir-loop.example.com"), dns.TypeTXT, txt("peer.spf-redir-loop.example.com", "v=spf1 redirect=spf-redir-loop.example.com"))
+			},
+		},
+		{
 			file:   "spf-macro",
 			domain: "spf-macro.example.com",
 			setup: func(stub *seedDNSStub) {

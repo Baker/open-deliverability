@@ -58,6 +58,29 @@ func TestDMARCParseTabEscape(t *testing.T) {
 	}
 }
 
+func TestDMARCRecordsFromTXTVersionValueCaseSensitive(t *testing.T) {
+	if got := dmarcRecordsFromTXT([]string{"v=dmarc1; p=reject"}); len(got) != 0 {
+		t.Fatalf("got %v, want no DMARC candidates", got)
+	}
+	if got := dmarcRecordsFromTXT([]string{"V=DMARC1; p=reject"}); len(got) != 1 {
+		t.Fatalf("got %v, want one candidate", got)
+	}
+}
+
+func TestDMARCParseRejectsLowercaseVersionValue(t *testing.T) {
+	_, reason := ParseDMARCRecord("v=dmarc1; p=reject")
+	if reason == "" {
+		t.Fatal("expected parse failure for v=dmarc1")
+	}
+}
+
+func TestDMARCParseDuplicateUnknownTagsAllowed(t *testing.T) {
+	rec, reason := ParseDMARCRecord("v=DMARC1; p=none; zz=1; zz=2")
+	if reason != "" || rec == nil || string(rec.Policy) != "none" {
+		t.Fatalf("rec=%#v reason=%q", rec, reason)
+	}
+}
+
 func TestDMARCPrepareKeepsDisplayRecord(t *testing.T) {
 	raw := "V=DMARC1; P=REJECT"
 	rec, reason := ParseDMARCRecord(raw)

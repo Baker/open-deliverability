@@ -120,6 +120,53 @@ describe('dns health display blocks', () => {
         expect(invalidNull).toContain('null MX must use priority 0');
     });
 
+    it('covers spf redirect loop hop copy in chain', () => {
+        const html = renderToStaticMarkup(
+            <SpfCheckBlock
+                spf={{
+                    status: 'permerror',
+                    reason: 'redirect_loop',
+                    chain: {
+                        domain: 'a.example',
+                        children: [
+                            {
+                                domain: 'b.example',
+                                included_from: 'a.example',
+                                children: [
+                                    {
+                                        domain: 'a.example',
+                                        included_from: 'b.example',
+                                        error: 'redirect_loop',
+                                    },
+                                ],
+                            },
+                        ],
+                    },
+                }}
+            />,
+        );
+        expect(html).toContain('SPF redirect loop');
+        expect(html).toContain('b.example redirects back to a.example');
+        expect(html).toContain('redirect=');
+        expect(html).not.toContain('Remove that include');
+        expect(
+            spfExplanation({
+                status: 'permerror',
+                reason: 'redirect_loop',
+                chain: {
+                    domain: 'a.example',
+                    children: [
+                        {
+                            domain: 'a.example',
+                            included_from: 'b.example',
+                            error: 'redirect_loop',
+                        },
+                    ],
+                },
+            }),
+        ).toContain('redirect=');
+    });
+
     it('covers spf include loop hop copy in chain', () => {
         const html = renderToStaticMarkup(
             <SpfCheckBlock
@@ -310,6 +357,7 @@ describe('dns health display blocks', () => {
         for (const [reason, label] of [
             ['include_no_spf', 'Included domain has no SPF'],
             ['include_loop', 'SPF include loop'],
+            ['redirect_loop', 'SPF redirect loop'],
             ['too_many_mx_names', 'Too many MX hostnames'],
         ] as const) {
             expect(spfBadgeLabel({ status: 'permerror', reason })).toBe(label);
@@ -608,6 +656,34 @@ describe('dns health display blocks', () => {
                 parsed: { p: 'reject', sp: 'none', pct: 100, adkim: 'r', aspf: 'r' },
             }),
         ).toContain('To protect it, set sp=quarantine or sp=reject on example.co.uk');
+        expect(
+            dmarcExplanation({
+                status: 'subdomain_not_enforced',
+                lookup_host: 'example.co.uk',
+                parsed: {
+                    p: 'reject',
+                    sp: 'none',
+                    effective_from: 'sp',
+                    pct: 100,
+                    adkim: 'r',
+                    aspf: 'r',
+                },
+            }),
+        ).toContain("sets sp=none, so receivers don't block spoofed mail");
+        expect(
+            dmarcExplanation({
+                status: 'subdomain_not_enforced',
+                lookup_host: 'noneorg.example',
+                parsed: {
+                    p: 'none',
+                    sp_default: true,
+                    effective_from: 'p',
+                    pct: 100,
+                    adkim: 'r',
+                    aspf: 'r',
+                },
+            }),
+        ).toContain('The organizational record has no sp, so p=none applies to this subdomain');
 
         const orgSpQuarantine = renderToStaticMarkup(
             <DmarcCheckBlock

@@ -13,8 +13,6 @@ import (
 	"github.com/emersion/go-msgauth/dmarc"
 )
 
-const dmarcVersionPrefix = "v=DMARC1"
-
 func CheckDMARC(ctx context.Context, lookup dnsbl.RecordLookup, domain string) models.DNSHealthDMARC {
 	domain = strings.TrimSuffix(strings.TrimSpace(domain), ".")
 	if domain == "" {
@@ -119,7 +117,7 @@ func dmarcRecordsFromTXT(txts []string) []string {
 	var out []string
 	for _, raw := range txts {
 		s := strings.TrimSpace(raw)
-		if len(s) >= len(dmarcVersionPrefix) && strings.EqualFold(s[:len(dmarcVersionPrefix)], dmarcVersionPrefix) {
+		if dmarcRecordHasValidVersion(s) {
 			out = append(out, s)
 		}
 	}

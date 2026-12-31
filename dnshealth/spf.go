@@ -430,7 +430,7 @@ func spfRedirectKey(domain string) string {
 
 func (eval *spfEvalCtx) markRedirectLoop() {
 	if eval.permError == "" {
-		eval.permError = models.SPFPermReasonIncludeLoop
+		eval.permError = models.SPFPermReasonRedirectLoop
 	}
 }
 
@@ -602,7 +602,7 @@ func (e *spfEvalCtx) buildChain(ctx context.Context, domain, record string, term
 				continue
 			}
 			childDomain := strings.TrimSuffix(t.value, ".")
-			child := e.expandInclude(ctx, childDomain, domain, seen, depth+1)
+			child := e.expandInclude(ctx, childDomain, domain, seen, depth+1, spfModifierRedirect)
 			if child != nil {
 				e.stampIncludeHop(node, child, before)
 				if child.Error != "" {
@@ -622,7 +622,7 @@ func (e *spfEvalCtx) buildChain(ctx context.Context, domain, record string, term
 				continue
 			}
 			childDomain := strings.TrimSuffix(t.value, ".")
-			child := e.expandInclude(ctx, childDomain, domain, seen, depth+1)
+			child := e.expandInclude(ctx, childDomain, domain, seen, depth+1, spfMechanismInclude)
 			if child != nil {
 				e.stampIncludeHop(node, child, before)
 				if child.Error != "" {
@@ -697,16 +697,20 @@ func (e *spfEvalCtx) buildChain(ctx context.Context, domain, record string, term
 	return node
 }
 
-func (e *spfEvalCtx) expandInclude(ctx context.Context, domain, parentDomain string, seen map[string]bool, depth int) *models.DNSHealthSPFNode {
+func (e *spfEvalCtx) expandInclude(ctx context.Context, domain, parentDomain string, seen map[string]bool, depth int, hop string) *models.DNSHealthSPFNode {
 	key := strings.ToLower(domain)
 	if seen[key] {
+		loopErr := models.SPFPermReasonIncludeLoop
+		if hop == spfModifierRedirect {
+			loopErr = models.SPFPermReasonRedirectLoop
+		}
 		node := &models.DNSHealthSPFNode{
 			Domain:       domain,
 			IncludedFrom: parentDomain,
-			Error:        models.SPFPermReasonIncludeLoop,
+			Error:        loopErr,
 		}
 		if e.permError == "" {
-			e.permError = models.SPFPermReasonIncludeLoop
+			e.permError = loopErr
 		}
 		return node
 	}
