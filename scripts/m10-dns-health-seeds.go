@@ -236,6 +236,18 @@ func main() {
 		})
 	}, freshAt)
 
+	add("dmarc-txt-order", "dmarc-order.example.com", func(stub *seedDNSStub) {
+		stubHealthyMXSPF(stub, "dmarc-order.example.com")
+		z := dmarcZone("dmarc-order.example.com")
+		stub.set(z, dns.TypeTXT, dnsReply{
+			rcode: dns.RcodeSuccess,
+			answers: []dns.RR{
+				&dns.TXT{Hdr: dns.RR_Header{Name: z, Rrtype: dns.TypeTXT, Class: dns.ClassINET}, Txt: []string{"v=DMARC1; p=reject; rua=mailto:reports@dmarc-order.example.com"}},
+				&dns.TXT{Hdr: dns.RR_Header{Name: z, Rrtype: dns.TypeTXT, Class: dns.ClassINET}, Txt: []string{"p=none; v=DMARC1"}},
+			},
+		})
+	}, freshAt)
+
 	add("dmarc-invalid", "dmarc-invalid.example.com", func(stub *seedDNSStub) {
 		stubHealthyMXSPF(stub, "dmarc-invalid.example.com")
 		stubDMARC(stub, "dmarc-invalid.example.com", "v=DMARC1; pct=broken; p=none")

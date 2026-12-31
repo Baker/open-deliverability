@@ -98,6 +98,7 @@ const expects = {
     'dmarc-none': ['Monitor only', 'p=none', 'Mail servers found'],
     'dmarc-missing': ['No DMARC record', '_dmarc', 'Mail servers found'],
     'dmarc-multiple': ['More than one DMARC record', '2 DMARC records', 'Record 1', 'Record 2', 'Mail servers found'],
+    'dmarc-txt-order': ['DMARC enforced', 'p=reject', 'Mail servers found'],
     'dmarc-invalid': ['Invalid pct value', 'Mail servers found'],
     'dmarc-error-last-good': ["Couldn't check DMARC", 'Last successful check', 'Mail servers found'],
     'dmarc-org-fallback': [
@@ -280,7 +281,8 @@ async function shot(page, baseUrl, domainId, domainName, outPath, sceneFile) {
 }
 
 async function main() {
-    const scenes = loadScenes();
+    const sceneOnly = process.env.SCENE_ONLY;
+    const scenes = loadScenes().filter((s) => !sceneOnly || s.file === sceneOnly);
     const latest = readLatest();
     const dbPath = latest.database;
     const baseUrl = latest.url;
