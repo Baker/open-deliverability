@@ -200,9 +200,10 @@ func TestCheckSPFRedirect(t *testing.T) {
 	server := startRecordDNSStub(t, stub)
 	t.Setenv("DNSBL_NAMESERVER", server)
 	root := "redirect.example."
-	target := "target.example."
+	targetZone := "target.example."
+	target := "target.example"
 	stub.set(root, dns.TypeTXT, spfTXT(root, "v=spf1 redirect=target.example"))
-	stub.set(target+".", dns.TypeTXT, spfTXT(target+".", "v=spf1 -all"))
+	stub.set(targetZone, dns.TypeTXT, spfTXT(targetZone, "v=spf1 -all"))
 
 	got := CheckSPF(context.Background(), dnsbl.RecordNet{}, "redirect.example")
 	if got.Status != models.SPFStatusOK || got.Chain == nil || len(got.Chain.Children) != 1 {

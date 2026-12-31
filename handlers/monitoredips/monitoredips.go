@@ -110,6 +110,7 @@ func Show(r *web.Request) *web.Response {
 	}
 	reverseDNS := models.ReverseDNSViewFrom(ip.ReverseDNS)
 	ip.ReverseDNS = nil
+	ip.Address = models.DisplayMonitorAddress(ip.Address)
 	return inertia.Render("Monitors/Show", inertia.Props{
 		"kind":        "ip",
 		"monitor":     ip,

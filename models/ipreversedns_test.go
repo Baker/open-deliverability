@@ -2,6 +2,7 @@ package models_test
 
 import (
 	"encoding/json"
+	"fmt"
 	"net/netip"
 	"strings"
 	"testing"
@@ -12,45 +13,53 @@ import (
 	"app/models"
 )
 
-func TestReverseDNSViewFromMismatchDetail(t *testing.T) {
-	addr := netip.MustParseAddr("203.0.113.10")
+func TestReverseDNSViewFromMismatchUsesPtrLines(t *testing.T) {
+	addr := netip.MustParseAddr("198.18.0.10")
 	stored := models.IPReverseDNSResultFrom(addr, dnsbl.FCrDNSResult{
 		Status: dnsbl.FCrDNSMismatch,
 		Forwards: []dnsbl.FCrDNSForwardLookup{{
-			Name:  "mail.example.com",
-			Addrs: []netip.Addr{netip.MustParseAddr("203.0.113.99")},
+			Name:  "mail.example.com.",
+			Addrs: []netip.Addr{netip.MustParseAddr("198.18.0.99")},
 		}},
 	})
 	row := &models.IPReverseDNS{Result: db.NewJSON(stored)}
 	view := models.ReverseDNSViewFrom(row)
-	if !strings.Contains(view.Detail, "mail.example.com") || !strings.Contains(view.Detail, "203.0.113.99") {
-		t.Fatalf("detail = %q", view.Detail)
+	if strings.Contains(view.Detail, "198.18.0.99") {
+		t.Fatalf("detail should not echo forward addrs: %q", view.Detail)
+	}
+	if len(view.PtrLines) != 1 || !strings.Contains(view.PtrLines[0].Detail, "198.18.0.99") {
+		t.Fatalf("ptr_lines = %#v", view.PtrLines)
 	}
 	raw, err := json.Marshal(view)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if strings.Contains(string(raw), "forward_confirmed") && view.Label == view.Detail {
-		t.Fatalf("unexpected json: %s", raw)
+	if strings.Contains(string(raw), "forwards") {
+		t.Fatalf("leaked forwards: %s", raw)
 	}
 }
 
 func TestReverseDNSViewFromSkipKinds(t *testing.T) {
-	addr := netip.MustParseAddr("10.0.0.1")
+	v6ULA := netip.MustParseAddr("fd12::1")
 	for _, tc := range []struct {
+		addr   netip.Addr
 		kind   string
 		needle string
 	}{
-		{"private", "RFC 1918"},
-		{"loopback", "loopback"},
-		{"link-local", "link-local"},
-		{"cgnat", "carrier-grade NAT"},
-		{"multicast", "multicast"},
-		{"unspecified", "unspecified"},
-		{"documentation", "not checked on the public internet"},
+		{netip.MustParseAddr("10.0.0.1"), "private", "RFC 1918"},
+		{v6ULA, "private", "private address"},
+		{netip.MustParseAddr("127.0.0.1"), "loopback", "loopback"},
+		{netip.MustParseAddr("fe80::1"), "link-local", "link-local"},
+		{netip.MustParseAddr("100.64.0.1"), "cgnat", "carrier-grade NAT"},
+		{netip.MustParseAddr("224.0.0.1"), "multicast", "multicast"},
+		{netip.MustParseAddr("0.0.0.0"), "unspecified", "unspecified"},
+		{netip.MustParseAddr("0.1.2.3"), "this-network", "this-network"},
+		{netip.MustParseAddr("250.0.0.1"), "reserved", "reserved"},
+		{netip.MustParseAddr("255.255.255.255"), "broadcast", "broadcast"},
+		{netip.MustParseAddr("203.0.113.5"), "documentation", "documentation"},
 	} {
 		t.Run(tc.kind, func(t *testing.T) {
-			stored := models.IPReverseDNSResultFrom(addr, dnsbl.FCrDNSResult{
+			stored := models.IPReverseDNSResultFrom(tc.addr, dnsbl.FCrDNSResult{
 				Status:   dnsbl.FCrDNSSkipped,
 				SkipKind: tc.kind,
 			})
@@ -63,12 +72,12 @@ func TestReverseDNSViewFromSkipKinds(t *testing.T) {
 }
 
 func TestReverseDNSViewFromStatusBranches(t *testing.T) {
-	addr := netip.MustParseAddr("203.0.113.5")
+	addr := netip.MustParseAddr("198.18.0.5")
 
-	t.Run("forward_confirmed_without_confirmed_name", func(t *testing.T) {
+	t.Run("forward_confirmed", func(t *testing.T) {
 		stored := models.IPReverseDNSResultFrom(addr, dnsbl.FCrDNSResult{Status: dnsbl.FCrDNSForwardConfirmed})
 		view := models.ReverseDNSViewFrom(&models.IPReverseDNS{Result: db.NewJSON(stored)})
-		if view.Detail != "A PTR name forwards back to this IP." {
+		if !strings.Contains(view.Detail, "forward-confirmed reverse DNS") {
 			t.Fatalf("detail = %q", view.Detail)
 		}
 	})
@@ -77,13 +86,12 @@ func TestReverseDNSViewFromStatusBranches(t *testing.T) {
 		stored := models.IPReverseDNSResultFrom(addr, dnsbl.FCrDNSResult{
 			Status: dnsbl.FCrDNSMismatch,
 			Forwards: []dnsbl.FCrDNSForwardLookup{{
-				Name: "empty.example.com",
+				Name: "empty.example.com.",
 			}},
-			Names: []string{"ptr.example.com"},
 		})
 		view := models.ReverseDNSViewFrom(&models.IPReverseDNS{Result: db.NewJSON(stored)})
-		if !strings.Contains(view.Detail, "ptr.example.com") {
-			t.Fatalf("detail = %q", view.Detail)
+		if len(view.PtrLines) != 1 || !strings.Contains(view.PtrLines[0].Detail, "does not resolve") {
+			t.Fatalf("ptr_lines = %#v", view.PtrLines)
 		}
 	})
 
@@ -93,15 +101,7 @@ func TestReverseDNSViewFromStatusBranches(t *testing.T) {
 			Names:  []string{"a.example.com", "b.example.com"},
 		})
 		view := models.ReverseDNSViewFrom(&models.IPReverseDNS{Result: db.NewJSON(stored)})
-		if !strings.Contains(view.Detail, "a.example.com") || !strings.Contains(view.Detail, "203.0.113.5") {
-			t.Fatalf("detail = %q", view.Detail)
-		}
-	})
-
-	t.Run("mismatch_empty_forwards_and_names", func(t *testing.T) {
-		stored := models.IPReverseDNSResultFrom(addr, dnsbl.FCrDNSResult{Status: dnsbl.FCrDNSMismatch})
-		view := models.ReverseDNSViewFrom(&models.IPReverseDNS{Result: db.NewJSON(stored)})
-		if view.Detail != "PTR names do not forward-confirm to this IP." {
+		if !strings.Contains(view.Detail, "mailbox providers") {
 			t.Fatalf("detail = %q", view.Detail)
 		}
 	})
@@ -109,8 +109,54 @@ func TestReverseDNSViewFromStatusBranches(t *testing.T) {
 	t.Run("error_without_reason", func(t *testing.T) {
 		stored := models.IPReverseDNSResultFrom(addr, dnsbl.FCrDNSResult{Status: dnsbl.FCrDNSError})
 		view := models.ReverseDNSViewFrom(&models.IPReverseDNS{Result: db.NewJSON(stored)})
-		if !strings.Contains(view.Detail, "retry") {
+		if !strings.Contains(view.Detail, "Check now") {
 			t.Fatalf("detail = %q", view.Detail)
+		}
+	})
+
+	t.Run("truncated_error_detail", func(t *testing.T) {
+		stored := models.IPReverseDNSResultFrom(addr, dnsbl.FCrDNSResult{
+			Status:    dnsbl.FCrDNSError,
+			ErrReason: dnsbl.FCrDNSTruncatedReason(),
+			Truncated: true,
+		})
+		view := models.ReverseDNSViewFrom(&models.IPReverseDNS{Result: db.NewJSON(stored)})
+		if !strings.Contains(view.Detail, dnsbl.FCrDNSTruncatedReason()) {
+			t.Fatalf("detail = %q", view.Detail)
+		}
+		if !strings.Contains(view.Detail, "Check now") {
+			t.Fatalf("detail = %q", view.Detail)
+		}
+	})
+
+	t.Run("truncated_confirmed_partial_note", func(t *testing.T) {
+		names := make([]string, 12)
+		for i := range names {
+			names[i] = fmt.Sprintf("ptr%d.example.com", i)
+		}
+		forwards := make([]dnsbl.FCrDNSForwardLookup, 10)
+		for i := range forwards {
+			forwards[i] = dnsbl.FCrDNSForwardLookup{
+				Name:  names[i],
+				Addrs: []netip.Addr{addr},
+			}
+		}
+		stored := models.IPReverseDNSResultFrom(addr, dnsbl.FCrDNSResult{
+			Status:    dnsbl.FCrDNSForwardConfirmed,
+			Names:     names,
+			Forwards:  forwards,
+			Confirmed: names[0],
+			Truncated: true,
+		})
+		view := models.ReverseDNSViewFrom(&models.IPReverseDNS{Result: db.NewJSON(stored)})
+		if view.Label != "Reverse DNS confirmed" {
+			t.Fatalf("label = %q", view.Label)
+		}
+		if !strings.Contains(view.PartialNote, "ptr9.example.com") || !strings.Contains(view.PartialNote, "ptr10.example.com") {
+			t.Fatalf("partial_note = %q", view.PartialNote)
+		}
+		if len(view.PtrLines) != 10 {
+			t.Fatalf("ptr_lines len = %d", len(view.PtrLines))
 		}
 	})
 
@@ -121,4 +167,43 @@ func TestReverseDNSViewFromStatusBranches(t *testing.T) {
 			t.Fatalf("label=%q detail=%q", view.Label, view.Detail)
 		}
 	})
+}
+
+func TestReverseDNSViewRootPTRMismatch(t *testing.T) {
+	addr := netip.MustParseAddr("198.18.0.10")
+	stored := models.IPReverseDNSResultFrom(addr, dnsbl.FCrDNSResult{
+		Status:    dnsbl.FCrDNSMismatch,
+		Names:     []string{"."},
+		ErrReason: "root_ptr",
+		Forwards: []dnsbl.FCrDNSForwardLookup{{
+			Name: ".",
+		}},
+	})
+	view := models.ReverseDNSViewFrom(&models.IPReverseDNS{Result: db.NewJSON(stored)})
+	if !strings.Contains(view.Detail, `DNS root`) {
+		t.Fatalf("detail = %q", view.Detail)
+	}
+	if len(view.PtrLines) != 1 || view.PtrLines[0].Name != `"."` {
+		t.Fatalf("ptr_lines = %#v", view.PtrLines)
+	}
+}
+
+func TestReverseDNSViewSkipKindDefault(t *testing.T) {
+	addr := netip.MustParseAddr("198.18.0.1")
+	stored := models.IPReverseDNSResultFrom(addr, dnsbl.FCrDNSResult{
+		Status:   dnsbl.FCrDNSSkipped,
+		SkipKind: "other",
+	})
+	view := models.ReverseDNSViewFrom(&models.IPReverseDNS{Result: db.NewJSON(stored)})
+	if !strings.Contains(view.Detail, "not checked on the public internet") {
+		t.Fatalf("detail = %q", view.Detail)
+	}
+}
+
+func TestDisplayIPAddrUnmapsIPv4Mapped(t *testing.T) {
+	mapped := netip.MustParseAddr("::ffff:198.18.0.10")
+	stored := models.IPReverseDNSResultFrom(mapped, dnsbl.FCrDNSResult{Status: dnsbl.FCrDNSMissing})
+	if stored.Address != "198.18.0.10" {
+		t.Fatalf("address = %q", stored.Address)
+	}
 }

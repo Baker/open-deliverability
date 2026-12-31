@@ -43,16 +43,17 @@ type Listing = {
     ended_at?: string;
 };
 
-type ReverseDNSForward = { name: string; addrs?: string[] };
+type ReverseDNSPtrLine = { name: string; detail: string };
 
 type ReverseDNS = {
     checked_at: string;
     status: string;
     label: string;
     detail: string;
+    partial_note?: string;
     names?: string[];
     confirmed?: string;
-    forwards?: ReverseDNSForward[];
+    ptr_lines?: ReverseDNSPtrLine[];
     truncated?: boolean;
 };
 
@@ -60,7 +61,7 @@ const reverseDNSStatusBadgeLabels: Record<string, string> = {
     forward_confirmed: 'Reverse DNS confirmed',
     missing: 'No reverse DNS (PTR) record',
     mismatch: 'Reverse DNS does not match this IP',
-    error: 'Could not check reverse DNS',
+    error: "Couldn't check reverse DNS",
     skipped: 'Not checked: private or local IP',
 };
 
@@ -465,7 +466,7 @@ function ReverseDNSSection({ reverseDNS }: { reverseDNS: ReverseDNS | null }) {
                     </p>
                 </div>
                 <p className="text-base/7 text-pretty text-stone-500 sm:text-sm/6 dark:text-stone-400">
-                    No reverse DNS check yet.
+                    No reverse DNS check yet. Choose Check now to run one.
                 </p>
             </section>
         );
@@ -493,29 +494,34 @@ function ReverseDNSSection({ reverseDNS }: { reverseDNS: ReverseDNS | null }) {
                         {reverseDNS.detail}
                     </p>
                 )}
-                {reverseDNS.status === 'forward_confirmed' && reverseDNS.names && reverseDNS.names.length > 0 && (
-                    <PtrNamesList names={reverseDNS.names} confirmed={reverseDNS.confirmed} />
+                {reverseDNS.partial_note && (
+                    <p className="min-w-0 max-w-full text-base/7 break-words text-pretty text-stone-600 sm:text-sm/6 dark:text-stone-400">
+                        {reverseDNS.partial_note}
+                    </p>
+                )}
+                {reverseDNS.ptr_lines && reverseDNS.ptr_lines.length > 0 && (
+                    <PtrNamesList lines={reverseDNS.ptr_lines} />
                 )}
             </div>
         </section>
     );
 }
 
-function PtrNamesList({ names, confirmed }: { names: string[]; confirmed?: string }) {
+function PtrNamesList({ lines }: { lines: ReverseDNSPtrLine[] }) {
     return (
         <>
             <ul className="flex min-w-0 flex-col gap-3 sm:hidden">
-                {names.map((name) => (
+                {lines.map((line) => (
                     <li
-                        key={name}
+                        key={line.name}
                         className="min-w-0 rounded-lg border border-stone-950/10 px-4 py-3 dark:border-white/10"
                     >
                         <p className="text-sm text-stone-500 dark:text-stone-400">PTR name</p>
-                        <p
-                            className={`mt-0.5 min-w-0 break-all font-medium whitespace-normal ${name === confirmed ? 'text-stone-900 dark:text-stone-100' : 'text-stone-600 dark:text-stone-400'}`}
-                        >
-                            {name}
-                            {name === confirmed ? ' (confirmed)' : ''}
+                        <p className="mt-0.5 min-w-0 break-all font-medium whitespace-normal text-stone-900 dark:text-stone-100">
+                            {line.name}
+                        </p>
+                        <p className="mt-2 min-w-0 break-all text-base/7 text-pretty text-stone-600 sm:text-sm/6 dark:text-stone-400">
+                            {line.detail}
                         </p>
                     </li>
                 ))}
@@ -527,16 +533,19 @@ function PtrNamesList({ names, confirmed }: { names: string[]; confirmed?: strin
                             <th className="border-b border-stone-950/10 py-3 pr-4 text-base font-medium text-stone-900 sm:text-sm dark:border-white/10 dark:text-stone-100">
                                 PTR name
                             </th>
+                            <th className="border-b border-stone-950/10 py-3 pr-4 text-base font-medium text-stone-900 sm:text-sm dark:border-white/10 dark:text-stone-100">
+                                Forward lookup
+                            </th>
                         </tr>
                     </thead>
                     <tbody>
-                        {names.map((name) => (
-                            <tr key={name}>
-                                <td
-                                    className={`min-w-0 border-b border-stone-950/5 py-3 pr-4 text-base break-all whitespace-normal last:pr-0 sm:text-sm dark:border-white/5 ${name === confirmed ? 'font-medium text-stone-900 dark:text-stone-100' : 'text-stone-600 dark:text-stone-400'}`}
-                                >
-                                    {name}
-                                    {name === confirmed ? ' (confirmed)' : ''}
+                        {lines.map((line) => (
+                            <tr key={line.name}>
+                                <td className="min-w-0 border-b border-stone-950/5 py-3 pr-4 align-top text-base break-all whitespace-normal text-stone-900 sm:text-sm dark:border-white/5 dark:text-stone-100">
+                                    {line.name}
+                                </td>
+                                <td className="min-w-0 border-b border-stone-950/5 py-3 pr-4 align-top text-base break-all whitespace-normal text-stone-600 last:pr-0 sm:text-sm dark:border-white/5 dark:text-stone-400">
+                                    {line.detail}
                                 </td>
                             </tr>
                         ))}

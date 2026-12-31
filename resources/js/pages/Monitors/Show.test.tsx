@@ -292,14 +292,15 @@ describe('reverse dns', () => {
             checked_at: checkedAt,
             status: 'forward_confirmed',
             label: 'Reverse DNS confirmed',
-            detail: longPtr,
+            detail: "This IP's PTR name resolves back to it (forward-confirmed reverse DNS). Use this hostname in your server's HELO/EHLO.",
             confirmed: longPtr,
             names: [longPtr, 'alt.example.com'],
+            ptr_lines: [{ name: longPtr, detail: `${longPtr} resolves to 203.0.113.10, which matches this IP.` }],
         });
 
         expect(html).toContain('Reverse DNS confirmed');
         expect(html).toContain(longPtr);
-        expect(html).toContain('(confirmed)');
+        expect(html).toContain('Forward lookup');
         expect(html).toContain('sm:hidden');
     });
 
@@ -308,7 +309,7 @@ describe('reverse dns', () => {
             checked_at: checkedAt,
             status: 'missing',
             label: 'No reverse DNS (PTR) record',
-            detail: 'No PTR record was published for this address.',
+            detail: 'Some mailbox providers reject or spam-filter mail from IPs without matching reverse DNS.',
         });
         expect(missing).toContain('No reverse DNS (PTR) record');
 
@@ -316,7 +317,13 @@ describe('reverse dns', () => {
             checked_at: checkedAt,
             status: 'mismatch',
             label: 'Reverse DNS does not match this IP',
-            detail: 'PTR points to mail.example.com, which resolves to 203.0.113.99, not 203.0.113.10',
+            detail: 'Some mailbox providers reject or spam-filter mail from IPs without matching reverse DNS.',
+            ptr_lines: [
+                {
+                    name: 'mail.example.com',
+                    detail: 'mail.example.com resolves to 203.0.113.99, which does not match this IP.',
+                },
+            ],
         });
         expect(mismatch).toContain('Reverse DNS does not match this IP');
         expect(mismatch).toContain('203.0.113.99');
@@ -324,26 +331,28 @@ describe('reverse dns', () => {
         const error = ipReversePage({
             checked_at: checkedAt,
             status: 'error',
-            label: 'Could not check reverse DNS',
-            detail: 'DNS lookup timed out',
+            label: "Couldn't check reverse DNS",
+            detail: "DNS lookup timed out. We'll retry on the next check, or choose Check now.",
         });
-        expect(error).toContain('Could not check reverse DNS');
+        expect(error).toContain('check reverse DNS');
 
         const skipped = ipReversePage({
             checked_at: checkedAt,
             status: 'skipped',
             label: 'Not checked: private or local IP',
-            detail: 'This is a private (RFC 1918) address.',
+            detail: 'Monitor the public IP your mail actually leaves from. This is a private (RFC 1918) address.',
         });
         expect(skipped).toContain('Not checked: private or local IP');
 
         const partial = ipReversePage({
             checked_at: checkedAt,
             status: 'error',
-            label: 'Could not check reverse DNS',
-            detail: 'only the first 10 PTR names were checked',
+            label: "Couldn't check reverse DNS",
+            detail: 'Only the first 10 PTR names were checked.',
+            partial_note: 'We checked these PTR names: a.example.com. We did not check: b.example.com.',
             truncated: true,
         });
-        expect(partial).toContain('only the first 10 PTR names were checked');
+        expect(partial).toContain('Only the first 10 PTR names were checked');
+        expect(partial).toContain('We did not check: b.example.com');
     });
 });
