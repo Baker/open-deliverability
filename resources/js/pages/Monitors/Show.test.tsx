@@ -100,3 +100,68 @@ describe('last checked', () => {
         expect(html).not.toContain('role="tooltip"');
     });
 });
+
+const longMxHost =
+    'mail-relay-hostname-with-many-labels-and-a-very-long-subdomain-name.department.corporate-mail.example.com';
+
+function domainPage(dns_health: NonNullable<Parameters<typeof Show>[0]['dns_health']>) {
+    return renderToStaticMarkup(
+        <Show
+            kind="domain"
+            monitor={{ id: 2, label: 'Mail', domain: 'example.com', last_status: 'unknown' }}
+            checks={[]}
+            dns_health={dns_health}
+        />,
+    );
+}
+
+describe('dns health', () => {
+    it('renders mx ok with stacked mobile cards and desktop table markup', () => {
+        const html = domainPage({
+            checked_at: checkedAt,
+            checks: {
+                mx: {
+                    status: 'ok',
+                    records: [{ host: longMxHost, priority: 10 }],
+                },
+            },
+        });
+
+        expect(html).toContain('Mail servers found');
+        expect(html).toContain(longMxHost);
+        expect(html).toContain('>10<');
+        expect(html).toContain('sm:hidden');
+        expect(html).toContain('sm:block');
+        expect(html).toContain('table-fixed');
+    });
+
+    it('explains nodata with an A-record fallback', () => {
+        const html = domainPage({
+            checked_at: checkedAt,
+            checks: {
+                mx: {
+                    status: 'none',
+                    reason: 'nodata',
+                    fallback_kind: 'a',
+                    fallback_addr: '203.0.113.10',
+                },
+            },
+        });
+
+        expect(html).toContain('No MX records');
+        expect(html).toContain('203.0.113.10');
+    });
+
+    it('shows empty copy before the first check', () => {
+        const html = renderToStaticMarkup(
+            <Show
+                kind="domain"
+                monitor={{ id: 2, label: 'Fresh', domain: 'fresh.example', last_status: 'unknown' }}
+                checks={[]}
+                dns_health={null}
+            />,
+        );
+
+        expect(html).toContain('No DNS health check yet.');
+    });
+});

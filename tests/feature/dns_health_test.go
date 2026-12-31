@@ -43,6 +43,9 @@ func TestDomainDNSHealthMXOK(t *testing.T) {
 	if row.Checks.V.MX.Status != models.MXStatusOK || len(row.Checks.V.MX.Records) != 1 {
 		t.Fatalf("mx = %#v", row.Checks.V.MX)
 	}
+	if row.CheckedAt.IsZero() {
+		t.Fatal("checked_at must be set")
+	}
 
 	client.ActingAs(&user).Get("/monitored-domains/"+itoa(domain.ID)).AssertOK().AssertInertia("Monitors/Show").
 		AssertProp("dns_health.checks.mx.status", "ok").
@@ -84,6 +87,9 @@ func TestDomainDNSHealthUpdatesExistingRow(t *testing.T) {
 	if second.Checks.V.MX.Status != models.MXStatusOK {
 		t.Fatalf("status = %q", second.Checks.V.MX.Status)
 	}
+	if second.CheckedAt.Before(first.CheckedAt) {
+		t.Fatalf("checked_at should not go backwards, first=%v second=%v", first.CheckedAt, second.CheckedAt)
+	}
 }
 
 func TestDomainDNSHealthMXNone(t *testing.T) {
@@ -102,8 +108,68 @@ func TestDomainDNSHealthMXNone(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if row.Checks.V.MX.Status != models.MXStatusNone {
-		t.Fatalf("status = %q", row.Checks.V.MX.Status)
+	if row.Checks.V.MX.Status != models.MXStatusNone || row.Checks.V.MX.Reason != models.MXNoneReasonNXDomain {
+		t.Fatalf("mx = %#v", row.Checks.V.MX)
+	}
+}
+
+func TestDomainDNSHealthMixedNullMXIsError(t *testing.T) {
+	client := tests.New(t)
+	_, team := member(client, false)
+	domain := models.MonitoredDomain{TeamID: team.ID, Domain: "mixed.example.com", LastStatus: "unknown"}
+	if err := model.Create(client.Context(), &domain); err != nil {
+		t.Fatal(err)
+	}
+	stub := &recordDNSStub{}
+	useRecordNetDNS(t, client, stub)
+	stub.set("mixed.example.com.", dns.TypeMX, dnsReply{
+		rcode: dns.RcodeSuccess,
+		answers: []dns.RR{
+			&dns.MX{
+				Hdr:        dns.RR_Header{Name: "mixed.example.com.", Rrtype: dns.TypeMX, Class: dns.ClassINET},
+				Preference: 0, Mx: ".",
+			},
+			&dns.MX{
+				Hdr:        dns.RR_Header{Name: "mixed.example.com.", Rrtype: dns.TypeMX, Class: dns.ClassINET},
+				Preference: 10, Mx: "mail.example.com.",
+			},
+		},
+	})
+
+	client.Attempt(jobs.CheckDNSHealth{MonitoredDomainID: &domain.ID}).AssertSucceeded()
+	row, err := model.Query[models.DomainDNSHealth]().WhereEq("monitored_domain_id", domain.ID).First(client.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if row.Checks.V.MX.Status != models.MXStatusError || row.Checks.V.MX.Reason != models.MXErrorReasonMixedNullMX {
+		t.Fatalf("mixed null MX must be error, got %#v", row.Checks.V.MX)
+	}
+}
+
+func TestDomainDNSHealthInvalidNullMXPriorityIsError(t *testing.T) {
+	client := tests.New(t)
+	_, team := member(client, false)
+	domain := models.MonitoredDomain{TeamID: team.ID, Domain: "bad-null.example.com", LastStatus: "unknown"}
+	if err := model.Create(client.Context(), &domain); err != nil {
+		t.Fatal(err)
+	}
+	stub := &recordDNSStub{}
+	useRecordNetDNS(t, client, stub)
+	stub.set("bad-null.example.com.", dns.TypeMX, dnsReply{
+		rcode: dns.RcodeSuccess,
+		answers: []dns.RR{&dns.MX{
+			Hdr:        dns.RR_Header{Name: "bad-null.example.com.", Rrtype: dns.TypeMX, Class: dns.ClassINET},
+			Preference: 10, Mx: ".",
+		}},
+	})
+
+	client.Attempt(jobs.CheckDNSHealth{MonitoredDomainID: &domain.ID}).AssertSucceeded()
+	row, err := model.Query[models.DomainDNSHealth]().WhereEq("monitored_domain_id", domain.ID).First(client.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if row.Checks.V.MX.Status != models.MXStatusError || row.Checks.V.MX.Reason != models.MXErrorReasonInvalidNullMX {
+		t.Fatalf("nonzero-priority null MX must be error, got %#v", row.Checks.V.MX)
 	}
 }
 
@@ -183,6 +249,18 @@ func TestCheckNowQueuesDNSHealth(t *testing.T) {
 	queued.AssertPushed(func(job queuetest.Job[jobs.CheckDNSHealth]) bool {
 		return job.Job.MonitoredDomainID != nil && *job.Job.MonitoredDomainID == domain.ID
 	})
+}
+
+func TestDomainDNSHealthCrossTeamForbidden(t *testing.T) {
+	client := tests.New(t)
+	_, teamA := member(client, false)
+	userB, _ := member(client, false)
+	domain := models.MonitoredDomain{TeamID: teamA.ID, Domain: "private.example.com", LastStatus: "unknown"}
+	if err := model.Create(client.Context(), &domain); err != nil {
+		t.Fatal(err)
+	}
+
+	client.ActingAs(&userB).Get("/monitored-domains/" + itoa(domain.ID)).AssertNotFound()
 }
 
 func TestDNSHealthSweepDispatchesPerDomain(t *testing.T) {
