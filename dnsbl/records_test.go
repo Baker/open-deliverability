@@ -5,22 +5,6 @@ import (
 	"net/netip"
 )
 
-type fakeRecordLookup struct {
-	mx   MXAnswer
-	txt  TXTAnswer
-	ptr  PTRAnswer
-	a    AAnswer
-	aaaa AAAAAnswer
-}
-
-func (f *fakeRecordLookup) LookupMX(context.Context, string) MXAnswer   { return f.mx }
-func (f *fakeRecordLookup) LookupTXT(context.Context, string) TXTAnswer { return f.txt }
-func (f *fakeRecordLookup) LookupPTR(context.Context, netip.Addr) PTRAnswer {
-	return f.ptr
-}
-func (f *fakeRecordLookup) LookupA(context.Context, string) AAnswer       { return f.a }
-func (f *fakeRecordLookup) LookupAAAA(context.Context, string) AAAAAnswer { return f.aaaa }
-
 type scriptedRecordLookup struct {
 	ptr    map[string]PTRAnswer
 	a      map[string]AAnswer
