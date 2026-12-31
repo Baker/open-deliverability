@@ -65,11 +65,15 @@ function parseS2Ids(stdout) {
 }
 
 function parseS1Ids(stdout) {
+    const ids = {};
     for (const line of stdout.split('\n')) {
-        const match = line.trim().match(/^mixed=(\d+)/);
-        if (match) return { mixed: Number(match[1]) };
+        const match = line.trim().match(/^(mixed|provisional|issues)=(\d+)/);
+        if (match) ids[match[1]] = Number(match[2]);
     }
-    throw new Error(`dev:placement-s1-demo did not print mixed id:\n${stdout}`);
+    if (!ids.mixed || !ids.provisional || !ids.issues) {
+        throw new Error(`dev:placement-s1-demo did not print ids:\n${stdout}`);
+    }
+    return ids;
 }
 
 async function login(page, baseUrl) {
@@ -131,9 +135,7 @@ async function captureBeforeOnS1Base() {
 }
 
 run(control, ['cleanup'], {});
-if (!fs.existsSync(path.join(repo, 'public/build/manifest.json'))) {
-    run('pnpm', ['run', 'build'], {});
-}
+run('pnpm', ['run', 'build'], {});
 const launch = parseLaunch(run(control, ['launch'], {}));
 const state = readVerifyState(launch.home);
 const appKey = appKeyFromPid(state.pid);
@@ -142,17 +144,42 @@ const seedEnv = {
     APP_KEY: appKey,
     DATABASE_URL: `sqlite:${launch.home}/database.sqlite`,
 };
-const ids = parseS2Ids(run('go', ['run', '.', 'dev:auth-alignment-s2-demo'], { env: seedEnv }));
+const s2Ids = parseS2Ids(run('go', ['run', '.', 'dev:auth-alignment-s2-demo'], { env: seedEnv }));
+const s1Ids = parseS1Ids(run('go', ['run', '.', 'dev:placement-s1-demo'], { env: seedEnv }));
+
+async function shotViewport(page, file, width, height = 1000) {
+    await page.setViewportSize({ width, height });
+    await page.screenshot({ path: path.join(outDir, file), fullPage: true });
+}
+
+async function shotSection(page, selector, file) {
+    const section = page.locator(selector).first();
+    await section.waitFor();
+    await section.screenshot({ path: path.join(outDir, file) });
+}
 
 const browser = await chromium.launch({ headless: true });
 const page = await browser.newPage();
 await login(page, launch.url);
+
+await page.goto(`${launch.url}/dashboard`, { waitUntil: 'networkidle' });
+await page.getByRole('link', { name: 'S1 demo — provisional' }).waitFor({ timeout: 30_000 });
+await shotViewport(page, 'dashboard-1440-provisional.png', 1440, 1100);
+await shotViewport(page, 'dashboard-390-provisional.png', 390, 1200);
+
+await page.goto(`${launch.url}/seed-tests/${s1Ids.mixed}`, { waitUntil: 'networkidle' });
+await shotSection(page, 'section:has-text("Placement by provider")', 'seed-show-provider-table.png');
+
+await page.goto(`${launch.url}/seed-tests/${s1Ids.issues}`, { waitUntil: 'networkidle' });
+await page.getByText('folder label not in the usual set').waitFor({ timeout: 30_000 });
+await shotSection(page, 'section:has-text("Placement overall")', 'seed-show-unrecognized.png');
+
 for (const [key, file] of [
     ['aligned', 'aligned.png'],
     ['not_aligned', 'not-aligned.png'],
     ['unknown', 'unknown.png'],
 ]) {
-    await page.goto(`${launch.url}/seed-tests/${ids[key]}`, { waitUntil: 'networkidle' });
+    await page.goto(`${launch.url}/seed-tests/${s2Ids[key]}`, { waitUntil: 'networkidle' });
     await shotAlignment(page, file);
 }
 await browser.close();

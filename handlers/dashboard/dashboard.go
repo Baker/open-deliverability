@@ -125,7 +125,7 @@ func recentTests(ctx context.Context, tests []models.SeedTest) ([]recentTest, er
 			ReceivedAt:       test.ReceivedAt,
 			PlacementsCount:  test.PlacementsCount,
 			Placements:       placements,
-			PlacementSummary: actions.SummarizeCounts(placements),
+			PlacementSummary: actions.SummarizeCounts(actions.NormalizePlacementCounts(placements)),
 		})
 	}
 	return out, nil

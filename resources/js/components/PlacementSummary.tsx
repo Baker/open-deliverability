@@ -34,6 +34,7 @@ const bucketLabels: Record<string, string> = {
     missing: 'Missing',
     pending: 'Pending',
     error: 'Error',
+    unrecognized: 'Other or unrecognized status',
 };
 
 export function PlacementSummaryPanel({ summary, title }: PanelProps) {
@@ -73,7 +74,11 @@ export function PlacementSummaryPanel({ summary, title }: PanelProps) {
                                 className={`shrink-0 tabular-nums ${row.emphasis ? 'font-semibold text-stone-900 dark:text-stone-100' : 'font-medium text-stone-900 dark:text-stone-100'}`}
                             >
                                 {row.count}
-                                <span className="ml-2 font-normal text-stone-500 dark:text-stone-400">{row.share}</span>
+                                {row.share ? (
+                                    <span className="ml-2 font-normal text-stone-500 dark:text-stone-400">
+                                        {row.share}
+                                    </span>
+                                ) : null}
                             </dd>
                         </div>
                         {row.note && <p className="mt-1 text-xs text-stone-500 dark:text-stone-400">{row.note}</p>}
@@ -102,6 +107,7 @@ export function ProviderPlacementTable({ byProvider }: { byProvider: Record<stri
         { key: 'missing', label: 'Missing' },
         { key: 'pending', label: 'Pending' },
         { key: 'error', label: 'Error' },
+        { key: 'unrecognized', label: 'Other or unrecognized' },
     ];
 
     return (
@@ -155,9 +161,10 @@ export function ProviderPlacementTable({ byProvider }: { byProvider: Record<stri
                                                         </span>
                                                     </>
                                                 ) : (
-                                                    <span className="font-medium text-stone-800 dark:text-stone-200">
-                                                        0%
-                                                    </span>
+                                                    <>
+                                                        0{' '}
+                                                        <span className="text-stone-500 dark:text-stone-400">(0%)</span>
+                                                    </>
                                                 )}
                                             </td>
                                         );
@@ -221,13 +228,21 @@ function overallRows(summary: PlacementSummaryData): OverallRow[] {
 
     push('inbox', bucketLabels.inbox, counts.inbox ?? 0, true);
     const tabs = gmailTabsCount(counts);
-    push('gmail_tabs', bucketLabels.gmail_tabs, tabs, false);
+    push(
+        'gmail_tabs',
+        bucketLabels.gmail_tabs,
+        tabs,
+        false,
+        tabs > 0
+            ? 'Tab counts below split the Gmail tabs share; they are not separate shares of all seeds.'
+            : undefined,
+    );
     for (const tab of displayGmailTabBreakdown(counts, total)) {
         rows.push({
             key: tab.key,
             label: bucketLabels[tab.key],
             count: tab.count,
-            share: formatShareTenths(tab.rateTenths, tab.count),
+            share: '',
             emphasis: false,
             nested: true,
         });
@@ -250,6 +265,15 @@ function overallRows(summary: PlacementSummaryData): OverallRow[] {
         true,
         counts.error ? "Error: we couldn't check this seed inbox." : undefined,
     );
+    if ((counts.unrecognized ?? 0) > 0) {
+        push(
+            'unrecognized',
+            bucketLabels.unrecognized,
+            counts.unrecognized ?? 0,
+            false,
+            'Other or unrecognized status: folder label not in the usual set.',
+        );
+    }
 
     return rows;
 }

@@ -1,6 +1,13 @@
 package actions
 
-import "app/models"
+import (
+	"log/slog"
+
+	"app/models"
+)
+
+// PlacementStatusUnrecognized buckets folder strings that are not known placement outcomes.
+const PlacementStatusUnrecognized = "unrecognized"
 
 // PlacementRow is one seed placement row used for rate math.
 type PlacementRow struct {
@@ -38,12 +45,37 @@ func SummarizeStatuses(statuses []string) models.PlacementSummary {
 }
 
 func normalizePlacementStatus(status string) string {
+	if isKnownPlacementStatus(status) {
+		return status
+	}
+	return PlacementStatusUnrecognized
+}
+
+func isKnownPlacementStatus(status string) bool {
 	for _, known := range models.PlacementStatuses {
 		if status == known {
-			return status
+			return true
 		}
 	}
-	return "error"
+	return false
+}
+
+// NormalizePlacementCounts returns a copy of counts with unknown status strings
+// folded into PlacementStatusUnrecognized. The input map is not modified.
+func NormalizePlacementCounts(counts map[string]int) map[string]int {
+	if counts == nil {
+		return map[string]int{}
+	}
+	out := make(map[string]int)
+	for status, count := range counts {
+		key := status
+		if !isKnownPlacementStatus(status) {
+			key = PlacementStatusUnrecognized
+			slog.Warn("placement status unrecognized", "status", status, "count", count)
+		}
+		out[key] += count
+	}
+	return out
 }
 
 // SummarizeCounts builds a placement summary from status tallies.
