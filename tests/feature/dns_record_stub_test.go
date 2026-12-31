@@ -23,6 +23,7 @@ type recordDNSStub struct {
 type dnsReply struct {
 	rcode   int
 	answers []dns.RR
+	delay   time.Duration
 }
 
 func (s *recordDNSStub) key(qname string, qtype uint16) string {
@@ -39,12 +40,17 @@ func (s *recordDNSStub) set(qname string, qtype uint16, reply dnsReply) {
 }
 
 func (s *recordDNSStub) serveDNS(w dns.ResponseWriter, req *dns.Msg) {
-	if s.delay > 0 {
-		time.Sleep(s.delay)
-	}
 	s.mu.Lock()
 	reply, ok := s.replies[s.key(req.Question[0].Name, req.Question[0].Qtype)]
 	s.mu.Unlock()
+
+	sleep := s.delay
+	if ok && reply.delay > 0 {
+		sleep = reply.delay
+	}
+	if sleep > 0 {
+		time.Sleep(sleep)
+	}
 
 	m := new(dns.Msg)
 	m.SetReply(req)

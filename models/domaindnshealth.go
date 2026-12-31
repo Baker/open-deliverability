@@ -18,21 +18,30 @@ const (
 	MXErrorReasonMixedNullMX   = "mixed_null_mx"
 	MXErrorReasonInvalidNullMX = "invalid_null_mx"
 
-	MXFallbackA    = "a"
-	MXFallbackAAAA = "aaaa"
-	MXFallbackNone = "none"
+	FallbackFamilyPresent   = "present"
+	FallbackFamilyAbsent    = "absent"
+	FallbackFamilyUnchecked = "unchecked"
 )
 
 type DNSHealthChecks struct {
 	MX DNSHealthMX `json:"mx"`
 }
 
+type DNSHealthMXFallbackFamily struct {
+	State string   `json:"state"`
+	Addrs []string `json:"addrs,omitempty"`
+}
+
+type DNSHealthMXFallback struct {
+	A    DNSHealthMXFallbackFamily `json:"a"`
+	AAAA DNSHealthMXFallbackFamily `json:"aaaa"`
+}
+
 type DNSHealthMX struct {
-	Status       string            `json:"status"`
-	Reason       string            `json:"reason,omitempty"`
-	Records      []DNSHealthMXHost `json:"records,omitempty"`
-	FallbackKind string            `json:"fallback_kind,omitempty"`
-	FallbackAddr string            `json:"fallback_addr,omitempty"`
+	Status   string               `json:"status"`
+	Reason   string               `json:"reason,omitempty"`
+	Records  []DNSHealthMXHost    `json:"records,omitempty"`
+	Fallback *DNSHealthMXFallback `json:"fallback,omitempty"`
 }
 
 type DNSHealthMXHost struct {
@@ -51,11 +60,21 @@ type DomainDNSHealth struct {
 	MonitoredDomain *MonitoredDomain `json:"monitored_domain,omitzero" model:"belongs_to"`
 }
 
-// DNSHealthView is the dns_health prop for the domain monitor page. Lookup error
-// text stays server-side only; never add resolver err strings to this shape.
+// DNSHealthView is the dns_health prop for the domain monitor page. Resolver error
+// strings stay server-side only; never add them to this shape.
 type DNSHealthView struct {
 	CheckedAt time.Time       `json:"checked_at"`
 	Checks    DNSHealthChecks `json:"checks"`
+}
+
+func mxReasonSafeForClient(reason string) bool {
+	switch reason {
+	case MXNoneReasonNXDomain, MXNoneReasonNoData,
+		MXErrorReasonMixedNullMX, MXErrorReasonInvalidNullMX:
+		return true
+	default:
+		return false
+	}
 }
 
 func DNSHealthViewFrom(row *DomainDNSHealth) *DNSHealthView {
@@ -63,11 +82,16 @@ func DNSHealthViewFrom(row *DomainDNSHealth) *DNSHealthView {
 		return nil
 	}
 	mx := row.Checks.V.MX
-	safe := DNSHealthMX{
-		Status:       mx.Status,
-		Reason:       mx.Reason,
-		FallbackKind: mx.FallbackKind,
-		FallbackAddr: mx.FallbackAddr,
+	safe := DNSHealthMX{Status: mx.Status}
+	if mxReasonSafeForClient(mx.Reason) {
+		safe.Reason = mx.Reason
+	}
+	if mx.Fallback != nil {
+		fb := *mx.Fallback
+		safe.Fallback = &DNSHealthMXFallback{
+			A:    fb.A,
+			AAAA: fb.AAAA,
+		}
 	}
 	if mx.Status == MXStatusOK && len(mx.Records) > 0 {
 		safe.Records = mx.Records

@@ -135,6 +135,25 @@ describe('dns health', () => {
         expect(html).toContain('table-fixed');
     });
 
+    it('explains nodata when both fallback lookups are unknown', () => {
+        const html = domainPage({
+            checked_at: checkedAt,
+            checks: {
+                mx: {
+                    status: 'none',
+                    reason: 'nodata',
+                    fallback: {
+                        a: { state: 'unchecked' },
+                        aaaa: { state: 'unchecked' },
+                    },
+                },
+            },
+        });
+
+        expect(html).toContain('check whether this domain has an A or AAAA record');
+        expect(html).toContain('tell if senders can deliver mail');
+    });
+
     it('explains nodata with an A-record fallback', () => {
         const html = domainPage({
             checked_at: checkedAt,
@@ -142,14 +161,89 @@ describe('dns health', () => {
                 mx: {
                     status: 'none',
                     reason: 'nodata',
-                    fallback_kind: 'a',
-                    fallback_addr: '203.0.113.10',
+                    fallback: {
+                        a: { state: 'present', addrs: ['203.0.113.10'] },
+                        aaaa: { state: 'absent' },
+                    },
                 },
             },
         });
 
-        expect(html).toContain('No MX records');
+        expect(html).toContain('Mail falls back to this domain');
         expect(html).toContain('203.0.113.10');
+    });
+
+    it('explains partial fallback when A failed and AAAA is present', () => {
+        const html = domainPage({
+            checked_at: checkedAt,
+            checks: {
+                mx: {
+                    status: 'none',
+                    reason: 'nodata',
+                    fallback: {
+                        a: { state: 'unchecked' },
+                        aaaa: { state: 'present', addrs: ['2001:db8::9'] },
+                    },
+                },
+            },
+        });
+
+        expect(html).toContain('Mail may fall back to this domain');
+        expect(html).toContain('AAAA record (2001:db8::9)');
+        expect(html).toContain('check whether this domain has an A record');
+    });
+
+    it('shows invalid null MX badge copy', () => {
+        const html = domainPage({
+            checked_at: checkedAt,
+            checks: {
+                mx: {
+                    status: 'error',
+                    reason: 'invalid_null_mx',
+                },
+            },
+        });
+
+        expect(html).toContain('Invalid MX records');
+        expect(html).toContain('keep only the null MX with priority 0');
+    });
+
+    it('explains nodata when no A or AAAA fallback exists', () => {
+        const html = domainPage({
+            checked_at: checkedAt,
+            checks: {
+                mx: {
+                    status: 'none',
+                    reason: 'nodata',
+                    fallback: {
+                        a: { state: 'absent' },
+                        aaaa: { state: 'absent' },
+                    },
+                },
+            },
+        });
+
+        expect(html).toContain('mail can&#x27;t be delivered');
+    });
+
+    it('shows unrecognized none copy', () => {
+        const html = domainPage({
+            checked_at: checkedAt,
+            checks: {
+                mx: { status: 'none' },
+            },
+        });
+
+        expect(html).toContain('No MX records were found. Choose Check now to update this result.');
+    });
+
+    it('explains generic mx lookup errors', () => {
+        const html = domainPage({
+            checked_at: checkedAt,
+            checks: { mx: { status: 'error' } },
+        });
+
+        expect(html).toContain('check MX records');
     });
 
     it('shows empty copy before the first check', () => {
