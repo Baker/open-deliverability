@@ -258,6 +258,29 @@ func configureFixtures(stub *seedDNSStub) {
 
 	v6 = mustAddr("2606:4700::14")
 	stub.set(ptrZone(v6), dns.TypePTR, dnsReply{rcode: dns.RcodeRefused})
+
+	ip = mustAddr("93.184.216.21")
+	stub.set(ptrZone(ip), dns.TypePTR, ptrRecord(ptrZone(ip), "mail-servfail.example.com"))
+	stub.set(fqdn("mail-servfail.example.com"), dns.TypeA, dnsReply{rcode: dns.RcodeServerFailure})
+
+	ip = mustAddr("93.184.216.22")
+	stub.set(ptrZone(ip), dns.TypePTR, multiPtrRecord(ptrZone(ip), []string{"mail-bad-fwd.example.com", "mail-good-fwd.example.com"}))
+	stub.set(fqdn("mail-bad-fwd.example.com"), dns.TypeA, dnsReply{rcode: dns.RcodeServerFailure})
+	stub.set(fqdn("mail-good-fwd.example.com"), dns.TypeA, aRecord(fqdn("mail-good-fwd.example.com"), ip))
+
+	ip = mustAddr("93.184.216.23")
+	stub.set(ptrZone(ip), dns.TypePTR, ptrRecord(ptrZone(ip), "aaaa-only.example.com"))
+	stub.set(fqdn("aaaa-only.example.com"), dns.TypeA, dnsReply{rcode: dns.RcodeSuccess})
+	stub.set(fqdn("aaaa-only.example.com"), dns.TypeAAAA, aaaaRecord(fqdn("aaaa-only.example.com"), mustAddr("2606:4700::23")))
+
+	ip = mustAddr("93.184.216.24")
+	stub.set(ptrZone(ip), dns.TypePTR, multiPtrRecord(ptrZone(ip), []string{".", "mail-root-ok.example.com"}))
+	stub.set(fqdn("mail-root-ok.example.com"), dns.TypeA, aRecord(fqdn("mail-root-ok.example.com"), ip))
+
+	v6 = mustAddr("2606:4700::21")
+	stub.set(ptrZone(v6), dns.TypePTR, ptrRecord(ptrZone(v6), "a-only.example.com"))
+	stub.set(fqdn("a-only.example.com"), dns.TypeAAAA, dnsReply{rcode: dns.RcodeSuccess})
+	stub.set(fqdn("a-only.example.com"), dns.TypeA, aRecord(fqdn("a-only.example.com"), mustAddr("93.184.216.99")))
 }
 
 func main() {
@@ -289,6 +312,11 @@ func main() {
 		sceneFromCheck("partial-truncated-error-ipv6", "ipv6", "2606:4700::16", "M4 v6 partial err", mustAddr("2606:4700::16"), check(ctx, lookup, mustAddr("2606:4700::16"))),
 		sceneFromCheck("error-ipv6", "ipv6", "2606:4700::14", "M4 v6 error", mustAddr("2606:4700::14"), check(ctx, lookup, mustAddr("2606:4700::14"))),
 		sceneFromCheck("skipped-loopback-ipv6", "ipv6", "::1", "M4 loopback", mustAddr("::1"), check(ctx, lookup, mustAddr("::1"))),
+		sceneFromCheck("forward-fail-alone", "ipv4", "93.184.216.21", "M4 fwd fail alone", mustAddr("93.184.216.21"), check(ctx, lookup, mustAddr("93.184.216.21"))),
+		sceneFromCheck("forward-fail-with-confirm", "ipv4", "93.184.216.22", "M4 fwd fail mixed", mustAddr("93.184.216.22"), check(ctx, lookup, mustAddr("93.184.216.22"))),
+		sceneFromCheck("aaaa-only-ipv4", "ipv4", "93.184.216.23", "M4 AAAA only", mustAddr("93.184.216.23"), check(ctx, lookup, mustAddr("93.184.216.23"))),
+		sceneFromCheck("root-ptr-with-confirm", "ipv4", "93.184.216.24", "M4 root + ok", mustAddr("93.184.216.24"), check(ctx, lookup, mustAddr("93.184.216.24"))),
+		sceneFromCheck("a-only-ipv6", "ipv6", "2606:4700::21", "M4 A only v6", mustAddr("2606:4700::21"), check(ctx, lookup, mustAddr("2606:4700::21"))),
 	}
 
 	enc := json.NewEncoder(os.Stdout)

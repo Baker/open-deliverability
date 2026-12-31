@@ -1,5 +1,4 @@
 #!/usr/bin/env node
-import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
@@ -31,7 +30,10 @@ for (const width of [1280, 390]) {
     await login(page);
     await page.goto(`${baseUrl}/monitored-ips/${ipId}`, { waitUntil: 'networkidle' });
     await page.getByRole('heading', { name: '203.0.113.50', level: 1 }).waitFor();
-    await page.getByRole('heading', { name: 'Reverse DNS' }).waitFor({ state: 'detached', timeout: 3000 }).catch(() => {});
+    await page
+        .getByRole('heading', { name: 'Reverse DNS' })
+        .waitFor({ state: 'detached', timeout: 3000 })
+        .catch(() => {});
     await page.screenshot({ path: path.join(outDir, `before-parent${suffix}.png`), fullPage: true });
     await page.close();
 }

@@ -340,19 +340,23 @@ describe('reverse dns', () => {
             checked_at: checkedAt,
             status: 'skipped',
             label: 'Not checked: not a public sending IP',
-            detail: 'Monitor the public IP your mail actually leaves from. This is a private (RFC 1918) address.',
+            detail: 'This is a private address. Monitor the public IP your mail actually leaves from.',
         });
         expect(skipped).toContain('Not checked: not a public sending IP');
 
         const partial = ipReversePage({
             checked_at: checkedAt,
-            status: 'error',
-            label: "Couldn't check reverse DNS",
-            detail: 'Only the first 10 PTR names were checked.',
-            partial_note: 'We checked these PTR names: a.example.com. We did not check: b.example.com.',
+            status: 'mismatch',
+            label: 'Reverse DNS does not match this IP',
+            detail: 'Some mailbox providers reject or spam-filter mail from IPs without matching reverse DNS.',
+            partial_checked_names: ['a.example.com'],
+            partial_unchecked_names: ['b.example.com'],
+            partial_footer: 'Check again after removing unused PTR records at your provider.',
             truncated: true,
         });
-        expect(partial).toContain('Only the first 10 PTR names were checked');
-        expect(partial).toContain('We did not check: b.example.com');
+        expect(partial).toContain('Reverse DNS does not match this IP');
+        expect(partial).toContain('We did not check');
+        expect(partial).toContain('b.example.com');
+        expect(partial).toContain('Check again after removing unused PTR records');
     });
 });

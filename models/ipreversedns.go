@@ -45,16 +45,19 @@ type IPReverseDNS struct {
 
 // ReverseDNSView is the reverse_dns prop for the IP monitor page.
 type ReverseDNSView struct {
-	CheckedAt   time.Time           `json:"checked_at"`
-	Status      string              `json:"status"`
-	Label       string              `json:"label"`
-	Detail      string              `json:"detail"`
-	PartialNote string              `json:"partial_note,omitempty"`
-	PtrCaveat   string              `json:"ptr_caveat,omitempty"`
-	Names       []string            `json:"names,omitempty"`
-	Confirmed   string              `json:"confirmed,omitempty"`
-	PtrLines    []ReverseDNSPtrLine `json:"ptr_lines,omitempty"`
-	Truncated   bool                `json:"truncated,omitempty"`
+	CheckedAt             time.Time           `json:"checked_at"`
+	Status                string              `json:"status"`
+	Label                 string              `json:"label"`
+	Detail                string              `json:"detail"`
+	PartialNote           string              `json:"partial_note,omitempty"`
+	PartialCheckedNames   []string            `json:"partial_checked_names,omitempty"`
+	PartialUncheckedNames []string            `json:"partial_unchecked_names,omitempty"`
+	PartialFooter         string              `json:"partial_footer,omitempty"`
+	PtrCaveat             string              `json:"ptr_caveat,omitempty"`
+	Names                 []string            `json:"names,omitempty"`
+	Confirmed             string              `json:"confirmed,omitempty"`
+	PtrLines              []ReverseDNSPtrLine `json:"ptr_lines,omitempty"`
+	Truncated             bool                `json:"truncated,omitempty"`
 }
 
 type ReverseDNSPtrLine struct {
@@ -124,7 +127,11 @@ func ReverseDNSViewFrom(row *IPReverseDNS) *ReverseDNSView {
 		Truncated: r.Truncated,
 	}
 	if r.Truncated {
-		view.PartialNote = partialPTRNote(r.Names)
+		checked, unchecked, footer := partialPTRParts(r.Names)
+		view.PartialCheckedNames = checked
+		view.PartialUncheckedNames = unchecked
+		view.PartialFooter = footer
+		view.PartialNote = partialPTRNoteCompat(checked, unchecked, footer)
 	}
 	if r.Status == string(dnsbl.FCrDNSForwardConfirmed) && r.AnyForwardErrors {
 		view.PtrCaveat = "One or more PTR names couldn't be checked."
@@ -168,7 +175,7 @@ func reverseDNSDetail(r IPReverseDNSResult, addr netip.Addr) string {
 	case string(dnsbl.FCrDNSError):
 		msg := sanitizeStoredDNSError(r.Error)
 		if msg == dnsbl.FCrDNSTruncatedReason() {
-			return ensurePeriod(msg) + " Check again after removing unused PTR records at your provider."
+			return ensurePeriod(msg)
 		}
 		if msg == "" {
 			msg = "DNS lookup failed"
@@ -188,30 +195,27 @@ func skipDetail(kind string, addr netip.Addr) string {
 func skipKindLine(kind string, addr netip.Addr) string {
 	switch kind {
 	case "private":
-		if addr.Is6() {
-			return "This is a private address."
-		}
-		return "This is a private (RFC 1918) address."
+		return "This is a private address."
 	case "loopback":
-		return "This is a loopback address."
+		return "This is a loopback address and can't send mail from here."
 	case "link-local":
-		return "This is a link-local address."
+		return "This is a link-local address and can't send mail on the internet."
 	case "cgnat":
-		return "This is a carrier-grade NAT address."
+		return "This is a carrier-grade NAT address and usually isn't your public sending IP."
 	case "multicast":
-		return "This is a multicast address."
+		return "This is a multicast address, which can't send mail."
 	case "unspecified":
-		return "This address is unspecified."
+		return "This address is unspecified and can't send mail."
 	case "this-network":
 		return `This address means "this network" and can't send mail.`
 	case "reserved":
-		return "This is a reserved address."
+		return "This is a reserved address and can't send mail."
 	case "broadcast":
-		return "This is the limited-broadcast address."
+		return "This is the broadcast address, which can't send mail."
 	case "documentation":
-		return "This is a documentation address."
+		return "This is a documentation address and can't send mail on the public internet."
 	case "benchmarking":
-		return "This is a benchmarking address."
+		return "This is a benchmarking address and isn't used for production mail."
 	default:
 		return "This address is not checked on the public internet."
 	}
@@ -322,17 +326,28 @@ func sanitizeStoredDNSError(msg string) string {
 	}
 }
 
-func partialPTRNote(names []string) string {
+func partialPTRParts(names []string) (checked, unchecked []string, footer string) {
 	if len(names) <= dnsbl.MaxFCrDNSPTRForwardLookups {
+		return nil, nil, ""
+	}
+	checked = append([]string(nil), names[:dnsbl.MaxFCrDNSPTRForwardLookups]...)
+	unchecked = append([]string(nil), names[dnsbl.MaxFCrDNSPTRForwardLookups:]...)
+	footer = "Check again after removing unused PTR records at your provider."
+	return checked, unchecked, footer
+}
+
+func partialPTRNoteCompat(checked, unchecked []string, footer string) string {
+	if len(checked) == 0 {
 		return ""
 	}
-	checked := names[:dnsbl.MaxFCrDNSPTRForwardLookups]
-	unchecked := names[dnsbl.MaxFCrDNSPTRForwardLookups:]
-	return ensurePeriod(fmt.Sprintf(
-		"We checked these PTR names: %s. We did not check: %s. Check again after removing unused PTR records at your provider.",
-		strings.Join(checked, ", "),
-		strings.Join(unchecked, ", "),
-	))
+	parts := []string{"We checked these PTR names:", strings.Join(checked, ", ")}
+	if len(unchecked) > 0 {
+		parts = append(parts, "We did not check:", strings.Join(unchecked, ", "))
+	}
+	if footer != "" {
+		parts = append(parts, footer)
+	}
+	return ensurePeriod(strings.Join(parts, " "))
 }
 
 func rootPTRDetail() string {

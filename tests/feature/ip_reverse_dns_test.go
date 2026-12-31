@@ -299,11 +299,11 @@ func TestIPReverseDNSTruncatedPTRNames(t *testing.T) {
 		t.Fatal(err)
 	}
 	view := models.ReverseDNSViewFrom(&row)
-	if view.PartialNote == "" || !strings.Contains(view.PartialNote, "ptr0.example.com") {
-		t.Fatalf("partial_note = %q", view.PartialNote)
+	if len(view.PartialCheckedNames) == 0 || view.PartialCheckedNames[0] != "ptr0.example.com" {
+		t.Fatalf("partial_checked = %#v", view.PartialCheckedNames)
 	}
 	client.ActingAs(&user).Get("/monitored-ips/"+itoa(ip.ID)).AssertOK().
-		AssertProp("reverse_dns.status", "error").
+		AssertProp("reverse_dns.status", "mismatch").
 		AssertProp("reverse_dns.detail", view.Detail).
 		AssertProp("reverse_dns.partial_note", view.PartialNote).
 		AssertPropMissing("reverse_dns.error")

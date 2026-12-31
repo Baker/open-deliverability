@@ -746,7 +746,7 @@ func TestFCrDNSPTRForwardLookupCap(t *testing.T) {
 	if len(got.Forwards) != MaxFCrDNSPTRForwardLookups {
 		t.Fatalf("forwards = %d want %d", len(got.Forwards), MaxFCrDNSPTRForwardLookups)
 	}
-	if got.Status != FCrDNSError || !got.Truncated || got.ErrReason != fcrdnsTruncatedReason {
+	if got.Status != FCrDNSMismatch || !got.Truncated || got.ErrReason != "" {
 		t.Fatalf("status = %+v", got)
 	}
 }

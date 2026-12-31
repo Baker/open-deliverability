@@ -46,7 +46,7 @@ func TestReverseDNSViewFromSkipKinds(t *testing.T) {
 		kind   string
 		needle string
 	}{
-		{netip.MustParseAddr("10.0.0.1"), "private", "RFC 1918"},
+		{netip.MustParseAddr("10.0.0.1"), "private", "private address"},
 		{v6ULA, "private", "private address"},
 		{netip.MustParseAddr("127.0.0.1"), "loopback", "loopback"},
 		{netip.MustParseAddr("fe80::1"), "link-local", "link-local"},
@@ -125,7 +125,7 @@ func TestReverseDNSViewFromStatusBranches(t *testing.T) {
 		}
 	})
 
-	t.Run("truncated_error_detail", func(t *testing.T) {
+	t.Run("truncated_lookup_error_detail", func(t *testing.T) {
 		stored := models.IPReverseDNSResultFrom(addr, dnsbl.FCrDNSResult{
 			Status:    dnsbl.FCrDNSError,
 			ErrReason: dnsbl.FCrDNSTruncatedReason(),
@@ -135,11 +135,25 @@ func TestReverseDNSViewFromStatusBranches(t *testing.T) {
 		if !strings.Contains(view.Detail, dnsbl.FCrDNSTruncatedReason()) {
 			t.Fatalf("detail = %q", view.Detail)
 		}
-		if strings.Contains(view.Detail, "Check now") {
-			t.Fatalf("truncated error should not promise retry: %q", view.Detail)
+		if strings.Contains(view.Detail, "Check again after removing") {
+			t.Fatalf("footer belongs in partial footer, not detail: %q", view.Detail)
 		}
-		if !strings.Contains(view.Detail, "Check again after removing unused PTR records") {
-			t.Fatalf("detail = %q", view.Detail)
+	})
+
+	t.Run("truncated_mismatch_uses_mismatch_detail", func(t *testing.T) {
+		names := make([]string, 12)
+		for i := range names {
+			names[i] = fmt.Sprintf("ptr%d.example.com", i)
+		}
+		stored := models.IPReverseDNSResultFrom(addr, dnsbl.FCrDNSResult{
+			Status: dnsbl.FCrDNSMismatch, Names: names, Truncated: true,
+		})
+		view := models.ReverseDNSViewFrom(&models.IPReverseDNS{Result: db.NewJSON(stored)})
+		if view.Label != "Reverse DNS does not match this IP" {
+			t.Fatalf("label = %q", view.Label)
+		}
+		if len(view.PartialUncheckedNames) != 2 || view.PartialFooter == "" {
+			t.Fatalf("partial = %#v %#v %q", view.PartialCheckedNames, view.PartialUncheckedNames, view.PartialFooter)
 		}
 	})
 

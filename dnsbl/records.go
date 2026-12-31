@@ -336,11 +336,10 @@ func ForwardConfirmedReverseDNS(ctx context.Context, lookup RecordLookup, addr n
 	}
 	if truncated {
 		return FCrDNSResult{
-			Status:    FCrDNSError,
+			Status:    FCrDNSMismatch,
 			Names:     names,
 			Forwards:  forwards,
 			Truncated: true,
-			ErrReason: fcrdnsTruncatedReason,
 		}
 	}
 	return FCrDNSResult{Status: FCrDNSMismatch, Names: names, Forwards: forwards}
