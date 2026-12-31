@@ -75,7 +75,9 @@ func OpenSeedTest(ctx context.Context, message InboundMessage) (models.SeedTest,
 		auth = map[string]any{}
 	}
 	preview := previewText(message.TextBody)
-	diagnostics := db.NewJSON(BuildSeedDiagnostics(message.From, message.TextBody, message.HTMLBody))
+	diag := BuildSeedDiagnostics(message.From, message.TextBody, message.HTMLBody)
+	AttachSeedSendingIP(&diag, auth)
+	diagnostics := db.NewJSON(diag)
 
 	test := models.SeedTest{
 		TeamID:                address.TeamID,

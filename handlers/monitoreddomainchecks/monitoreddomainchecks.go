@@ -37,6 +37,9 @@ func Store(r *web.Request) *web.Response {
 	if _, err := queue.Dispatch(r, jobs.CheckBlocklists{MonitoredDomainID: &domain.ID}); err != nil {
 		return web.Fail(err)
 	}
-	inertia.Flash(r, "toast", "Blocklist check queued.")
+	if _, err := queue.Dispatch(r, jobs.CheckDNSHealth{MonitoredDomainID: &domain.ID}); err != nil {
+		return web.Fail(err)
+	}
+	inertia.Flash(r, "toast", "Checks queued.")
 	return web.RedirectRoute("monitored-domains.show", "monitored_domain", domain.ID)
 }

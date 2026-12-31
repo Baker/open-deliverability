@@ -711,6 +711,7 @@ describe('pages render their main states', () => {
                 }}
                 link_hosts={{ recorded: false }}
                 link_blocklists={{ recorded: false }}
+                sending_ip={{ recorded: true, address: 'unknown' }}
             />,
         );
         expect(show).toContain('SPF and DKIM alignment with From');

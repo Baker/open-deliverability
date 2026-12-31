@@ -11,9 +11,10 @@ type MonitoredDomain struct {
 	CreatedAt  time.Time `json:"created_at"`
 	UpdatedAt  time.Time `json:"updated_at"`
 
-	Team   *Team            `json:"team,omitzero" model:"belongs_to"`
-	Checks []BlocklistCheck `json:"checks,omitzero" model:"morph_many,name=target"`
-	Groups []Group          `json:"groups,omitzero" model:"belongs_to_many"`
+	Team      *Team            `json:"team,omitzero" model:"belongs_to"`
+	Checks    []BlocklistCheck `json:"checks,omitzero" model:"morph_many,name=target"`
+	Groups    []Group          `json:"groups,omitzero" model:"belongs_to_many"`
+	DNSHealth *DomainDNSHealth `json:"dns_health,omitzero" model:"has_one"`
 }
 
 func (*MonitoredDomain) blocklistTarget() {}

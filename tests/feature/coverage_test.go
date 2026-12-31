@@ -343,7 +343,7 @@ func TestWebhookEdgesAndAFailedPoll(t *testing.T) {
 
 	client.ActingAs(&user).Get("/seed-tests/" + itoa(opened.ID)).AssertOK()
 	client.Command("inspire").AssertSuccessful()
-	client.Command("schedule:list").AssertSuccessful().AssertOutputContains("CheckBlocklists")
+	client.Command("schedule:list").AssertSuccessful().AssertOutputContains("CheckBlocklists").AssertOutputContains("CheckDNSHealth").AssertOutputContains("CheckIPReverseDNS")
 	client.Seed("database")
 	client.Seed("database")
 	client.Seed("blocklists")

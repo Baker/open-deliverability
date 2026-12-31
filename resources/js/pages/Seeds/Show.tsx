@@ -4,6 +4,7 @@ import type { ReactNode } from 'react';
 import { pageLayout } from '../../components/Layout';
 import { AuthAlignmentPanel, type SeedAuthAlignmentData } from '../../components/AuthAlignment';
 import { LinkBlocklistsPanel, type SeedLinkBlocklistsData } from '../../components/LinkBlocklists';
+import { SendingIpPanel, type SeedSendingIPData } from '../../components/SendingIp';
 import { LinkHostsPanel, type SeedLinkHostsData } from '../../components/LinkHosts';
 import {
     PlacementSummaryPanel,
@@ -56,6 +57,7 @@ type Props = {
     link_hosts: SeedLinkHostsData;
     link_hosts_from_domain?: string;
     link_blocklists: SeedLinkBlocklistsData;
+    sending_ip: SeedSendingIPData;
 };
 
 export default function Show({
@@ -66,6 +68,7 @@ export default function Show({
     link_hosts,
     link_hosts_from_domain,
     link_blocklists,
+    sending_ip,
 }: Props) {
     const auth = test.authentication_results ?? {};
     const showTestStatus = !(placement_summary.overall.provisional && test.status === 'complete');
@@ -104,6 +107,7 @@ export default function Show({
                     <Auth label="DMARC" value={auth_alignment.auth_dmarc_display || authValue(auth.dmarc)} />
                 </dl>
                 <AuthAlignmentPanel alignment={auth_alignment} />
+                <SendingIpPanel sendingIp={sending_ip} />
                 <LinkHostsPanel
                     linkHosts={link_hosts}
                     fromDomain={link_hosts_from_domain}

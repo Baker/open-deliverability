@@ -109,7 +109,8 @@ func TestSeedShowLinkHostsPageProps(t *testing.T) {
 	recordedBody := client.ActingAs(&user).Get("/seed-tests/"+itoa(recorded.ID)).AssertOK().
 		AssertInertia("Seeds/Show").
 		AssertProp("link_hosts.recorded", true).
-		AssertProp("link_hosts.hosts.0.host", "track.example.com").Body
+		AssertProp("link_hosts.hosts.0.host", "track.example.com").
+		AssertProp("sending_ip.address", "unknown").Body
 	empty := models.SeedTest{
 		TeamID: team.ID, SeedAddressID: address.ID, MessageID: "<empty@example.com>",
 		FromAddress: "ada@news.example.co.uk", Subject: "Empty links", ReceivedAt: date.Now(client.Context()),
@@ -125,7 +126,8 @@ func TestSeedShowLinkHostsPageProps(t *testing.T) {
 	}
 
 	legacyBody := client.ActingAs(&user).Get("/seed-tests/"+itoa(legacy.ID)).AssertOK().
-		AssertProp("link_hosts.recorded", false).Body
+		AssertProp("link_hosts.recorded", false).
+		AssertProp("sending_ip.address", "unknown").Body
 	client.ActingAs(&user).Get("/seed-tests/"+itoa(empty.ID)).AssertOK().
 		AssertProp("link_hosts.recorded", true).
 		AssertPropCount("link_hosts.hosts", 0).
