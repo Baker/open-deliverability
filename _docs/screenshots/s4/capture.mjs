@@ -196,7 +196,7 @@ await shotSeedTest(
     ids.ip_host,
     'zen-pbl-note.png',
     1280,
-    "Policy list (residential or dynamic IP), not a spam listing",
+    'Policy list (residential or dynamic IP), not a spam listing',
 );
 
 for (const [key, file, wait] of [
