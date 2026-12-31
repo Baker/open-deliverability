@@ -107,7 +107,7 @@ export function ProviderPlacementTable({ byProvider }: { byProvider: Record<stri
         { key: 'missing', label: 'Missing' },
         { key: 'pending', label: 'Pending' },
         { key: 'error', label: 'Error' },
-        { key: 'unrecognized', label: 'Other or unrecognized' },
+        { key: 'unrecognized', label: 'Other or unrecognized status' },
     ];
 
     return (

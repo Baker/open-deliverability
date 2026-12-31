@@ -15,7 +15,7 @@ export const dashboardBucketDefs = [
     {
         key: 'unrecognized',
         label: 'Other or unrecognized status',
-        dashboardLabel: 'Other or unrecognized',
+        dashboardLabel: 'Other or unrecognized status',
     },
 ] as const;
 

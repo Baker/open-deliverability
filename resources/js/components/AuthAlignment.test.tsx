@@ -9,7 +9,16 @@ const base: SeedAuthAlignmentData = {
     spf_alignment_mode: 'relaxed',
     dkim_alignment_mode: 'relaxed',
     spf: { result: 'pass', domain: 'mail.example.co.uk', authenticated: true, aligned: 'aligned' },
-    dkim: [{ domain: 'example.co.uk', selector: 'mx', valid: true, aligned: 'aligned' }],
+    dkim: [
+        {
+            domain: 'example.co.uk',
+            selector: 'mx',
+            valid: true,
+            valid_known: true,
+            failed: false,
+            aligned: 'aligned',
+        },
+    ],
 };
 
 describe('AuthAlignmentPanel', () => {
@@ -25,7 +34,8 @@ describe('AuthAlignmentPanel', () => {
         expect(html).toContain('SPF and DKIM alignment with From');
         expect(html).toContain('Authenticated alignment');
         expect(html).toContain('Selector mx');
-        expect(html).toContain('Aligned');
+        expect(html).toContain('MAIL FROM (Return-Path) domain');
+        expect(html).toContain('signature valid');
     });
 
     it('renders not aligned and strict modes without summary', () => {
@@ -36,7 +46,16 @@ describe('AuthAlignmentPanel', () => {
                     spf_alignment_mode: 'strict',
                     dkim_alignment_mode: 'strict',
                     spf: { ...base.spf, aligned: 'not_aligned' },
-                    dkim: [{ domain: 'other.co.uk', selector: 'unknown', valid: true, aligned: 'not_aligned' }],
+                    dkim: [
+                        {
+                            domain: 'other.co.uk',
+                            selector: 'unknown',
+                            valid: true,
+                            valid_known: true,
+                            failed: false,
+                            aligned: 'not_aligned',
+                        },
+                    ],
                 }}
             />,
         );
@@ -50,7 +69,7 @@ describe('AuthAlignmentPanel', () => {
             <AuthAlignmentPanel
                 alignment={{
                     from_domain: '',
-                    comparison_basis: 'Default comparison (relaxed)',
+                    comparison_basis: 'No DMARC record found, so relaxed alignment (organizational domain) is used.',
                     spf_alignment_mode: 'relaxed',
                     dkim_alignment_mode: 'relaxed',
                     spf: { result: 'unknown', domain: '', authenticated: false, aligned: 'unknown' },
@@ -60,6 +79,75 @@ describe('AuthAlignmentPanel', () => {
         );
         expect(html).toContain('No signature details stored');
         expect(html).toContain('Unknown');
-        expect(html).not.toContain('From domain:');
+        expect(html).toContain('Couldn&#x27;t read the From address');
+    });
+
+    it('renders when dkim is null or undefined', () => {
+        for (const dkim of [null, undefined] as const) {
+            const html = renderToStaticMarkup(
+                <AuthAlignmentPanel
+                    alignment={{
+                        ...base,
+                        dkim: dkim as unknown as SeedAuthAlignmentData['dkim'],
+                    }}
+                />,
+            );
+            expect(html).toContain('No signature details stored');
+        }
+    });
+
+    it('shows unknown when dkim valid_known is false', () => {
+        const html = renderToStaticMarkup(
+            <AuthAlignmentPanel
+                alignment={{
+                    ...base,
+                    dkim: [
+                        {
+                            domain: 'example.co.uk',
+                            selector: 'mx',
+                            valid: false,
+                            valid_known: false,
+                            failed: false,
+                            aligned: 'aligned',
+                        },
+                    ],
+                }}
+            />,
+        );
+        expect(html).toContain('signature validity unknown');
+    });
+
+    it('renders softfail without bare Aligned label', () => {
+        const html = renderToStaticMarkup(
+            <AuthAlignmentPanel
+                alignment={{
+                    ...base,
+                    spf: { result: 'softfail', domain: 'mail.example.co.uk', authenticated: false, aligned: 'aligned' },
+                }}
+            />,
+        );
+        expect(html).toContain('Domain matches, but SPF softfail');
+    });
+
+    it('renders failed signature', () => {
+        const html = renderToStaticMarkup(
+            <AuthAlignmentPanel
+                alignment={{
+                    ...base,
+                    dkim: [
+                        {
+                            domain: 'sendgrid.net',
+                            selector: 'sg',
+                            valid: false,
+                            valid_known: true,
+                            failed: true,
+                            error: 'signature verification failed',
+                            aligned: 'unknown',
+                        },
+                    ],
+                }}
+            />,
+        );
+        expect(html).toContain('Signature failed');
     });
 });

@@ -44,10 +44,27 @@ func TestOrganizationalDomainDistinctOrgDomains(t *testing.T) {
 }
 
 func TestOrganizationalDomainIPInvalid(t *testing.T) {
-	for _, host := range []string{"203.0.113.10", "not a domain", ""} {
+	for _, host := range []string{"203.0.113.10", "[203.0.113.1]", "not a domain", ""} {
 		if _, err := OrganizationalDomain(host); err == nil {
 			t.Fatalf("expected error for %q", host)
 		}
+	}
+}
+
+func TestOrganizationalDomainIDNAEquivalence(t *testing.T) {
+	unicode, err := OrganizationalDomain("bücher.example")
+	if err != nil {
+		t.Fatal(err)
+	}
+	puny, err := OrganizationalDomain("xn--bcher-kva.example")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if unicode != puny {
+		t.Fatalf("unicode %q puny %q", unicode, puny)
+	}
+	if unicode != "xn--bcher-kva.example" {
+		t.Fatalf("got %q", unicode)
 	}
 }
 

@@ -35,30 +35,45 @@ func (*DevAuthAlignmentS2Demo) Run(ctx context.Context, c *console.Console) erro
 	}
 	teamID := *user.CurrentTeamID
 
-	aligned, err := upsertS2DemoTest(ctx, teamID, demoAlignedSubject, demoAlignedAuth(), demoAlignedHeaders())
-	if err != nil {
-		return err
-	}
-	notAligned, err := upsertS2DemoTest(ctx, teamID, demoNotAlignedSubject, demoNotAlignedAuth(), nil)
-	if err != nil {
-		return err
-	}
-	unknown, err := upsertS2DemoTest(ctx, teamID, demoUnknownSubject, demoUnknownAuth(), nil)
-	if err != nil {
-		return err
+	fixtures := []struct {
+		key     string
+		subject string
+		auth    map[string]any
+		headers map[string][]string
+		from    string
+	}{
+		{"aligned", demoAlignedSubject, demoAlignedAuth(), demoAlignedHeaders(), "ada@news.example.co.uk"},
+		{"not_aligned", demoNotAlignedSubject, demoNotAlignedAuth(), nil, "ada@news.example.co.uk"},
+		{"strict_not_aligned", demoStrictNotAlignedSubject, demoStrictNotAlignedAuth(), demoStrictNotAlignedHeaders(), "ada@news.example.co.uk"},
+		{"unknown", demoUnknownSubject, demoUnknownAuth(), nil, "not-an-email"},
+		{"no_dkim_details", demoNoDKIMDetailsSubject, map[string]any{}, nil, "ada@news.example.co.uk"},
+		{"no_dkim_key", demoNoDKIMKeySubject, demoNoDKIMKeyAuth(), nil, "ada@news.example.co.uk"},
+		{"dkim_failed_only", demoDKIMFailedOnlySubject, demoDKIMFailedOnlyAuth(), demoDKIMFailedOnlyHeaders(), "ada@news.example.co.uk"},
+		{"dkim_failed_and_good", demoDKIMFailedAndGoodSubject, demoDKIMFailedAndGoodAuth(), demoDKIMFailedAndGoodHeaders(), "ada@news.example.co.uk"},
+		{"dmarc_lookup_failed", demoDMARCLookupFailedSubject, demoDMARCLookupFailedAuth(), nil, "ada@news.example.co.uk"},
 	}
 
 	c.Line("S2 auth-alignment demo seed tests (user team):")
-	c.Line(fmt.Sprintf("  aligned=%d", aligned.ID))
-	c.Line(fmt.Sprintf("  not_aligned=%d", notAligned.ID))
-	c.Line(fmt.Sprintf("  unknown=%d", unknown.ID))
+	for _, fixture := range fixtures {
+		test, err := upsertS2DemoTest(ctx, teamID, fixture.subject, fixture.auth, fixture.headers, fixture.from)
+		if err != nil {
+			return err
+		}
+		c.Line(fmt.Sprintf("  %s=%d", fixture.key, test.ID))
+	}
 	return nil
 }
 
 const (
-	demoAlignedSubject    = "S2 demo — aligned"
-	demoNotAlignedSubject = "S2 demo — not aligned"
-	demoUnknownSubject    = "S2 demo — unknown"
+	demoAlignedSubject           = "S2 demo — aligned"
+	demoNotAlignedSubject        = "S2 demo — not aligned"
+	demoStrictNotAlignedSubject  = "S2 demo — strict not aligned"
+	demoUnknownSubject           = "S2 demo — unknown"
+	demoNoDKIMDetailsSubject     = "S2 demo — no dkim details"
+	demoNoDKIMKeySubject         = "S2 demo — no dkim key"
+	demoDKIMFailedOnlySubject    = "S2 demo — dkim failed only"
+	demoDKIMFailedAndGoodSubject = "S2 demo — dkim failed and good"
+	demoDMARCLookupFailedSubject = "S2 demo — dmarc lookup failed"
 )
 
 func demoAlignedAuth() map[string]any {
@@ -102,17 +117,110 @@ func demoNotAlignedAuth() map[string]any {
 	}
 }
 
+func demoStrictNotAlignedAuth() map[string]any {
+	return map[string]any{
+		"spf": map[string]any{"result": "pass", "sender": "bounce@mail.example.co.uk"},
+		"dmarc": map[string]any{
+			"policy":         "none",
+			"spf_domain":     "mail.example.co.uk",
+			"spf_alignment":  "s",
+			"dkim_alignment": "s",
+		},
+		"dkim": map[string]any{
+			"details": []any{
+				map[string]any{"domain": "example.co.uk", "valid": true},
+			},
+		},
+	}
+}
+
+func demoStrictNotAlignedHeaders() map[string][]string {
+	return map[string][]string{
+		"DKIM-Signature": {"v=1; d=example.co.uk; s=mx;"},
+	}
+}
+
 func demoUnknownAuth() map[string]any {
 	return map[string]any{"spf": "pass"}
 }
 
-func upsertS2DemoTest(ctx context.Context, teamID int64, subject string, auth map[string]any, headers map[string][]string) (models.SeedTest, error) {
+func demoNoDKIMKeyAuth() map[string]any {
+	return map[string]any{
+		"spf": map[string]any{"result": "pass", "sender": "bounce@mail.example.co.uk"},
+	}
+}
+
+func demoDKIMFailedOnlyAuth() map[string]any {
+	return map[string]any{
+		"spf": map[string]any{"result": "pass", "sender": "bounce@mail.example.co.uk"},
+		"dmarc": map[string]any{
+			"policy":     "none",
+			"spf_domain": "mail.example.co.uk",
+		},
+		"dkim": map[string]any{
+			"valid": false,
+			"details": []any{
+				map[string]any{"valid": false, "error": "signature verification failed"},
+			},
+		},
+	}
+}
+
+func demoDKIMFailedOnlyHeaders() map[string][]string {
+	return map[string][]string{
+		"DKIM-Signature": {"v=1; d=sendgrid.net; s=sg;"},
+	}
+}
+
+func demoDKIMFailedAndGoodAuth() map[string]any {
+	return map[string]any{
+		"spf": map[string]any{"result": "pass", "sender": "bounce@mail.example.co.uk"},
+		"dmarc": map[string]any{
+			"policy":     "none",
+			"spf_domain": "mail.example.co.uk",
+		},
+		"dkim": map[string]any{
+			"details": []any{
+				map[string]any{"valid": false, "error": "body hash did not verify"},
+				map[string]any{"domain": "example.co.uk", "valid": true},
+			},
+		},
+	}
+}
+
+func demoDKIMFailedAndGoodHeaders() map[string][]string {
+	return map[string][]string{
+		"DKIM-Signature": {
+			"v=1; d=sendgrid.net; s=sg;",
+			"v=1; d=example.co.uk; s=mx;",
+		},
+	}
+}
+
+func demoDMARCLookupFailedAuth() map[string]any {
+	return map[string]any{
+		"spf": map[string]any{"result": "pass", "sender": "bounce@mail.example.co.uk"},
+		"dmarc": map[string]any{
+			"result": "none",
+			"error":  "DNS timeout looking up _dmarc.news.example.co.uk",
+		},
+	}
+}
+
+func upsertS2DemoTest(
+	ctx context.Context,
+	teamID int64,
+	subject string,
+	auth map[string]any,
+	headers map[string][]string,
+	from string,
+) (models.SeedTest, error) {
 	existing, err := model.Query[models.SeedTest]().
 		WhereEq("team_id", teamID).
 		WhereEq("subject", subject).
 		First(ctx)
 	if err == nil {
-		existing.FromAddress = s2FromAddress(subject)
+		existing.FromAddress = from
 		if headers == nil {
 			headers = map[string][]string{}
 		}
@@ -136,18 +244,11 @@ func upsertS2DemoTest(ctx context.Context, teamID int64, subject string, auth ma
 	}
 	test := models.SeedTest{
 		TeamID: teamID, SeedAddressID: address.ID, MessageID: "<s2-" + slugAddress(subject) + ">",
-		FromAddress: s2FromAddress(subject), Subject: subject, ReceivedAt: date.Now(ctx),
+		FromAddress: from, Subject: subject, ReceivedAt: date.Now(ctx),
 		Headers: db.NewJSON(headers), AuthenticationResults: db.NewJSON(auth), Status: "complete",
 	}
 	if err := model.Create(ctx, &test); err != nil {
 		return models.SeedTest{}, err
 	}
 	return test, nil
-}
-
-func s2FromAddress(subject string) string {
-	if subject == demoUnknownSubject {
-		return "not-an-email"
-	}
-	return "ada@news.example.co.uk"
 }
