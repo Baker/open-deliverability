@@ -170,19 +170,25 @@ func extractTextURLs(text string) []string {
 		}
 		end := start
 		inIPv6Lit := false
+		bracketURL := strings.HasPrefix(lower[start:], "http://") ||
+			strings.HasPrefix(lower[start:], "https://") ||
+			strings.HasPrefix(lower[start:], "//")
 		for end < len(text) {
 			r, size := utf8.DecodeRuneInString(text[end:])
 			if r == utf8.RuneError && size == 1 {
 				break
 			}
 			if inIPv6Lit {
+				if unicode.IsSpace(r) {
+					break
+				}
 				end += size
 				if r == ']' {
 					inIPv6Lit = false
 				}
 				continue
 			}
-			if r == '[' && (strings.HasPrefix(lower[start:], "http://") || strings.HasPrefix(lower[start:], "https://")) {
+			if r == '[' && bracketURL {
 				inIPv6Lit = true
 				end += size
 				continue
@@ -220,6 +226,9 @@ func linkHostFromURL(raw string) (host string, isIP bool, ok bool) {
 	raw = strings.TrimSpace(raw)
 	if raw == "" {
 		return "", false, false
+	}
+	if strings.HasPrefix(raw, "//") {
+		raw = "https:" + raw
 	}
 	parsed, err := url.Parse(raw)
 	if err != nil {
@@ -284,41 +293,52 @@ func hostAsIPv4Literal(host string) (net.IP, bool) {
 			return nil, false
 		}
 	}
+	values := make([]uint64, len(parts))
+	for i, part := range parts {
+		v, err := parseIPv4Octet(part)
+		if err != nil {
+			return nil, false
+		}
+		values[i] = v
+	}
 	switch len(parts) {
 	case 1:
-		v, err := parseIPv4Octet(parts[0])
-		if err != nil || v > 0xffffffff {
+		if values[0] > 0xffffffff {
 			return nil, false
 		}
-		return net.IPv4(byte(v>>24), byte(v>>16), byte(v>>8), byte(v)), true
-	case 2:
-		a, err1 := parseIPv4Octet(parts[0])
-		b, err2 := parseIPv4Octet(parts[1])
-		if err1 != nil || err2 != nil || a > 255 || b > 255 {
-			return nil, false
-		}
-		return net.IPv4(byte(a), 0, 0, byte(b)), true
-	case 3:
-		a, err1 := parseIPv4Octet(parts[0])
-		b, err2 := parseIPv4Octet(parts[1])
-		c, err3 := parseIPv4Octet(parts[2])
-		if err1 != nil || err2 != nil || err3 != nil || a > 255 || b > 255 || c > 255 {
-			return nil, false
-		}
-		return net.IPv4(byte(a), byte(b), byte(c), 0), true
+		return ipv4FromTail(values[:0], values[0])
 	case 4:
-		var o [4]byte
-		for i, part := range parts {
-			v, err := parseIPv4Octet(part)
-			if err != nil || v > 255 {
+		for _, v := range values {
+			if v > 255 {
 				return nil, false
 			}
-			o[i] = byte(v)
 		}
-		return net.IPv4(o[0], o[1], o[2], o[3]), true
+		return net.IPv4(byte(values[0]), byte(values[1]), byte(values[2]), byte(values[3])), true
 	default:
+		for _, v := range values[:len(values)-1] {
+			if v > 255 {
+				return nil, false
+			}
+		}
+		return ipv4FromTail(values[:len(values)-1], values[len(values)-1])
+	}
+}
+
+func ipv4FromTail(fixed []uint64, tail uint64) (net.IP, bool) {
+	tailBytes := 4 - len(fixed)
+	maxTail := uint64(1<<(8*tailBytes)) - 1
+	if tail > maxTail {
 		return nil, false
 	}
+	var o [4]byte
+	for i, v := range fixed {
+		o[i] = byte(v)
+	}
+	for j := tailBytes - 1; j >= 0; j-- {
+		o[len(fixed)+j] = byte(tail & 0xff)
+		tail >>= 8
+	}
+	return net.IPv4(o[0], o[1], o[2], o[3]), true
 }
 
 func isIPv4OctetLabel(part string) bool {

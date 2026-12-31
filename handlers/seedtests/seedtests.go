@@ -76,10 +76,11 @@ func Show(r *web.Request) *web.Response {
 	}
 
 	return inertia.Render("Seeds/Show", inertia.Props{
-		"test":              test,
-		"placements":        cards,
-		"placement_summary": actions.SummarizePlacementRows(rows),
-		"auth_alignment":    alignment,
-		"link_hosts":        actions.PresentSeedLinkHosts(diagnostics),
+		"test":                   test,
+		"placements":             cards,
+		"placement_summary":      actions.SummarizePlacementRows(rows),
+		"auth_alignment":         alignment,
+		"link_hosts":             actions.PresentSeedLinkHosts(diagnostics),
+		"link_hosts_from_domain": alignment.FromDomain,
 	})
 }

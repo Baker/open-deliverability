@@ -170,10 +170,18 @@ for (const [key, file, height] of [
 ]) {
     await shotSeedTestPage(page, launch.url, ids[key], file, { width: 1280, height, fullPage: true });
 }
-await shotSeedTestPage(page, launch.url, ids.mixed, 'link-hosts-390.png', {
+async function shotLinkHostsPanel(page, baseUrl, testId, file, { width, height }) {
+    await page.setViewportSize({ width, height });
+    await page.goto(`${baseUrl}/seed-tests/${testId}`, { waitUntil: 'networkidle' });
+    const section = page.locator('section').filter({ hasText: 'Link hosts' }).first();
+    await section.scrollIntoViewIfNeeded();
+    await section.waitFor();
+    await section.screenshot({ path: path.join(outDir, file) });
+}
+
+await shotLinkHostsPanel(page, launch.url, ids.mixed, 'link-hosts-390.png', {
     width: 390,
-    height: 1200,
-    fullPage: true,
+    height: 900,
 });
 for (const [key, file] of [
     ['dkim_failed_only', 'alignment-dkim-failed-from-header.png'],
