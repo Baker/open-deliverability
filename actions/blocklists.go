@@ -39,7 +39,7 @@ func checkTarget(ctx context.Context, kind, target string, parent any) error {
 	results := queryLists(ctx, kind, target, lists)
 	now := date.Now(ctx)
 	statuses := make([]string, 0, len(results))
-	blocklistIDs := make([]int64, 0, len(results))
+	newChecks := make(map[int64]int64, len(results))
 	for _, result := range results {
 		statuses = append(statuses, result.outcome.Status)
 		check := models.BlocklistCheck{
@@ -58,12 +58,12 @@ func checkTarget(ctx context.Context, kind, target string, parent any) error {
 		if err := createCheck(ctx, parent, &check); err != nil {
 			return err
 		}
-		blocklistIDs = append(blocklistIDs, result.list.ID)
+		newChecks[result.list.ID] = check.ID
 	}
 
 	targetType, targetID, ok := blocklistTarget(parent)
 	if ok {
-		if err := SyncListingEvents(ctx, targetType, targetID, blocklistIDs); err != nil {
+		if err := SyncListingEvents(ctx, targetType, targetID, newChecks); err != nil {
 			slog.ErrorContext(ctx, "Listing event sync failed.", "target_type", targetType, "target_id", targetID, "error", err)
 		}
 	}
