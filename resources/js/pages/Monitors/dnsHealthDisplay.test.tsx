@@ -588,7 +588,78 @@ describe('dns health display blocks', () => {
             />,
         );
         expect(orgSpNone).toContain('Not enforced for this subdomain');
-        expect(orgSpNone).toMatch(/block spoofed mail for this subdomain/);
+        expect(orgSpNone).toContain('reject (organizational domain)');
+        expect(orgSpNone).toContain('none (monitor only), applies to this subdomain');
+        expect(orgSpNone).toContain('100 (default)');
+        expect(orgSpNone).not.toContain('weaker than the organizational policy');
+        expect(orgSpNone).not.toContain('for this subdomain)');
+        expect(
+            dmarcExplanation({
+                status: 'subdomain_not_enforced',
+                lookup_host: 'example.co.uk',
+                parsed: { p: 'reject', sp: 'none', pct: 100, adkim: 'r', aspf: 'r' },
+                warnings: ['weak_subdomain_policy'],
+            }),
+        ).toContain("sets sp=none, so receivers don't block spoofed mail");
+        expect(
+            dmarcExplanation({
+                status: 'subdomain_not_enforced',
+                lookup_host: 'example.co.uk',
+                parsed: { p: 'reject', sp: 'none', pct: 100, adkim: 'r', aspf: 'r' },
+            }),
+        ).toContain('To protect it, set sp=quarantine or sp=reject on example.co.uk');
+
+        const orgSpQuarantine = renderToStaticMarkup(
+            <DmarcCheckBlock
+                dmarc={{
+                    status: 'ok',
+                    lookup_source: 'organizational',
+                    lookup_host: 'quar.test',
+                    record: 'v=DMARC1; p=reject; sp=quarantine',
+                    parsed: {
+                        p: 'reject',
+                        sp: 'quarantine',
+                        effective_p: 'quarantine',
+                        effective_from: 'sp',
+                        applies_to_subdomain: true,
+                        pct: 100,
+                        pct_default: true,
+                        adkim: 'r',
+                        adkim_default: true,
+                        aspf: 'r',
+                        aspf_default: true,
+                    },
+                }}
+            />,
+        );
+        expect(orgSpQuarantine).toContain('reject (organizational domain)');
+        expect(orgSpQuarantine).toContain('quarantine (send spoofed mail to spam), applies to this subdomain');
+
+        const orgSpInheritsP = renderToStaticMarkup(
+            <DmarcCheckBlock
+                dmarc={{
+                    status: 'ok',
+                    lookup_source: 'organizational',
+                    lookup_host: 'dmarc.test',
+                    record: 'v=DMARC1; p=reject',
+                    parsed: {
+                        p: 'reject',
+                        sp_default: true,
+                        effective_p: 'reject',
+                        effective_from: 'p',
+                        applies_to_subdomain: true,
+                        pct: 100,
+                        pct_default: true,
+                        adkim: 'r',
+                        adkim_default: true,
+                        aspf: 'r',
+                        aspf_default: true,
+                    },
+                }}
+            />,
+        );
+        expect(orgSpInheritsP).toContain('reject (organizational domain)');
+        expect(orgSpInheritsP).toContain('not set (subdomains use p=reject), applies to this subdomain');
 
         expect(
             dmarcExplanation({

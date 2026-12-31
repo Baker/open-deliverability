@@ -742,6 +742,34 @@ function dmarcPolicyLabel(p: string): string {
     }
 }
 
+function dmarcOrganizationalPolicyLabel(p: string): string {
+    switch (p) {
+        case 'reject':
+            return 'reject (organizational domain)';
+        case 'quarantine':
+            return 'quarantine (organizational domain)';
+        case 'none':
+            return 'none (organizational domain)';
+        default:
+            return `${p} (organizational domain)`;
+    }
+}
+
+export function dmarcPolicyRowLabel(parsed: DNSHealthDMARCParsed): string {
+    if (parsed.applies_to_subdomain) {
+        return dmarcOrganizationalPolicyLabel(parsed.p);
+    }
+    return dmarcPolicyLabel(parsed.p);
+}
+
+export function dmarcSubdomainPolicyRow(parsed: DNSHealthDMARCParsed): string {
+    const effectiveFromSp = parsed.effective_from === 'sp';
+    const inheritsP = parsed.sp_default && parsed.effective_from === 'p';
+    const spApplies = Boolean(parsed.applies_to_subdomain && (effectiveFromSp || inheritsP));
+    const base = parsed.sp_default ? `not set (subdomains use p=${parsed.p})` : dmarcPolicyLabel(parsed.sp ?? '');
+    return spApplies ? `${base}, applies to this subdomain` : base;
+}
+
 function dmarcEnforcementSummary(p: string): string | null {
     switch (p) {
         case 'reject':
@@ -854,10 +882,11 @@ export function dmarcExplanation(dmarc: DNSHealthDMARC): string | null {
         return 'No DMARC record. Publish a TXT record at _dmarc.<domain>, starting with v=DMARC1; p=none; rua=mailto:...';
     }
     if (dmarc.status === 'subdomain_not_enforced' && dmarc.parsed) {
-        const spPart = dmarc.parsed.sp_default ? '' : ` sets sp=${dmarc.parsed.sp ?? 'none'}`;
+        const spVal = dmarc.parsed.sp ?? 'none';
+        const org = dmarc.lookup_host ?? 'the organizational domain';
         return join([
-            `The organizational record${spPart}, so receivers don't block spoofed mail for this subdomain.`,
-            ...warns,
+            `The organizational record sets sp=${spVal}, so receivers don't block spoofed mail for this subdomain.`,
+            `To protect it, set sp=quarantine or sp=reject on ${org}, or publish a DMARC record at this subdomain.`,
         ]);
     }
     if (dmarc.status === 'none') {
@@ -919,29 +948,20 @@ function DmarcRecordBlock({ record }: { record: string }) {
 }
 
 function DmarcParsedSummary({ parsed }: { parsed: DNSHealthDMARCParsed }) {
-    const effective = dmarcEffectivePolicy(parsed);
-    const policyForDisplay = parsed.applies_to_subdomain ? effective : parsed.p;
-    const spText = parsed.sp_default ? `not set (subdomains use p=${parsed.p})` : dmarcPolicyLabel(parsed.sp ?? '');
     const pctText = parsed.pct_default ? '100 (default)' : String(parsed.pct);
-    const appliesTo =
-        parsed.applies_to_subdomain && effective !== parsed.p
-            ? `${pctText} (${dmarcPolicyLabel(effective)} for this subdomain)`
-            : pctText;
     return (
         <dl className="grid gap-2 text-sm text-stone-700 dark:text-stone-300">
             <div className="flex flex-wrap gap-x-2">
                 <dt className="text-stone-500 dark:text-stone-400">Policy</dt>
-                <dd>{dmarcPolicyLabel(policyForDisplay)}</dd>
+                <dd>{dmarcPolicyRowLabel(parsed)}</dd>
             </div>
             <div className="flex flex-wrap gap-x-2">
                 <dt className="text-stone-500 dark:text-stone-400">Subdomain policy</dt>
-                <dd>
-                    {parsed.applies_to_subdomain && !parsed.sp_default ? dmarcPolicyLabel(parsed.sp ?? '') : spText}
-                </dd>
+                <dd>{dmarcSubdomainPolicyRow(parsed)}</dd>
             </div>
             <div className="flex flex-wrap gap-x-2">
                 <dt className="text-stone-500 dark:text-stone-400">Applies to (percent of mail)</dt>
-                <dd>{appliesTo}</dd>
+                <dd>{pctText}</dd>
             </div>
             <div className="flex flex-wrap gap-x-2">
                 <dt className="text-stone-500 dark:text-stone-400">DKIM alignment</dt>
