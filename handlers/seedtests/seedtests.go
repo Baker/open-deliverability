@@ -67,8 +67,8 @@ func Show(r *web.Request) *web.Response {
 	}
 
 	return inertia.Render("Seeds/Show", inertia.Props{
-		"test":               test,
-		"placements":         cards,
+		"test":              test,
+		"placements":        cards,
 		"placement_summary": actions.SummarizePlacementRows(rows),
 	})
 }
