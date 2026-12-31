@@ -60,25 +60,7 @@ func CurrentChecks(checks []models.BlocklistCheck) []models.BlocklistCheck {
 }
 
 func Listings(checks []models.BlocklistCheck) []Listing {
-	open := map[int64]*Listing{}
-	runs := map[int64]*sweep{}
-	var closed []Listing
-	for i := range checks {
-		check := &checks[i]
-		run := runs[check.BlocklistID]
-		if run != nil && check.CheckedAt.Sub(run.last) >= sweepGap {
-			finishSweep(run, open, &closed)
-			run = nil
-		}
-		if run == nil {
-			run = newSweep(check)
-			runs[check.BlocklistID] = run
-		}
-		run.add(check)
-	}
-	for _, run := range runs {
-		finishSweep(run, open, &closed)
-	}
+	open, closed := listingSpans(checks)
 
 	all := closed
 	for _, item := range open {
@@ -102,6 +84,31 @@ func Listings(checks []models.BlocklistCheck) []Listing {
 		return []Listing{}
 	}
 	return all
+}
+
+// listingSpans returns open and finished listings. Open rows may still carry
+// pendingEnd; only closed rows have EndedAt set.
+func listingSpans(checks []models.BlocklistCheck) (map[int64]*Listing, []Listing) {
+	open := map[int64]*Listing{}
+	runs := map[int64]*sweep{}
+	var closed []Listing
+	for i := range checks {
+		check := &checks[i]
+		run := runs[check.BlocklistID]
+		if run != nil && check.CheckedAt.Sub(run.last) >= sweepGap {
+			finishSweep(run, open, &closed)
+			run = nil
+		}
+		if run == nil {
+			run = newSweep(check)
+			runs[check.BlocklistID] = run
+		}
+		run.add(check)
+	}
+	for _, run := range runs {
+		finishSweep(run, open, &closed)
+	}
+	return open, closed
 }
 
 type sweep struct {

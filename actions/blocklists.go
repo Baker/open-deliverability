@@ -38,6 +38,7 @@ func checkTarget(ctx context.Context, kind, target string, parent any) error {
 	results := queryLists(ctx, kind, target, lists)
 	now := date.Now(ctx)
 	statuses := make([]string, 0, len(results))
+	blocklistIDs := make([]int64, 0, len(results))
 	for _, result := range results {
 		statuses = append(statuses, result.outcome.Status)
 		check := models.BlocklistCheck{
@@ -54,6 +55,14 @@ func checkTarget(ctx context.Context, kind, target string, parent any) error {
 			check.Error = &reason
 		}
 		if err := createCheck(ctx, parent, &check); err != nil {
+			return err
+		}
+		blocklistIDs = append(blocklistIDs, result.list.ID)
+	}
+
+	targetType, targetID, ok := blocklistTarget(parent)
+	if ok {
+		if err := SyncListingEvents(ctx, targetType, targetID, blocklistIDs); err != nil {
 			return err
 		}
 	}
@@ -205,6 +214,17 @@ func queryZoneText(zone *crypt.Encrypted[string]) string {
 		return ""
 	}
 	return zone.Value
+}
+
+func blocklistTarget(parent any) (targetType string, targetID int64, ok bool) {
+	switch record := parent.(type) {
+	case *models.MonitoredIP:
+		return record.MorphName(), record.ID, true
+	case *models.MonitoredDomain:
+		return record.MorphName(), record.ID, true
+	default:
+		return "", 0, false
+	}
 }
 
 func createCheck(ctx context.Context, parent any, check *models.BlocklistCheck) error {
