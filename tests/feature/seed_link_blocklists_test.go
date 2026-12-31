@@ -44,7 +44,7 @@ func TestSeedLinkBlocklistDedupesQueries(t *testing.T) {
 		LinkHosts: &models.SeedLinkHosts{Hosts: []models.SeedLinkHost{
 			{Host: "cdn.tracker.vendor.com", Count: 1},
 			{Host: "img.tracker.vendor.com", Count: 1},
-			{Host: "8.8.8.8", Count: 1, IsIP: true},
+			{Host: "123.0.0.45", Count: 1, IsIP: true},
 		}},
 	})
 	test := models.SeedTest{
@@ -60,7 +60,7 @@ func TestSeedLinkBlocklistDedupesQueries(t *testing.T) {
 	var calls atomic.Int32
 	services.From(client.Context()).DNS = countingDNS{
 		count: &calls,
-		hosts: buildCleanDNSHosts(t, client, domainList, "cdn.tracker.vendor.com", "img.tracker.vendor.com", "vendor.com", "8.8.8.8"),
+		hosts: buildCleanDNSHosts(t, client, domainList, "cdn.tracker.vendor.com", "img.tracker.vendor.com", "vendor.com", "123.0.0.45"),
 	}
 
 	client.Attempt(jobs.CheckSeedLinkBlocklists{SeedTestID: test.ID}).AssertSucceeded()
