@@ -137,9 +137,7 @@ async function shotFullPage(page, baseName) {
         const match = height.match(/(\d+) x (\d+)/);
         const imageHeight = match ? Number(match[2]) : 0;
         if (docHeight > vp.height && imageHeight <= vp.height) {
-            throw new Error(
-                `${outPath} is ${imageHeight}px tall but document is ${docHeight}px; layout still clipped`,
-            );
+            throw new Error(`${outPath} is ${imageHeight}px tall but document is ${docHeight}px; layout still clipped`);
         }
     }
 }
