@@ -37,11 +37,12 @@ func TestListingAlertTwoFailedSyncsThenRecovered(t *testing.T) {
 	dns := &scriptedDNS{hosts: map[string][]netip.Addr{zenHost: {netip.MustParseAddr("127.0.0.2")}}}
 
 	for range 2 {
-		ctx := actions.WithListingSyncFail(client.Context())
-		services.From(ctx).DNS = dns
-		if err := actions.CheckIP(ctx, &ip); err != nil {
+		t.Setenv("OD_LISTING_SYNC_FAIL", "1")
+		services.From(client.Context()).DNS = dns
+		if err := actions.CheckIP(client.Context(), &ip); err != nil {
 			t.Fatal(err)
 		}
+		t.Setenv("OD_LISTING_SYNC_FAIL", "")
 		client.Travel(time.Minute)
 	}
 

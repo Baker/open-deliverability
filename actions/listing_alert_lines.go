@@ -61,7 +61,7 @@ func listingAlertLineForEvent(ctx context.Context, event models.ListingEvent, mo
 		if listedStart, atLeast, err := pairedListedStart(ctx, event); err != nil {
 			return line, "", err
 		} else if !listedStart.IsZero() {
-			line.Duration = formatListingDuration(listedStart, asOf, atLeast)
+			line.Duration = formatListingDuration(listedStart, event.OccurredAt, atLeast)
 		}
 		line.Headline = "Confirmed delist"
 		if confirmed, err := confirmedCleanCheck(ctx, event); err != nil {

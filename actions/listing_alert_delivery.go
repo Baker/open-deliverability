@@ -50,7 +50,20 @@ func upsertListingAlertDelivery(ctx context.Context, key listingEventKey, state 
 	})
 }
 
+type listStateView struct {
+	state             string
+	latestCheckFailed bool
+}
+
 func currentListState(ctx context.Context, key listingEventKey) (string, error) {
+	view, err := currentListStateView(ctx, key)
+	if err != nil {
+		return "", err
+	}
+	return view.state, nil
+}
+
+func currentListStateView(ctx context.Context, key listingEventKey) (listStateView, error) {
 	latest, err := model.Query[models.BlocklistCheck]().
 		WhereEq("target_type", key.targetType).
 		WhereEq("target_id", key.targetID).
@@ -59,12 +72,14 @@ func currentListState(ctx context.Context, key listingEventKey) (string, error) 
 		First(ctx)
 	if err != nil {
 		if db.IsNotFound(err) {
-			return listingOpenListState(ctx, key)
+			state, err := listingOpenListState(ctx, key)
+			return listStateView{state: state}, err
 		}
-		return "", err
+		return listStateView{}, err
 	}
 	check := latest
-	if check.Status == "error" {
+	latestFailed := check.Status == "error"
+	if latestFailed {
 		check, err = model.Query[models.BlocklistCheck]().
 			WhereEq("target_type", key.targetType).
 			WhereEq("target_id", key.targetID).
@@ -75,12 +90,13 @@ func currentListState(ctx context.Context, key listingEventKey) (string, error) 
 			First(ctx)
 		if err != nil {
 			if db.IsNotFound(err) {
-				return listingOpenListState(ctx, key)
+				state, err := listingOpenListState(ctx, key)
+				return listStateView{state: state, latestCheckFailed: true}, err
 			}
-			return "", err
+			return listStateView{}, err
 		}
 	}
-	return blocklistCheckListState(check.Status), nil
+	return listStateView{state: blocklistCheckListState(check.Status), latestCheckFailed: latestFailed}, nil
 }
 
 func listingOpenListState(ctx context.Context, key listingEventKey) (string, error) {
@@ -157,10 +173,11 @@ func planListingAlertBucket(ctx context.Context, key listingEventKey, bucket []m
 		return plan, nil
 	}
 
-	state, err := currentListState(ctx, key)
+	stateView, err := currentListStateView(ctx, key)
 	if err != nil {
 		return plan, err
 	}
+	state := stateView.state
 	plan.lastState = state
 	plan.recordState = state != models.ListingAlertStateUnknown
 	plan.listedN = listedN
@@ -174,9 +191,9 @@ func planListingAlertBucket(ctx context.Context, key listingEventKey, bucket []m
 		}
 	}
 
-	useGrouped := hasDelivery && len(emailable) > 1
+	usePostCooldownSummary := hasDelivery
 
-	if !useGrouped {
+	if !usePostCooldownSummary {
 		for _, event := range emailable {
 			line, section, err := listingAlertLineForEvent(ctx, event, monitors, now)
 			if err != nil {
@@ -201,15 +218,23 @@ func planListingAlertBucket(ctx context.Context, key listingEventKey, bucket []m
 		blocklistName = emailable[0].Blocklist.Name
 	}
 	monitor, _ := monitors.lookup(key.targetType, key.targetID)
-	plan.changes = append(plan.changes, mails.ListingAlertLine{
-		Grouped:      true,
-		CurrentState: state,
-		MonitorLabel: displayLabel(monitor),
-		Address:      monitor.target,
-		Blocklist:    blocklistName,
-		Headline:     groupedBucketSummary(listedN, delistedN, state, blocklistName),
-		MonitorURL:   monitorShowURL(ctx, key.targetType, key.targetID),
-	})
+	if len(emailable) == 1 {
+		line, _, err := listingAlertLineForEvent(ctx, emailable[0], monitors, now)
+		if err != nil {
+			return plan, err
+		}
+		plan.changes = append(plan.changes, line)
+	} else {
+		plan.changes = append(plan.changes, mails.ListingAlertLine{
+			Grouped:      true,
+			CurrentState: state,
+			MonitorLabel: displayLabel(monitor),
+			Address:      monitor.target,
+			Blocklist:    blocklistName,
+			Headline:     groupedBucketSummary(listedN, delistedN, state, blocklistName, stateView.latestCheckFailed),
+			MonitorURL:   monitorShowURL(ctx, key.targetType, key.targetID),
+		})
+	}
 	plan.send = emailable
 	plan.shouldSend = true
 	return plan, nil
@@ -234,7 +259,7 @@ func countListedDelisted(events []models.ListingEvent) (listedN, delistedN int) 
 	return listedN, delistedN
 }
 
-func groupedBucketSummary(listedN, delistedN int, state, blocklistName string) string {
+func groupedBucketSummary(listedN, delistedN int, state, blocklistName string, latestCheckFailed bool) string {
 	var activity strings.Builder
 	if listedN > 0 {
 		activity.WriteString("listed ")
@@ -248,26 +273,33 @@ func groupedBucketSummary(listedN, delistedN int, state, blocklistName string) s
 		}
 		activity.WriteString(pluralUnit(delistedN, "time", "times"))
 	}
-	currently := currentStatePhrase(state, blocklistName)
+	currently := currentStatePhrase(state, blocklistName, latestCheckFailed)
 	if activity.Len() == 0 {
 		return currently
 	}
 	return fmt.Sprintf("%s; %s", activity.String(), currently)
 }
 
-func currentStatePhrase(state, blocklistName string) string {
+func currentStatePhrase(state, blocklistName string, latestCheckFailed bool) string {
+	var phrase string
 	switch state {
 	case models.ListingAlertStateListed:
 		if blocklistName != "" {
-			return "currently listed on " + blocklistName
+			phrase = "currently listed on " + blocklistName
+		} else {
+			phrase = "currently listed"
 		}
-		return "currently listed"
 	case models.ListingAlertStateClear:
 		if blocklistName != "" {
-			return "currently clear on " + blocklistName
+			phrase = "currently clear on " + blocklistName
+		} else {
+			phrase = "currently clear"
 		}
-		return "currently clear"
 	default:
-		return "status unknown"
+		phrase = "status unknown"
 	}
+	if latestCheckFailed {
+		return phrase + "; latest check failed"
+	}
+	return phrase
 }

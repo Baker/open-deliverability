@@ -139,6 +139,14 @@ func notifyTeam(ctx context.Context, team models.Team, events []models.ListingEv
 		return markDigestCompleted(ctx, claimed, now)
 	}
 
+	pendingUsers, err := listingAlertPendingRecipients(ctx, claimed, users)
+	if err != nil {
+		if relErr := releaseListingEventClaims(ctx, claimed); relErr != nil {
+			return relErr
+		}
+		return err
+	}
+
 	if listingAlertSendShouldFail(ctx) {
 		if relErr := releaseListingEventClaims(ctx, claimed); relErr != nil {
 			return relErr
@@ -146,13 +154,37 @@ func notifyTeam(ctx context.Context, team models.Team, events []models.ListingEv
 		return listingAlertSendFailErr()
 	}
 
-	for _, user := range users {
-		if err := mail.To(user).Send(ctx, digest); err != nil {
-			if relErr := releaseListingEventClaims(ctx, claimed); relErr != nil {
-				return relErr
-			}
-			return err
+	var lastErr error
+	for _, user := range pendingUsers {
+		if listingAlertRecipientShouldFail(ctx, user.Email) {
+			lastErr = listingAlertRecipientFailErr()
+			continue
 		}
+		if err := mail.To(user).Send(ctx, digest); err != nil {
+			lastErr = err
+			continue
+		}
+		if err := recordListingAlertRecipientDeliveries(ctx, claimed, user.ID, now); err != nil {
+			lastErr = err
+			continue
+		}
+	}
+
+	allDelivered, err := listingAlertAllRecipientsDelivered(ctx, claimed, users)
+	if err != nil {
+		if relErr := releaseListingEventClaims(ctx, claimed); relErr != nil {
+			return relErr
+		}
+		return err
+	}
+	if !allDelivered {
+		if relErr := releaseListingEventClaims(ctx, claimed); relErr != nil {
+			return relErr
+		}
+		if lastErr == nil {
+			lastErr = fmt.Errorf("listing alert digest not delivered to every team member")
+		}
+		return lastErr
 	}
 
 	if err := markDigestCompleted(ctx, claimed, now); err != nil {

@@ -17,7 +17,8 @@ func shouldEmailListingEvent(_ context.Context, event models.ListingEvent) (bool
 
 func listedHeadlineAndDuration(ctx context.Context, event models.ListingEvent, asOf time.Time) (headline, duration string) {
 	if event.Source == models.ListingEventSourceInitial || isRecoveredInitialListing(ctx, event) {
-		return "Already listed when monitoring started", formatListingDuration(event.OccurredAt, asOf, true)
+		atLeast := asOf.Sub(event.OccurredAt) >= time.Minute
+		return "Already listed when monitoring started", formatListingDuration(event.OccurredAt, asOf, atLeast)
 	}
 	when := event.OccurredAt.Format(time.RFC1123)
 	headline = "First seen listed: " + when

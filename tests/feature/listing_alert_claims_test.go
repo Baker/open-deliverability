@@ -51,8 +51,8 @@ func TestListingAlertSendFailureReleasesClaim(t *testing.T) {
 	_, team := member(client, false)
 	_, _ = listingListed(t, client, team, "203.0.113.92")
 
-	ctx := actions.WithListingAlertSendFail(client.Context())
-	_ = actions.NotifyListingEvents(ctx)
+	t.Setenv("OD_LISTING_ALERT_SEND_FAIL", "1")
+	_ = actions.NotifyListingEvents(client.Context())
 	pending, err := model.Query[models.ListingEvent]().
 		WhereNull("notified_at").
 		WhereNull("digest_sent_at").
@@ -77,11 +77,11 @@ func TestListingSyncWatermarkPendingAfterCrashedListingSync(t *testing.T) {
 	dns := &scriptedDNS{hosts: map[string][]netip.Addr{zenHost: {netip.MustParseAddr("127.0.0.2")}}}
 	services.From(client.Context()).DNS = dns
 
-	failCtx := actions.WithListingSyncFail(client.Context())
-	services.From(failCtx).DNS = dns
-	if err := actions.CheckIP(failCtx, &ip); err != nil {
+	t.Setenv("OD_LISTING_SYNC_FAIL", "1")
+	if err := actions.CheckIP(client.Context(), &ip); err != nil {
 		t.Fatal(err)
 	}
+	t.Setenv("OD_LISTING_SYNC_FAIL", "")
 	wm, err := model.Query[models.ListingSyncWatermark]().WhereEq("target_id", ip.ID).First(client.Context())
 	if err != nil || wm.LastSyncedCheckID != 0 {
 		t.Fatalf("failed listing sync should record incomplete watermark: %+v err=%v", wm, err)
@@ -112,11 +112,11 @@ func TestListingSyncWatermarkPendingAfterCrashedDelistSync(t *testing.T) {
 	services.From(client.Context()).DNS = dns
 	dns.hosts = nil
 
-	failCtx := actions.WithListingSyncFail(client.Context())
-	services.From(failCtx).DNS = dns
-	if err := actions.CheckIP(failCtx, &ip); err != nil {
+	t.Setenv("OD_LISTING_SYNC_FAIL", "1")
+	if err := actions.CheckIP(client.Context(), &ip); err != nil {
 		t.Fatal(err)
 	}
+	t.Setenv("OD_LISTING_SYNC_FAIL", "")
 	client.Travel(31 * time.Minute)
 	if err := actions.CheckIP(client.Context(), &ip); err != nil {
 		t.Fatal(err)
@@ -165,11 +165,11 @@ func TestListingAlertRecoveryKeepsOldHistoryAsBackfill(t *testing.T) {
 	}
 	dns := &scriptedDNS{hosts: map[string][]netip.Addr{zenHost: {netip.MustParseAddr("127.0.0.2")}}}
 	services.From(client.Context()).DNS = dns
-	failCtx := actions.WithListingSyncFail(client.Context())
-	services.From(failCtx).DNS = dns
-	if err := actions.CheckIP(failCtx, &ip); err != nil {
+	t.Setenv("OD_LISTING_SYNC_FAIL", "1")
+	if err := actions.CheckIP(client.Context(), &ip); err != nil {
 		t.Fatal(err)
 	}
+	t.Setenv("OD_LISTING_SYNC_FAIL", "")
 	if err := actions.CheckIP(client.Context(), &ip); err != nil {
 		t.Fatal(err)
 	}

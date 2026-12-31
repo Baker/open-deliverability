@@ -2,10 +2,23 @@ package actions
 
 import (
 	"context"
+	"errors"
 	"time"
 
 	"app/models"
 )
+
+func WithListingSyncFail(ctx context.Context) context.Context {
+	return context.WithValue(ctx, listingSyncFailKey{}, true)
+}
+
+func WithListingAlertSendFail(ctx context.Context) context.Context {
+	return context.WithValue(ctx, listingAlertSendFailKey{}, true)
+}
+
+func ListingAlertSendFailError() error {
+	return errors.New("listing alert send failed (test)")
+}
 
 func ReclaimStaleListingClaimsForTest(ctx context.Context, now time.Time) error {
 	return reclaimStaleListingClaims(ctx, now)
@@ -25,6 +38,14 @@ func MarkSuppressedForTest(ctx context.Context, events []models.ListingEvent, no
 
 func ReleaseListingEventClaimsForTest(ctx context.Context, ids []int64) error {
 	return releaseListingEventClaims(ctx, ids)
+}
+
+func ListingAlertAllRecipientsDeliveredForTest(ctx context.Context, eventIDs []int64, users []models.User) (bool, error) {
+	return listingAlertAllRecipientsDelivered(ctx, eventIDs, users)
+}
+
+func ListingAlertPendingRecipientsForTest(ctx context.Context, eventIDs []int64, users []models.User) ([]models.User, error) {
+	return listingAlertPendingRecipients(ctx, eventIDs, users)
 }
 
 func UpsertListingAlertDeliveryForTest(ctx context.Context, targetType string, targetID, blocklistID int64, state string, deliveredAt time.Time) error {

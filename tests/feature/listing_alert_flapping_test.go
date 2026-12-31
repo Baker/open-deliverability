@@ -1,6 +1,7 @@
 package feature_test
 
 import (
+	"strings"
 	"testing"
 	"time"
 
@@ -59,6 +60,7 @@ func TestListingAlertCooldownClearsAfterSixHours(t *testing.T) {
 	client.Attempt(jobs.NotifyListingEvents{}).AssertSucceeded()
 	emails.AssertSentTimes[mails.ListingAlertDigest](1)
 
+	client.Travel(61 * time.Minute)
 	dns := &scriptedDNS{}
 	services.From(client.Context()).DNS = dns
 	dns.hosts = nil
@@ -76,6 +78,17 @@ func TestListingAlertCooldownClearsAfterSixHours(t *testing.T) {
 	client.Travel(6 * time.Hour)
 	client.Attempt(jobs.NotifyListingEvents{}).AssertSucceeded()
 	emails.AssertSentTimes[mails.ListingAlertDigest](2)
+	sent := emails.Sent[mails.ListingAlertDigest]()
+	second := sent[1].HTML + sent[1].Text
+	if !strings.Contains(strings.ToLower(second), "listing changes") {
+		t.Fatalf("post-cooldown digest should use Listing changes, not Confirmed delists: %q", second)
+	}
+	if strings.Contains(strings.ToLower(second), "confirmed delists") {
+		t.Fatalf("post-cooldown digest should not use Confirmed delists section: %q", second)
+	}
+	if !strings.Contains(second, "1 hour") || strings.Contains(second, "6 hour") || strings.Contains(second, "7 hour") {
+		t.Fatalf("held delist should measure list span to delist, not send time: %q", second)
+	}
 }
 
 func TestListingAlertSuppressesUnchangedListedState(t *testing.T) {

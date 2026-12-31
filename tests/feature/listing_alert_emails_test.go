@@ -401,11 +401,11 @@ func TestListingAlertEmailsMissedSyncBackfill(t *testing.T) {
 	dns := &scriptedDNS{hosts: map[string][]netip.Addr{zenHost: {netip.MustParseAddr("127.0.0.2")}}}
 	services.From(client.Context()).DNS = dns
 
-	ctx := actions.WithListingSyncFail(client.Context())
-	services.From(ctx).DNS = dns
-	if err := actions.CheckIP(ctx, &ip); err != nil {
+	t.Setenv("OD_LISTING_SYNC_FAIL", "1")
+	if err := actions.CheckIP(client.Context(), &ip); err != nil {
 		t.Fatal(err)
 	}
+	t.Setenv("OD_LISTING_SYNC_FAIL", "")
 	wm, err := model.Query[models.ListingSyncWatermark]().
 		WhereEq("target_id", ip.ID).
 		WhereEq("blocklist_id", zen.ID).

@@ -36,6 +36,18 @@ func listingAlertEmails(ctx context.Context) error {
 		return err
 	}
 
+	if err := schema.Create(ctx, "listing_alert_recipient_deliveries", func(table *schema.Blueprint) {
+		table.ID()
+		table.ForeignID("listing_event_id").Constrained().CascadeOnDelete()
+		table.ForeignID("user_id").Constrained().CascadeOnDelete()
+		table.Timestamp("sent_at")
+		table.Timestamps()
+		table.Unique("listing_event_id", "user_id")
+		table.Index("user_id")
+	}); err != nil {
+		return err
+	}
+
 	if err := schema.Create(ctx, "listing_alert_deliveries", func(table *schema.Blueprint) {
 		table.ID()
 		table.String("target_type")

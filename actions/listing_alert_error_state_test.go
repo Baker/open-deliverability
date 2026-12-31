@@ -15,6 +15,25 @@ import (
 	"app/tests"
 )
 
+func TestCurrentListStateUnknownWithoutChecks(t *testing.T) {
+	client := tests.New(t)
+	ctx := client.Context()
+	client.Seed("blocklists")
+	team := client.Create(factories.Team)
+	ip := models.MonitoredIP{TeamID: team.ID, Kind: "ipv4", Address: "203.0.113.98", LastStatus: "unknown"}
+	if err := model.Create(ctx, &ip); err != nil {
+		t.Fatal(err)
+	}
+	zen, err := model.Query[models.Blocklist]().WhereEq("zone", "zen.spamhaus.org").WhereEq("kind", "ipv4").First(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	state, err := actions.CurrentListStateForTest(ctx, ip.MorphName(), ip.ID, zen.ID)
+	if err != nil || state != models.ListingAlertStateUnknown {
+		t.Fatalf("state=%q err=%v", state, err)
+	}
+}
+
 func TestCurrentListStateNewestErrorKeepsListed(t *testing.T) {
 	client := tests.New(t)
 	ctx := client.Context()
