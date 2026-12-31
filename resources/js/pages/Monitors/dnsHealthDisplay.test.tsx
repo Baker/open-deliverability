@@ -355,9 +355,9 @@ describe('dns health display blocks', () => {
                 },
             }),
         ).toContain('parent.example includes loop.example');
-        expect(spfExplanation({ status: 'ok', warnings: ['redirect_ignored'], record: 'v=spf1 -all redirect=x' })).toContain(
-            'ignore the redirect',
-        );
+        expect(
+            spfExplanation({ status: 'ok', warnings: ['redirect_ignored'], record: 'v=spf1 -all redirect=x' }),
+        ).toContain('ignore the redirect');
         expect(mxExplanation({ status: 'weird' })).toBeNull();
 
         const exceeds = renderToStaticMarkup(
@@ -525,8 +525,6 @@ describe('dns health display blocks', () => {
         expect(dmarcBadgeLabel({ status: 'invalid', reason: 'bad_pct' })).toBe('Invalid pct value');
         expect(dmarcUnrecognized({ status: 'invalid', reason: 'future_reason' })).toBe(true);
         expect(dmarcExplanation({ status: 'multiple', record_count: 1 })).toContain('There is 1 DMARC record');
-        expect(
-            renderToStaticMarkup(<DmarcCheckBlock dmarc={{ status: 'missing' }} />),
-        ).toContain('No DMARC record');
+        expect(renderToStaticMarkup(<DmarcCheckBlock dmarc={{ status: 'missing' }} />)).toContain('No DMARC record');
     });
 });
