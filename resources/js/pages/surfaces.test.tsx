@@ -673,7 +673,7 @@ describe('pages render their main states', () => {
                         provider: 'gmail',
                         address: 'box@gmail.com',
                         status: 'inbox',
-                        folder: null,
+                        folder: 'INBOX',
                         headers: null,
                         metadata: { size: 12, flags: ['Seen'], internal_date: '2026-12-09T21:00:01.000Z' },
                         checked_at: null,
@@ -716,7 +716,8 @@ describe('pages render their main states', () => {
         expect(show).toContain('50%');
         expect(show).toContain('pass');
         expect(show).toContain('fail');
-        expect(show).toContain('Not seen yet');
+        expect(show).toContain('INBOX');
+        expect(show).toContain('Provisional:');
         expect(show).toContain('12 bytes');
         expect(show).toContain('Subject: Hello');
 
