@@ -2,7 +2,23 @@
 
 {{define "content"}}
 <h1>Blocklist listing update</h1>
-<p>Here is what changed for {{.TeamName}} since the last alert.</p>
+<p>Every 30 minutes this team gets a digest of new blocklist activity for its monitors.</p>
+
+{{if .Initial}}
+<h2>Already listed when monitoring started</h2>
+<ul>
+    {{range .Initial}}
+    <li>
+        <strong>{{.Headline}}</strong>
+        <br>{{.EntryLead}}
+        {{if .ReturnCode}}<br>Return code {{.ReturnCode}}{{end}}
+        {{if .Note}}<br>Reason: {{.Note}}{{end}}
+        {{if .Duration}}<br>{{.Duration}}{{end}}
+        {{if .DelistURL}}<br><a href="{{.DelistURL}}">Delist: {{.Blocklist}}</a>{{else if .MonitorURL}}<br><a href="{{.MonitorURL}}">View monitor</a>{{end}}
+    </li>
+    {{end}}
+</ul>
+{{end}}
 
 {{if .Listed}}
 <h2>New listings</h2>
@@ -10,11 +26,11 @@
     {{range .Listed}}
     <li>
         <strong>{{.Headline}}</strong>
-        <br>{{.MonitorLabel}} · {{.Address}} · {{.Blocklist}}
+        <br>{{.EntryLead}}
         {{if .ReturnCode}}<br>Return code {{.ReturnCode}}{{end}}
-        {{if .Note}}<br>{{.Note}}{{end}}
+        {{if .Note}}<br>Reason: {{.Note}}{{end}}
         {{if .Duration}}<br>{{.Duration}}{{end}}
-        {{if .DelistURL}}<br><a href="{{.DelistURL}}">Request removal</a>{{end}}
+        {{if .DelistURL}}<br><a href="{{.DelistURL}}">Delist: {{.Blocklist}}</a>{{else if .MonitorURL}}<br><a href="{{.MonitorURL}}">View monitor</a>{{end}}
     </li>
     {{end}}
 </ul>
@@ -26,16 +42,20 @@
     {{range .Delisted}}
     <li>
         <strong>{{.Headline}}</strong>
-        {{with .FirstClearLabel}}<br>First clean at {{.}}{{end}}
-        {{with .ConfirmedLabel}}<br><strong>Confirmed</strong> at {{.}}{{end}}
-        <br>{{.MonitorLabel}} · {{.Address}} · {{.Blocklist}}
+        <br>{{.EntryLead}}
         {{if .ReturnCode}}<br>Return code {{.ReturnCode}}{{end}}
-        {{if .Note}}<br>{{.Note}}{{end}}
+        {{if .Note}}<br>Reason: {{.Note}}{{end}}
         {{if .Duration}}<br>{{.Duration}}{{end}}
+        {{if .MonitorURL}}<br><a href="{{.MonitorURL}}">View monitor</a>{{end}}
+        {{if .ConfirmedLabel}}<br>Confirmed at {{.ConfirmedLabel}}{{end}}
     </li>
     {{end}}
 </ul>
 {{end}}
 
-<p>Open your dashboard to see current status on every monitor.</p>
+<p>
+    <a href="{{.DashboardURL}}">Open dashboard</a>
+    ·
+    <a href="{{.SettingsURL}}">Notification settings</a>
+</p>
 {{end}}

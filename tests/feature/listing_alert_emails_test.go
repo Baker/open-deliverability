@@ -107,6 +107,10 @@ func TestListingAlertEmailDigest(t *testing.T) {
 		if !email.HasTo(user.Email) {
 			return false
 		}
+		if !strings.HasPrefix(email.Subject, "Listed:") {
+			t.Logf("subject=%q", email.Subject)
+			return false
+		}
 		body := email.HTML + email.Text
 		if !strings.Contains(body, "First seen listed") {
 			return false
@@ -117,7 +121,7 @@ func TestListingAlertEmailDigest(t *testing.T) {
 		if !strings.Contains(body, "127.0.0.2") {
 			return false
 		}
-		if !strings.Contains(body, "check.spamhaus.org") || !strings.Contains(body, "Request removal") {
+		if !strings.Contains(body, "check.spamhaus.org") || !strings.Contains(body, "Delist:") {
 			return false
 		}
 		return true
@@ -182,9 +186,13 @@ func TestListingAlertSkipsHistoricalBackfill(t *testing.T) {
 
 	client.Attempt(jobs.NotifyListingEvents{}).AssertSucceeded()
 	emails.AssertNothingSent()
+	reloaded, err := model.Find[models.ListingEvent](client.Context(), backfill.ID)
+	if err != nil || reloaded.NotifiedAt == nil {
+		t.Fatal("historical backfill should be marked notified without email")
+	}
 }
 
-func TestListingAlertFlappingWashesPair(t *testing.T) {
+func TestListingAlertFlappingSendsBothLines(t *testing.T) {
 	client := tests.New(t)
 	emails := mailtest.New(client)
 	user, team := member(client, false)
@@ -216,17 +224,15 @@ func TestListingAlertFlappingWashesPair(t *testing.T) {
 	}
 
 	client.Attempt(jobs.NotifyListingEvents{}).AssertSucceeded()
-	emails.AssertNothingSent()
-	for _, event := range events {
-		reloaded, err := model.Find[models.ListingEvent](client.Context(), event.ID)
-		if db.IsNotFound(err) {
-			continue
+	emails.AssertSent(func(m mails.ListingAlertDigest, email *mail.Email) bool {
+		if !email.HasTo(user.Email) {
+			return false
 		}
-		if err != nil || reloaded.NotifiedAt == nil {
-			t.Fatalf("event %d should be marked notified after flap wash", event.ID)
+		if m.ListedCount != 1 || m.DelistedCount != 1 {
+			return false
 		}
-	}
-	_ = user
+		return strings.Contains(email.Subject, "delisted")
+	})
 }
 
 func TestListingAlertNotifyAfterPrunedDelist(t *testing.T) {
@@ -306,8 +312,8 @@ func TestListingAlertDelistWording(t *testing.T) {
 	emails.AssertSent(func(m mails.ListingAlertDigest, email *mail.Email) bool {
 		body := email.HTML + email.Text
 		return email.HasTo(user.Email) &&
-			strings.Contains(body, "First seen clear") &&
-			strings.Contains(body, "Confirmed")
+			strings.Contains(body, "Confirmed delist") &&
+			strings.Contains(body, "Confirmed at")
 	})
 }
 
@@ -318,9 +324,13 @@ func TestListingAlertEmailsRespectTeamSetting(t *testing.T) {
 	if _, err := db.Table("teams").WhereEq("id", team.ID).Update(client.Context(), db.Values{"listing_alert_emails": false}); err != nil {
 		t.Fatal(err)
 	}
-	listingListed(t, client, team, "203.0.113.42")
+	ip, _ := listingListed(t, client, team, "203.0.113.42")
 	client.Attempt(jobs.NotifyListingEvents{}).AssertSucceeded()
 	emails.AssertNothingSent()
+	event, err := model.Query[models.ListingEvent]().WhereEq("target_id", ip.ID).First(client.Context())
+	if err != nil || event.NotifiedAt == nil {
+		t.Fatal("alerts off should still mark listing_events notified")
+	}
 }
 
 func TestListingAlertEmailsTeamIsolation(t *testing.T) {
@@ -398,21 +408,30 @@ func TestListingAlertEmailsMissedSyncBackfill(t *testing.T) {
 	dns := &scriptedDNS{hosts: map[string][]netip.Addr{zenHost: {netip.MustParseAddr("127.0.0.2")}}}
 	services.From(client.Context()).DNS = dns
 
-	actions.SetListingEventSyncFailOnce()
+	ctx := actions.WithListingSyncFail(client.Context())
+	services.From(ctx).DNS = dns
+	if err := actions.CheckIP(ctx, &ip); err != nil {
+		t.Fatal(err)
+	}
+	ok, err := db.Table("listing_event_sync_pending").
+		WhereEq("target_id", ip.ID).
+		WhereEq("blocklist_id", zen.ID).
+		Exists(client.Context())
+	if err != nil || !ok {
+		t.Fatalf("pending marker after failed sync: ok=%v err=%v", ok, err)
+	}
 	client.Attempt(jobs.CheckBlocklists{MonitoredIPID: &ip.ID}).AssertSucceeded()
-	client.Travel(time.Minute)
-	client.Attempt(jobs.CheckBlocklists{MonitoredIPID: &ip.ID}).AssertSucceeded()
-
 	event, err := model.Query[models.ListingEvent]().
 		WhereEq("target_id", ip.ID).
 		WhereEq("blocklist_id", zen.ID).
 		WhereEq("kind", models.ListingEventListed).
+		WhereNull("notified_at").
 		First(client.Context())
 	if err != nil {
 		t.Fatal(err)
 	}
-	if event.Source != models.ListingEventSourceBackfill {
-		t.Fatalf("source = %q, want backfill after failed sync", event.Source)
+	if event.Source != models.ListingEventSourceRecovered {
+		t.Fatalf("source = %q, want recovered after clearing pending", event.Source)
 	}
 	client.Attempt(jobs.NotifyListingEvents{}).AssertSucceeded()
 	emails.AssertSent(func(m mails.ListingAlertDigest, email *mail.Email) bool {
@@ -449,7 +468,8 @@ func TestListingAlertPrunedDelistNeverEmailsAfterNotify(t *testing.T) {
 		t.Fatalf("expected delist digest, got %d emails", len(emails.Emails()))
 	}
 	emails.AssertSent(func(_ mails.ListingAlertDigest, email *mail.Email) bool {
-		return email.HasTo(user.Email) && strings.Contains(email.HTML+email.Text, "First seen clear")
+		body := email.HTML + email.Text
+		return email.HasTo(user.Email) && strings.Contains(body, "Confirmed delist")
 	})
 
 	zenHost, err := dnsbl.Host("ipv4", "zen.spamhaus.org", ip.Address)
@@ -498,64 +518,6 @@ func TestListingAlertDomainDigest(t *testing.T) {
 			strings.Contains(body, "Marketing site") &&
 			strings.Contains(body, "alert-domain.example.test")
 	})
-}
-
-func TestListingAlertBulkBackfillNotEmailed(t *testing.T) {
-	client := tests.New(t)
-	emails := mailtest.New(client)
-	_, team := member(client, false)
-	ip, zen := listingListed(t, client, team, "203.0.113.51")
-	now := date.Now(client.Context())
-	if _, err := db.Table("listing_events").WhereEq("target_id", ip.ID).Update(client.Context(), db.Values{"notified_at": now}); err != nil {
-		t.Fatal(err)
-	}
-	for _, offset := range []time.Duration{0, time.Hour} {
-		row := models.ListingEvent{
-			TargetType:  ip.MorphName(),
-			TargetID:    ip.ID,
-			BlocklistID: zen.ID,
-			Kind:        models.ListingEventListed,
-			Source:      models.ListingEventSourceBackfill,
-			OccurredAt:  now.Add(-offset - 10*time.Minute),
-			DetectedAt:  now,
-		}
-		if err := model.Create(client.Context(), &row); err != nil {
-			t.Fatal(err)
-		}
-	}
-	client.Attempt(jobs.NotifyListingEvents{}).AssertSucceeded()
-	emails.AssertNothingSent()
-}
-
-func TestListingAlertCooldownSuppressesSameKind(t *testing.T) {
-	client := tests.New(t)
-	emails := mailtest.New(client)
-	_, team := member(client, false)
-	ip, zen := listingListed(t, client, team, "203.0.113.52")
-	now := date.Now(client.Context())
-	client.Attempt(jobs.NotifyListingEvents{}).AssertSucceeded()
-	sent := len(emails.Emails())
-
-	repeat := models.ListingEvent{
-		TargetType:  ip.MorphName(),
-		TargetID:    ip.ID,
-		BlocklistID: zen.ID,
-		Kind:        models.ListingEventListed,
-		Source:      models.ListingEventSourceLive,
-		OccurredAt:  now.Add(time.Minute),
-		DetectedAt:  now.Add(2 * time.Minute),
-	}
-	if err := model.Create(client.Context(), &repeat); err != nil {
-		t.Fatal(err)
-	}
-	client.Attempt(jobs.NotifyListingEvents{}).AssertSucceeded()
-	if len(emails.Emails()) != sent {
-		t.Fatalf("cooldown sent another email, had %d now %d", sent, len(emails.Emails()))
-	}
-	reloaded, err := model.Find[models.ListingEvent](client.Context(), repeat.ID)
-	if err != nil || reloaded.NotifiedAt == nil {
-		t.Fatal("cooldown suppression should still mark notified_at")
-	}
 }
 
 func TestDefaultListingAlertsOnForExistingTeams(t *testing.T) {
@@ -770,4 +732,105 @@ func TestSettingsListingAlertScopeSave(t *testing.T) {
 	if err != nil || reloaded.ListingAlertScope != models.ListingAlertScopeSelected {
 		t.Fatalf("team scope = %q", reloaded.ListingAlertScope)
 	}
+}
+
+func TestListingAlertScopeWithCooldownAndSkipsDelivery(t *testing.T) {
+	client := tests.New(t)
+	emails := mailtest.New(client)
+	user, team := member(client, false)
+	withEmail(t, client, user, "scope-cooldown@example.com")
+	watched := monitorIP(t, client, team, "203.0.113.70", "ipv4", "watched")
+	ignored := monitorIP(t, client, team, "203.0.113.71", "ipv4", "ignored")
+	setListingAlertScopeSelected(t, client.Context(), team.ID, nil, []int64{watched.ID}, nil)
+
+	zen := listingListedExistingIP(t, client, watched)
+	listingListedExistingIP(t, client, ignored)
+
+	client.Attempt(jobs.NotifyListingEvents{}).AssertSucceeded()
+	emails.AssertSentTimes[mails.ListingAlertDigest](1)
+
+	ignoredDelivery, err := model.Query[models.ListingAlertDelivery]().
+		WhereEq("target_id", ignored.ID).
+		WhereEq("blocklist_id", zen.ID).
+		Count(client.Context())
+	if err != nil || ignoredDelivery != 0 {
+		t.Fatalf("out-of-scope delivery rows = %d, want 0", ignoredDelivery)
+	}
+	watchedDelivery, err := model.Query[models.ListingAlertDelivery]().
+		WhereEq("target_id", watched.ID).
+		WhereEq("blocklist_id", zen.ID).
+		Count(client.Context())
+	if err != nil || watchedDelivery != 1 {
+		t.Fatalf("in-scope delivery rows = %d, want 1", watchedDelivery)
+	}
+
+	now := date.Now(client.Context())
+	delist := models.ListingEvent{
+		TargetType:  watched.MorphName(),
+		TargetID:    watched.ID,
+		BlocklistID: zen.ID,
+		Kind:        models.ListingEventDelisted,
+		Source:      models.ListingEventSourceLive,
+		OccurredAt:  now,
+		DetectedAt:  now,
+	}
+	if err := model.Create(client.Context(), &delist); err != nil {
+		t.Fatal(err)
+	}
+	ignoredAgain := models.ListingEvent{
+		TargetType:  ignored.MorphName(),
+		TargetID:    ignored.ID,
+		BlocklistID: zen.ID,
+		Kind:        models.ListingEventListed,
+		Source:      models.ListingEventSourceLive,
+		OccurredAt:  now,
+		DetectedAt:  now,
+	}
+	if err := model.Create(client.Context(), &ignoredAgain); err != nil {
+		t.Fatal(err)
+	}
+
+	client.Attempt(jobs.NotifyListingEvents{}).AssertSucceeded()
+	emails.AssertSentTimes[mails.ListingAlertDigest](1)
+	reloadedDelist, err := model.Find[models.ListingEvent](client.Context(), delist.ID)
+	if err != nil || reloadedDelist.NotifiedAt == nil {
+		t.Fatal("in-scope cooldown should still mark notified_at")
+	}
+	reloadedIgnored, err := model.Find[models.ListingEvent](client.Context(), ignoredAgain.ID)
+	if err != nil || reloadedIgnored.NotifiedAt == nil {
+		t.Fatal("out-of-scope event should be suppressed without email")
+	}
+
+	client.Travel(7 * time.Hour)
+	now = date.Now(client.Context())
+	secondListed := models.ListingEvent{
+		TargetType:  watched.MorphName(),
+		TargetID:    watched.ID,
+		BlocklistID: zen.ID,
+		Kind:        models.ListingEventListed,
+		Source:      models.ListingEventSourceLive,
+		OccurredAt:  now,
+		DetectedAt:  now,
+	}
+	thirdListed := models.ListingEvent{
+		TargetType:  watched.MorphName(),
+		TargetID:    watched.ID,
+		BlocklistID: zen.ID,
+		Kind:        models.ListingEventListed,
+		Source:      models.ListingEventSourceLive,
+		OccurredAt:  now.Add(time.Minute),
+		DetectedAt:  now.Add(2 * time.Minute),
+	}
+	for _, row := range []models.ListingEvent{secondListed, thirdListed} {
+		if err := model.Create(client.Context(), &row); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	client.Attempt(jobs.NotifyListingEvents{}).AssertSucceeded()
+	emails.AssertSentTimes[mails.ListingAlertDigest](2)
+	emails.AssertSent(func(_ mails.ListingAlertDigest, email *mail.Email) bool {
+		body := email.HTML + email.Text
+		return strings.Contains(body, "listed 2 times")
+	})
 }

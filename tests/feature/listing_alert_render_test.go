@@ -18,10 +18,11 @@ func TestListingAlertDigestRenderWritesFixture(t *testing.T) {
 		t.Skip("set WRITE_LISTING_ALERT_FIXTURE=1 to write email HTML")
 	}
 	client := tests.New(t)
-	clearAt := time.Date(2026, 3, 1, 14, 5, 0, 0, time.UTC)
 	confirmAt := time.Date(2026, 3, 1, 15, 35, 0, 0, time.UTC)
 	sample := mails.ListingAlertDigest{
-		TeamName: "Acme",
+		TeamName:     "Acme",
+		DashboardURL: "https://example.test/dashboard",
+		SettingsURL:  "https://example.test/settings",
 		Listed: []mails.ListingAlertLine{
 			{
 				Headline:     "First seen listed",
@@ -31,6 +32,7 @@ func TestListingAlertDigestRenderWritesFixture(t *testing.T) {
 				ReturnCode:   "127.0.0.2",
 				Duration:     "Listed for 42 minutes",
 				DelistURL:    "https://check.spamhaus.org/listed/?searchterm=203.0.113.10",
+				MonitorURL:   "https://example.test/monitors/1",
 			},
 			{
 				Headline:     "First seen listed",
@@ -40,7 +42,11 @@ func TestListingAlertDigestRenderWritesFixture(t *testing.T) {
 				ReturnCode:   "127.0.0.2",
 				Note:         "spam wave",
 				Duration:     "Listed for 2 hours",
+				MonitorURL:   "https://example.test/monitors/2",
 			},
+		},
+		ListedCount: 2,
+		Initial: []mails.ListingAlertLine{
 			{
 				Headline:     "Already listed when monitoring started",
 				MonitorLabel: "edge-gw",
@@ -49,19 +55,20 @@ func TestListingAlertDigestRenderWritesFixture(t *testing.T) {
 				ReturnCode:   "127.0.0.2",
 				Note:         "trap",
 				Duration:     "Listed for at least 3 days",
+				MonitorURL:   "https://example.test/monitors/3",
 			},
 		},
-		ListedCount: 3,
 		Delisted: []mails.ListingAlertLine{
 			{
-				Headline:         "First seen clear",
-				MonitorLabel:     "newsletter",
-				Address:          "203.0.113.20",
-				Blocklist:        "Spamhaus ZEN",
-				ReturnCode:       "127.0.0.2",
-				Duration:         "Listed for 1 day",
-				FirstSeenClearAt: clearAt,
-				ConfirmedAt:      confirmAt,
+				Headline:     "Confirmed delist",
+				MonitorLabel: "newsletter",
+				Address:      "203.0.113.20",
+				Blocklist:    "Spamhaus ZEN",
+				ReturnCode:   "127.0.0.2",
+				Duration:     "Listed for 1 day",
+				ConfirmedAt:  confirmAt,
+				MonitorURL:   "https://example.test/monitors/4",
+				DelistURL:    "https://check.spamhaus.org/listed/?searchterm=203.0.113.20",
 			},
 		},
 		DelistedCount: 1,
@@ -70,10 +77,22 @@ func TestListingAlertDigestRenderWritesFixture(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, snippet := range []string{"Open Deliverability", "Request removal", "spam wave", "Listed for at least", "Confirmed", "First seen clear"} {
+	for _, snippet := range []string{
+		"Open Deliverability",
+		"Delist:",
+		"spam wave",
+		"Reason:",
+		"Listed for at least",
+		"Confirmed delist",
+		"Every 30 minutes",
+		"Already listed when monitoring started",
+	} {
 		if !strings.Contains(rendered.HTML, snippet) {
 			t.Fatalf("fixture HTML missing %q", snippet)
 		}
+	}
+	if !strings.Contains(rendered.Headers["List-Unsubscribe"], sample.SettingsURL) {
+		t.Fatalf("List-Unsubscribe header = %q", rendered.Headers["List-Unsubscribe"])
 	}
 	dir := filepath.Join("..", "..", ".github", "pr-assets", "m2")
 	if err := os.MkdirAll(dir, 0o755); err != nil {

@@ -20,6 +20,10 @@ Open Deliverability is for people who send mail and want to see the result thems
 
 A message that has not arrived yet stays pending until the deadline. After that it is marked missing. If IMAP is still failing when the deadline hits, the placement is an error.
 
+**Listing alert emails.** Each team has listing alert emails on by default. When the sweep finds a new listing or a confirmed delist, every member on that team can get one digest email. Owners and admins turn alerts off or on from Settings.
+
+Those digests run on the same 30-minute schedule as the blocklist checks. You need the scheduler, a queue worker, and a configured mailer (not only the `log` driver) for mail to leave the server.
+
 ## Features
 
 ### Dashboard

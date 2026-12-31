@@ -61,121 +61,155 @@ export default function Show({
             <section className="max-w-xl rounded-lg border border-stone-200 bg-white p-6 dark:border-stone-800 dark:bg-stone-900">
                 <h2 className="font-medium text-stone-900 dark:text-stone-100">Listing alerts</h2>
                 <p className="mt-2 text-sm leading-6 text-stone-600 dark:text-stone-400">
-                    After each blocklist sweep, one digest email lists new listings and confirmed delists for this team.
+                    Every 30 minutes, one digest email summarizes new listings and confirmed delists for this team.
                 </p>
 
                 {can_manage ? (
                     <Form action="/settings" method="post" className="mt-6 space-y-6">
-                        <label className="flex items-start gap-3 text-sm">
-                            <input type="hidden" name="listing_alert_emails" value="false" />
-                            <input
-                                type="checkbox"
-                                name="listing_alert_emails"
-                                value="true"
-                                defaultChecked={listing_alert_emails}
-                                className="mt-1 size-4 rounded border-stone-300 dark:border-stone-600"
-                            />
-                            <span>
-                                <span className="font-medium text-stone-800 dark:text-stone-200">
-                                    Email listing and delist alerts
-                                </span>
-                                <span className="mt-1 block text-stone-600 dark:text-stone-400">
-                                    Turn this off when you do not want digest emails for new blocklist events.
-                                </span>
-                            </span>
-                        </label>
+                        {({ errors, processing }) => {
+                            const saveError =
+                                errors.listing_alert_emails ??
+                                (typeof errors.error === 'string' ? errors.error : undefined);
 
-                        <fieldset className="space-y-3 text-sm">
-                            <legend className="font-medium text-stone-800 dark:text-stone-200">
-                                Send alerts for
-                            </legend>
-                            <label className="flex items-start gap-3">
-                                <input
-                                    type="radio"
-                                    name="listing_alert_scope"
-                                    value="all"
-                                    checked={scopeMode === 'all'}
-                                    onChange={() => setScopeMode('all')}
-                                    className="mt-1"
-                                />
-                                <span>
-                                    <span className="font-medium text-stone-800 dark:text-stone-200">All monitors</span>
-                                    <span className="mt-1 block text-stone-600 dark:text-stone-400">
-                                        Every IP and domain on this team, including new ones you add later.
-                                    </span>
-                                </span>
-                            </label>
-                            <label className="flex items-start gap-3">
-                                <input
-                                    type="radio"
-                                    name="listing_alert_scope"
-                                    value="selected"
-                                    checked={scopeMode === 'selected'}
-                                    onChange={() => setScopeMode('selected')}
-                                    className="mt-1"
-                                />
-                                <span>
-                                    <span className="font-medium text-stone-800 dark:text-stone-200">
-                                        Only these monitors and groups
-                                    </span>
-                                    <span className="mt-1 block text-stone-600 dark:text-stone-400">
-                                        Pick groups and/or individual monitors. Events for everything else are ignored
-                                        (they will not be emailed later). With nothing selected, no listing alerts are
-                                        sent while this mode is on.
-                                    </span>
-                                </span>
-                            </label>
-                        </fieldset>
+                            return (
+                                <>
+                                    {saveError && (
+                                        <p className="text-sm text-red-700 dark:text-red-300" role="alert">
+                                            {saveError}
+                                        </p>
+                                    )}
+                                    <input type="hidden" name="listing_alert_emails" value="false" />
+                                    <label className="flex items-start gap-3 text-sm">
+                                        <input
+                                            type="checkbox"
+                                            name="listing_alert_emails"
+                                            value="true"
+                                            defaultChecked={listing_alert_emails}
+                                            aria-invalid={saveError ? true : undefined}
+                                            className="mt-1 size-4 rounded border-stone-300 dark:border-stone-600"
+                                        />
+                                        <span>
+                                            <span className="font-medium text-stone-800 dark:text-stone-200">
+                                                Email listing and delist alerts
+                                            </span>
+                                            <span className="mt-1 block text-stone-600 dark:text-stone-400">
+                                                Turn this off when you do not want digest emails for new blocklist
+                                                events.
+                                            </span>
+                                        </span>
+                                    </label>
 
-                        {scopeMode === 'selected' && (
-                            <div className="space-y-5 border-t border-stone-200 pt-5 dark:border-stone-800">
-                                <ScopeChecklist
-                                    title="Groups"
-                                    empty="No groups yet. Create a group from the Groups page to include whole pools."
-                                    items={groups.map((group) => ({
-                                        id: group.id,
-                                        label: displayName(group.name),
-                                        checked: selectedGroupIDs.has(group.id),
-                                        name: 'listing_alert_scope_group_id[]',
-                                    }))}
-                                />
-                                <ScopeChecklist
-                                    title="IP monitors"
-                                    empty="No IP monitors on this team."
-                                    items={monitored_ips.map((ip) => ({
-                                        id: ip.id,
-                                        label: ip.label ? `${displayName(ip.label)} (${ip.address})` : ip.address,
-                                        checked: selectedIPIDs.has(ip.id),
-                                        name: 'listing_alert_scope_monitored_ip_id[]',
-                                    }))}
-                                />
-                                <ScopeChecklist
-                                    title="Domain monitors"
-                                    empty="No domain monitors on this team."
-                                    items={monitored_domains.map((domain) => ({
-                                        id: domain.id,
-                                        label: domain.label
-                                            ? `${displayName(domain.label)} (${domain.domain})`
-                                            : domain.domain,
-                                        checked: selectedDomainIDs.has(domain.id),
-                                        name: 'listing_alert_scope_monitored_domain_id[]',
-                                    }))}
-                                />
-                            </div>
-                        )}
+                                    <fieldset className="space-y-3 text-sm">
+                                        <legend className="font-medium text-stone-800 dark:text-stone-200">
+                                            Send alerts for
+                                        </legend>
+                                        <label className="flex items-start gap-3">
+                                            <input
+                                                type="radio"
+                                                name="listing_alert_scope"
+                                                value="all"
+                                                checked={scopeMode === 'all'}
+                                                onChange={() => setScopeMode('all')}
+                                                className="mt-1"
+                                            />
+                                            <span>
+                                                <span className="font-medium text-stone-800 dark:text-stone-200">
+                                                    All monitors
+                                                </span>
+                                                <span className="mt-1 block text-stone-600 dark:text-stone-400">
+                                                    Every IP and domain on this team, including new ones you add later.
+                                                </span>
+                                            </span>
+                                        </label>
+                                        <label className="flex items-start gap-3">
+                                            <input
+                                                type="radio"
+                                                name="listing_alert_scope"
+                                                value="selected"
+                                                checked={scopeMode === 'selected'}
+                                                onChange={() => setScopeMode('selected')}
+                                                className="mt-1"
+                                            />
+                                            <span>
+                                                <span className="font-medium text-stone-800 dark:text-stone-200">
+                                                    Only these monitors and groups
+                                                </span>
+                                                <span className="mt-1 block text-stone-600 dark:text-stone-400">
+                                                    Pick groups and/or individual monitors. Events for everything else
+                                                    are ignored (they will not be emailed later). With nothing
+                                                    selected, no listing alerts are sent while this mode is on.
+                                                </span>
+                                            </span>
+                                        </label>
+                                    </fieldset>
 
-                        <button
-                            type="submit"
-                            className="rounded-md bg-stone-900 px-4 py-2 text-sm font-medium text-white hover:bg-stone-700 dark:bg-stone-100 dark:text-stone-900 dark:hover:bg-stone-300"
-                        >
-                            Save
-                        </button>
+                                    {scopeMode === 'selected' && (
+                                        <div className="space-y-5 border-t border-stone-200 pt-5 dark:border-stone-800">
+                                            <ScopeChecklist
+                                                title="Groups"
+                                                empty="No groups yet. Create a group from the Groups page to include whole pools."
+                                                items={groups.map((group) => ({
+                                                    id: group.id,
+                                                    label: displayName(group.name),
+                                                    checked: selectedGroupIDs.has(group.id),
+                                                    name: 'listing_alert_scope_group_id[]',
+                                                }))}
+                                            />
+                                            <ScopeChecklist
+                                                title="IP monitors"
+                                                empty="No IP monitors on this team."
+                                                items={monitored_ips.map((ip) => ({
+                                                    id: ip.id,
+                                                    label: ip.label
+                                                        ? `${displayName(ip.label)} (${ip.address})`
+                                                        : ip.address,
+                                                    checked: selectedIPIDs.has(ip.id),
+                                                    name: 'listing_alert_scope_monitored_ip_id[]',
+                                                }))}
+                                            />
+                                            <ScopeChecklist
+                                                title="Domain monitors"
+                                                empty="No domain monitors on this team."
+                                                items={monitored_domains.map((domain) => ({
+                                                    id: domain.id,
+                                                    label: domain.label
+                                                        ? `${displayName(domain.label)} (${domain.domain})`
+                                                        : domain.domain,
+                                                    checked: selectedDomainIDs.has(domain.id),
+                                                    name: 'listing_alert_scope_monitored_domain_id[]',
+                                                }))}
+                                            />
+                                        </div>
+                                    )}
+
+                                    <button
+                                        type="submit"
+                                        disabled={processing}
+                                        className="rounded-md bg-stone-900 px-4 py-2 text-sm font-medium text-white hover:bg-stone-700 disabled:opacity-60 dark:bg-stone-100 dark:text-stone-900 dark:hover:bg-stone-300"
+                                    >
+                                        {processing ? 'Saving…' : 'Save'}
+                                    </button>
+                                </>
+                            );
+                        }}
                     </Form>
                 ) : (
-                    <NetworkReadOnly
-                        listing_alert_emails={listing_alert_emails}
-                        scopeLabel={readScopeLabel}
-                    />
+                    <>
+                        <div className="mt-4 space-y-2 text-sm text-stone-600 dark:text-stone-400">
+                            <p>
+                                {listing_alert_emails
+                                    ? 'Listing alert emails are on for this team.'
+                                    : 'Listing alert emails are off for this team.'}
+                            </p>
+                            <p>
+                                Send alerts for:{' '}
+                                <span className="text-stone-800 dark:text-stone-200">{readScopeLabel}</span>
+                            </p>
+                        </div>
+                        <p className="mt-2 text-sm text-stone-500 dark:text-stone-500">
+                            Only team owners and admins can change this setting.
+                        </p>
+                    </>
                 )}
             </section>
         </div>
@@ -215,27 +249,6 @@ function ScopeChecklist({
                 </ul>
             )}
         </fieldset>
-    );
-}
-
-function NetworkReadOnly({
-    listing_alert_emails,
-    scopeLabel,
-}: {
-    listing_alert_emails: boolean;
-    scopeLabel: string;
-}) {
-    return (
-        <div className="mt-4 space-y-2 text-sm text-stone-600 dark:text-stone-400">
-            <p>
-                {listing_alert_emails
-                    ? 'Listing alert emails are on for this team.'
-                    : 'Listing alert emails are off for this team.'}
-            </p>
-            <p>
-                Send alerts for: <span className="text-stone-800 dark:text-stone-200">{scopeLabel}</span>
-            </p>
-        </div>
     );
 }
 

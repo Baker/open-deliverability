@@ -6,6 +6,7 @@ import (
 	"strings"
 	"time"
 
+	"go.laravel.com/config"
 	"go.laravel.com/db"
 	"go.laravel.com/model"
 
@@ -14,61 +15,79 @@ import (
 	"app/models"
 )
 
-func listingAlertLines(ctx context.Context, events []models.ListingEvent, monitors monitorLookup) ([]mails.ListingAlertLine, error) {
-	lines := make([]mails.ListingAlertLine, 0, len(events))
-	for _, event := range events {
-		monitor, ok := monitors.lookup(event.TargetType, event.TargetID)
-		if !ok {
-			continue
-		}
-		blocklist := ""
-		zone := ""
-		var delistTemplate *string
-		if event.Blocklist != nil {
-			blocklist = event.Blocklist.Name
-			zone = event.Blocklist.Zone
-			delistTemplate = event.Blocklist.DelistURL
-		}
-		line := mails.ListingAlertLine{
-			MonitorLabel: displayLabel(monitor),
-			Address:      monitor.target,
-			Blocklist:    blocklist,
-		}
-		switch event.Kind {
-		case models.ListingEventListed:
-			check, err := checkAtListing(ctx, event)
-			if err != nil {
-				return nil, err
-			}
-			line.ReturnCode = returnCodeText(check.ReturnCode)
-			line.Note = listingAlertNote(zone, check, line.ReturnCode)
-			if delistTemplate != nil && strings.TrimSpace(*delistTemplate) != "" {
-				line.DelistURL = DelistHref(*delistTemplate, monitor.target)
-			}
-			line.Headline, line.Duration = listedHeadlineAndDuration(event, event.DetectedAt)
-		case models.ListingEventDelisted:
-			firstClear, confirmed, err := delistChecks(ctx, event)
-			if err != nil {
-				return nil, err
-			}
-			if listedCheck, err := checkAtListing(ctx, event); err != nil {
-				return nil, err
-			} else {
-				line.ReturnCode = returnCodeText(listedCheck.ReturnCode)
-				line.Note = listingAlertNote(zone, listedCheck, line.ReturnCode)
-			}
-			line.Headline = "First seen clear"
-			line.FirstSeenClearAt = firstClear.CheckedAt
-			line.ConfirmedAt = confirmed.CheckedAt
-			if listedStart, atLeast, err := pairedListedStart(ctx, event); err != nil {
-				return nil, err
-			} else if !listedStart.IsZero() {
-				line.Duration = formatListingDuration(listedStart, firstClear.CheckedAt, atLeast)
-			}
-		}
-		lines = append(lines, line)
+func listingAlertLineForEvent(ctx context.Context, event models.ListingEvent, monitors monitorLookup) (mails.ListingAlertLine, string, error) {
+	monitor, ok := monitors.lookup(event.TargetType, event.TargetID)
+	if !ok {
+		return mails.ListingAlertLine{}, "", nil
 	}
-	return lines, nil
+	blocklist := ""
+	zone := ""
+	var delistTemplate *string
+	if event.Blocklist != nil {
+		blocklist = event.Blocklist.Name
+		zone = event.Blocklist.Zone
+		delistTemplate = event.Blocklist.DelistURL
+	}
+	line := mails.ListingAlertLine{
+		MonitorLabel: displayLabel(monitor),
+		Address:      monitor.target,
+		Blocklist:    blocklist,
+		MonitorURL:   monitorShowURL(ctx, event.TargetType, event.TargetID),
+	}
+	now := event.DetectedAt
+	switch event.Kind {
+	case models.ListingEventListed:
+		check, err := checkAtListing(ctx, event)
+		if err != nil {
+			return line, "", err
+		}
+		line.ReturnCode = returnCodeText(check.ReturnCode)
+		line.Note = listingAlertNote(zone, check, line.ReturnCode)
+		if delistTemplate != nil && strings.TrimSpace(*delistTemplate) != "" {
+			line.DelistURL = DelistHref(*delistTemplate, monitor.target)
+		}
+		line.Headline, line.Duration = listedHeadlineAndDuration(event, now)
+		if event.Source == models.ListingEventSourceInitial {
+			return line, "initial", nil
+		}
+		return line, "listed", nil
+	case models.ListingEventDelisted:
+		if listedCheck, err := checkAtListing(ctx, event); err != nil {
+			return line, "", err
+		} else {
+			line.ReturnCode = returnCodeText(listedCheck.ReturnCode)
+			line.Note = listingAlertNote(zone, listedCheck, line.ReturnCode)
+		}
+		if listedStart, atLeast, err := pairedListedStart(ctx, event); err != nil {
+			return line, "", err
+		} else if !listedStart.IsZero() {
+			line.Duration = formatListingDuration(listedStart, event.OccurredAt, atLeast)
+		}
+		line.Headline = "Confirmed delist"
+		if confirmed, err := confirmedCleanCheck(ctx, event); err != nil {
+			return line, "", err
+		} else if !confirmed.CheckedAt.IsZero() {
+			line.ConfirmedAt = confirmed.CheckedAt
+		}
+		return line, "delisted", nil
+	}
+	return line, "listed", nil
+}
+
+func monitorShowURL(ctx context.Context, targetType string, targetID int64) string {
+	base := strings.TrimRight(config.From(ctx).App.URL, "/")
+	domainType := models.MonitoredDomain{}.MorphName()
+	if targetType == domainType {
+		return fmt.Sprintf("%s/monitored-domains/%d", base, targetID)
+	}
+	return fmt.Sprintf("%s/monitored-ips/%d", base, targetID)
+}
+
+func pluralUnit(n int, singular, plural string) string {
+	if n == 1 {
+		return fmt.Sprintf("1 %s", singular)
+	}
+	return fmt.Sprintf("%d %s", n, plural)
 }
 
 func displayLabel(monitor monitorRef) string {
@@ -82,11 +101,9 @@ func formatListingDuration(from, until time.Time, atLeast bool) string {
 	if from.IsZero() || until.Before(from) {
 		return ""
 	}
-	prefix := ""
+	prefix := "Listed for "
 	if atLeast {
 		prefix = "Listed for at least "
-	} else {
-		prefix = "Listed for "
 	}
 	return prefix + humanDuration(until.Sub(from))
 }
@@ -98,15 +115,12 @@ func humanDuration(d time.Duration) string {
 	hours := int(d.Hours())
 	if hours < 24 {
 		if hours < 1 {
-			return fmt.Sprintf("%d minutes", int(d.Minutes()))
+			return pluralUnit(int(d.Minutes()), "minute", "minutes")
 		}
-		return fmt.Sprintf("%d hours", hours)
+		return pluralUnit(hours, "hour", "hours")
 	}
 	days := hours / 24
-	if days == 1 {
-		return "1 day"
-	}
-	return fmt.Sprintf("%d days", days)
+	return pluralUnit(days, "day", "days")
 }
 
 func checkAtListing(ctx context.Context, event models.ListingEvent) (models.BlocklistCheck, error) {
@@ -125,18 +139,8 @@ func checkAtListing(ctx context.Context, event models.ListingEvent) (models.Bloc
 	return check, err
 }
 
-func delistChecks(ctx context.Context, event models.ListingEvent) (firstClear, confirmed models.BlocklistCheck, err error) {
-	firstClear, err = model.Query[models.BlocklistCheck]().
-		WhereEq("target_type", event.TargetType).
-		WhereEq("target_id", event.TargetID).
-		WhereEq("blocklist_id", event.BlocklistID).
-		WhereEq("status", "clean").
-		WhereEq("checked_at", event.OccurredAt).
-		First(ctx)
-	if err != nil {
-		return models.BlocklistCheck{}, models.BlocklistCheck{}, err
-	}
-	confirmed, err = model.Query[models.BlocklistCheck]().
+func confirmedCleanCheck(ctx context.Context, event models.ListingEvent) (models.BlocklistCheck, error) {
+	check, err := model.Query[models.BlocklistCheck]().
 		WhereEq("target_type", event.TargetType).
 		WhereEq("target_id", event.TargetID).
 		WhereEq("blocklist_id", event.BlocklistID).
@@ -145,13 +149,10 @@ func delistChecks(ctx context.Context, event models.ListingEvent) (firstClear, c
 		Oldest("checked_at").
 		OrderBy("id").
 		First(ctx)
-	if err != nil {
-		if db.IsNotFound(err) {
-			return firstClear, firstClear, nil
-		}
-		return models.BlocklistCheck{}, models.BlocklistCheck{}, err
+	if err != nil && db.IsNotFound(err) {
+		return models.BlocklistCheck{}, nil
 	}
-	return firstClear, confirmed, nil
+	return check, err
 }
 
 func pairedListedStart(ctx context.Context, delist models.ListingEvent) (time.Time, bool, error) {

@@ -1,6 +1,7 @@
 package actions
 
 import (
+	"strings"
 	"testing"
 	"time"
 
@@ -72,7 +73,9 @@ func TestHumanDuration(t *testing.T) {
 		want string
 	}{
 		{30 * time.Second, "under a minute"},
+		{time.Minute, "1 minute"},
 		{45 * time.Minute, "45 minutes"},
+		{time.Hour, "1 hour"},
 		{3 * time.Hour, "3 hours"},
 		{26 * time.Hour, "1 day"},
 		{50 * time.Hour, "2 days"},
@@ -85,9 +88,10 @@ func TestHumanDuration(t *testing.T) {
 }
 
 func TestListedHeadlineForLiveSource(t *testing.T) {
-	event := models.ListingEvent{Source: models.ListingEventSourceLive, OccurredAt: time.Now(), DetectedAt: time.Now()}
+	when := time.Date(2026, 6, 1, 12, 0, 0, 0, time.UTC)
+	event := models.ListingEvent{Source: models.ListingEventSourceLive, OccurredAt: when, DetectedAt: when.Add(time.Hour)}
 	headline, duration := listedHeadlineAndDuration(event, event.DetectedAt)
-	if headline != "First seen listed" {
+	if !strings.Contains(headline, "First seen listed:") {
 		t.Fatalf("headline=%q", headline)
 	}
 	if duration == "" {
