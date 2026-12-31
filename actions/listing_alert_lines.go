@@ -41,7 +41,7 @@ func listingAlertLines(ctx context.Context, events []models.ListingEvent, monito
 				return nil, err
 			}
 			line.ReturnCode = returnCodeText(check.ReturnCode)
-			line.Note = checkNote(zone, line.ReturnCode)
+			line.Note = listingAlertNote(zone, check, line.ReturnCode)
 			if delistTemplate != nil && strings.TrimSpace(*delistTemplate) != "" {
 				line.DelistURL = DelistHref(*delistTemplate, monitor.target)
 			}
@@ -55,7 +55,7 @@ func listingAlertLines(ctx context.Context, events []models.ListingEvent, monito
 				return nil, err
 			} else {
 				line.ReturnCode = returnCodeText(listedCheck.ReturnCode)
-				line.Note = checkNote(zone, line.ReturnCode)
+				line.Note = listingAlertNote(zone, listedCheck, line.ReturnCode)
 			}
 			line.Headline = "First seen clear"
 			line.FirstSeenClearAt = firstClear.CheckedAt
@@ -111,6 +111,7 @@ func humanDuration(d time.Duration) string {
 
 func checkAtListing(ctx context.Context, event models.ListingEvent) (models.BlocklistCheck, error) {
 	check, err := model.Query[models.BlocklistCheck]().
+		With("blocklist").
 		WhereEq("target_type", event.TargetType).
 		WhereEq("target_id", event.TargetID).
 		WhereEq("blocklist_id", event.BlocklistID).
@@ -179,7 +180,13 @@ func returnCodeText(value *string) string {
 	return strings.TrimSpace(*value)
 }
 
-func checkNote(zone, code string) string {
+func listingAlertNote(zone string, check models.BlocklistCheck, code string) string {
+	if strings.TrimSpace(check.Note) != "" {
+		return strings.TrimSpace(check.Note)
+	}
+	if zone == "" && check.Blocklist != nil {
+		zone = check.Blocklist.Zone
+	}
 	if zone == "" || code == "" {
 		return ""
 	}

@@ -1,4 +1,4 @@
-{{template "mail::layout" .}}
+{{template "mails.base" .}}
 
 {{define "content"}}
 <h1>Blocklist listing update</h1>
@@ -9,11 +9,12 @@
 <ul>
     {{range .Listed}}
     <li>
-        <strong>{{.Headline}}</strong> — {{.MonitorLabel}} ({{.Address}}) on {{.Blocklist}}
-        {{if .ReturnCode}} · return code {{.ReturnCode}}{{end}}
-        {{if .Note}} · {{.Note}}{{end}}
-        {{if .Duration}} · {{.Duration}}{{end}}
-        {{if .DelistURL}} · <a href="{{.DelistURL}}">Request removal</a>{{end}}
+        <strong>{{.Headline}}</strong>
+        <br>{{.MonitorLabel}} · {{.Address}} · {{.Blocklist}}
+        {{if .ReturnCode}}<br>Return code {{.ReturnCode}}{{end}}
+        {{if .Note}}<br>{{.Note}}{{end}}
+        {{if .Duration}}<br>{{.Duration}}{{end}}
+        {{if .DelistURL}}<br><a href="{{.DelistURL}}">Request removal</a>{{end}}
     </li>
     {{end}}
 </ul>
@@ -25,12 +26,12 @@
     {{range .Delisted}}
     <li>
         <strong>{{.Headline}}</strong>
-        {{with .FirstClearLabel}} · first clean at {{.}}{{end}}
-        {{with .ConfirmedLabel}} · <strong>Confirmed</strong> at {{.}}{{end}}
-        — {{.MonitorLabel}} ({{.Address}}) on {{.Blocklist}}
-        {{if .ReturnCode}} · return code {{.ReturnCode}}{{end}}
-        {{if .Note}} · {{.Note}}{{end}}
-        {{if .Duration}} · {{.Duration}}{{end}}
+        {{with .FirstClearLabel}}<br>First clean at {{.}}{{end}}
+        {{with .ConfirmedLabel}}<br><strong>Confirmed</strong> at {{.}}{{end}}
+        <br>{{.MonitorLabel}} · {{.Address}} · {{.Blocklist}}
+        {{if .ReturnCode}}<br>Return code {{.ReturnCode}}{{end}}
+        {{if .Note}}<br>{{.Note}}{{end}}
+        {{if .Duration}}<br>{{.Duration}}{{end}}
     </li>
     {{end}}
 </ul>
