@@ -13,17 +13,12 @@ export type SeedLinkHostsData =
           omitted: number;
       };
 
-type Props = { linkHosts: SeedLinkHostsData; fromAddress?: string };
+type Props = { linkHosts: SeedLinkHostsData; fromDomain?: string };
 
-function fromDomainLabel(fromAddress?: string): string {
-    if (!fromAddress) {
-        return 'From';
-    }
-    const at = fromAddress.lastIndexOf('@');
-    return at >= 0 ? fromAddress.slice(at + 1).trim() : fromAddress.trim();
-}
-
-function linkHostsSummary(linkHosts: Extract<SeedLinkHostsData, { recorded: true }>, fromDomain: string): string {
+export function linkHostsSummary(
+    linkHosts: Extract<SeedLinkHostsData, { recorded: true }>,
+    fromDomain?: string,
+): string {
     const total = linkHosts.hosts.length;
     if (total === 0) {
         return '';
@@ -38,17 +33,19 @@ function linkHostsSummary(linkHosts: Extract<SeedLinkHostsData, { recorded: true
         }
     }
     const noun = total === 1 ? 'link host' : 'link hosts';
+    const prefix = linkHosts.omitted > 0 ? `Showing ${total} link hosts` : `${total} ${noun}`;
     const parts: string[] = [];
     if (sameOrg > 0) {
-        parts.push(`${sameOrg} same organization as From ${fromDomain}`);
+        const label = fromDomain ? `same organization as From ${fromDomain}` : 'same organization as From';
+        parts.push(`${sameOrg} ${label}`);
     }
     if (thirdParty > 0) {
         parts.push(`${thirdParty} third-party`);
     }
-    return `${total} ${noun}: ${parts.join(', ')}.`;
+    return `${prefix}: ${parts.join(', ')}.`;
 }
 
-export function LinkHostsPanel({ linkHosts, fromAddress }: Props) {
+export function LinkHostsPanel({ linkHosts, fromDomain }: Props) {
     if (!linkHosts.recorded) {
         return (
             <section className="mt-6 rounded-lg border border-stone-200 bg-stone-50/80 p-5 dark:border-stone-700 dark:bg-stone-950/40">
@@ -69,7 +66,6 @@ export function LinkHostsPanel({ linkHosts, fromAddress }: Props) {
         );
     }
 
-    const fromDomain = fromDomainLabel(fromAddress);
     const summary = linkHostsSummary(linkHosts, fromDomain);
 
     return (
@@ -83,7 +79,7 @@ export function LinkHostsPanel({ linkHosts, fromAddress }: Props) {
             </p>
             {linkHosts.omitted > 0 && (
                 <p className="mt-2 text-xs text-amber-700 dark:text-amber-400">
-                    Showing the first {linkHosts.hosts.length} unique hosts; {linkHosts.omitted} more were not listed.
+                    {linkHosts.omitted} more unique hosts were not listed.
                 </p>
             )}
             <table className="mt-4 w-full text-left text-sm">

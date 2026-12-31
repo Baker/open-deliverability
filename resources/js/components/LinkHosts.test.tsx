@@ -1,7 +1,7 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 
-import { LinkHostsPanel } from './LinkHosts';
+import { LinkHostsPanel, linkHostsSummary } from './LinkHosts';
 
 describe('LinkHostsPanel', () => {
     it('shows not recorded, empty, and listed hosts', () => {
@@ -23,18 +23,18 @@ describe('LinkHostsPanel', () => {
                 }}
             />,
         );
-        expect(listed).toContain('2 link hosts: 2 third-party');
+        expect(listed).toContain('Showing 2 link hosts: 2 third-party');
         expect(listed).toContain('click-tracking hosts');
         expect(listed).toContain('track.example.com');
         expect(listed).toContain('Third-party');
         expect(listed).toContain('8.8.8.8');
-        expect(listed).toContain('3 more were not listed');
+        expect(listed).toContain('3 more unique hosts were not listed');
     });
 
-    it('summarizes same-org hosts with the From domain', () => {
+    it('summarizes same-org hosts with backend From domain', () => {
         const markup = renderToStaticMarkup(
             <LinkHostsPanel
-                fromAddress="ada@news.example.co.uk"
+                fromDomain="news.example.co.uk"
                 linkHosts={{
                     recorded: true,
                     hosts: [
@@ -49,7 +49,7 @@ describe('LinkHostsPanel', () => {
         expect(markup).toContain('Same organizational domain as From');
     });
 
-    it('falls back to From when from address is omitted', () => {
+    it('falls back to same organization as From when domain prop is empty', () => {
         const markup = renderToStaticMarkup(
             <LinkHostsPanel
                 linkHosts={{
@@ -59,20 +59,17 @@ describe('LinkHostsPanel', () => {
                 }}
             />,
         );
-        expect(markup).toContain('1 link host: 1 same organization as From From');
+        expect(markup).toContain('1 link host: 1 same organization as From.');
     });
 
-    it('uses singular link host copy and From without an at-sign address', () => {
-        const markup = renderToStaticMarkup(
-            <LinkHostsPanel
-                fromAddress="news.example.co.uk"
-                linkHosts={{
-                    recorded: true,
-                    hosts: [{ host: 'track.example.com', count: 1, is_ip: false, same_org_as_from: false }],
-                    omitted: 0,
-                }}
-            />,
-        );
-        expect(markup).toContain('1 link host: 1 third-party');
+    it('uses Showing 50 link hosts when hosts are capped with omitted count', () => {
+        const hosts = Array.from({ length: 50 }, (_, index) => ({
+            host: `host${index}.example`,
+            count: 1,
+            is_ip: false,
+            same_org_as_from: false,
+        }));
+        const summary = linkHostsSummary({ recorded: true, hosts, omitted: 12 }, 'example.com');
+        expect(summary).toBe('Showing 50 link hosts: 50 third-party.');
     });
 });

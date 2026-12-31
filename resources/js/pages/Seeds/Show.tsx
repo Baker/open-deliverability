@@ -54,6 +54,7 @@ type Props = {
     placement_summary: SeedTestPlacementSummary;
     auth_alignment: SeedAuthAlignmentData;
     link_hosts: SeedLinkHostsData;
+    link_hosts_from_domain?: string;
     link_blocklists: SeedLinkBlocklistsData;
 };
 
@@ -63,6 +64,7 @@ export default function Show({
     placement_summary,
     auth_alignment,
     link_hosts,
+    link_hosts_from_domain,
     link_blocklists,
 }: Props) {
     const auth = test.authentication_results ?? {};
@@ -102,7 +104,7 @@ export default function Show({
                     <Auth label="DMARC" value={authValue(auth.dmarc)} />
                 </dl>
                 <AuthAlignmentPanel alignment={auth_alignment} />
-                <LinkHostsPanel linkHosts={link_hosts} fromAddress={test.from_address} />
+                <LinkHostsPanel linkHosts={link_hosts} fromDomain={link_hosts_from_domain} />
                 <LinkBlocklistsPanel linkBlocklists={link_blocklists} />
                 {test.text_preview && (
                     <p className="mt-4 text-sm whitespace-pre-wrap text-stone-700 dark:text-stone-300">

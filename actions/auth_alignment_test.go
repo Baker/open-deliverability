@@ -232,6 +232,79 @@ func TestAuthAlignmentDMARCDetailErrorLookupFailed(t *testing.T) {
 	}
 }
 
+func TestAuthAlignmentDMARCGoMsgauthServerMisbehavingLookupFailed(t *testing.T) {
+	const errText = "dmarc: TXT record unavailable: lookup _dmarc.example.com on 127.0.0.53:53: server misbehaving"
+	auth := map[string]any{
+		"dmarc": map[string]any{"error": errText},
+	}
+	out := DiagnoseSeedAuthAlignment("ada@example.com", auth, nil)
+	if out.ComparisonBasis != dmarcLookupFailedLabel() {
+		t.Fatalf("basis = %q", out.ComparisonBasis)
+	}
+}
+
+func TestAuthAlignmentDMARCNetworkUnreachableLookupFailed(t *testing.T) {
+	auth := map[string]any{
+		"dmarc": map[string]any{
+			"error": "dial udp 127.0.0.53:53: connect: network is unreachable",
+		},
+	}
+	out := DiagnoseSeedAuthAlignment("ada@example.com", auth, nil)
+	if out.ComparisonBasis != dmarcLookupFailedLabel() {
+		t.Fatalf("basis = %q", out.ComparisonBasis)
+	}
+}
+
+func TestAuthAlignmentDMARCContextDeadlineLookupFailed(t *testing.T) {
+	auth := map[string]any{
+		"dmarc": map[string]any{"error": "context deadline exceeded"},
+	}
+	out := DiagnoseSeedAuthAlignment("ada@example.com", auth, nil)
+	if out.ComparisonBasis != dmarcLookupFailedLabel() {
+		t.Fatalf("basis = %q", out.ComparisonBasis)
+	}
+}
+
+func TestAuthAlignmentDMARCMissingPolicyParameterLookupFailed(t *testing.T) {
+	auth := map[string]any{
+		"dmarc": map[string]any{
+			"error": "record is missing a 'p' parameter",
+		},
+	}
+	out := DiagnoseSeedAuthAlignment("ada@example.com", auth, nil)
+	if out.ComparisonBasis != dmarcLookupFailedLabel() {
+		t.Fatalf("basis = %q", out.ComparisonBasis)
+	}
+}
+
+func TestAuthAlignmentDMARCFailedTXTLookupServerMisbehaving(t *testing.T) {
+	auth := map[string]any{
+		"dmarc": map[string]any{
+			"error": "dmarc: failed to lookup TXT record: lookup _dmarc.example.com: server misbehaving",
+		},
+	}
+	out := DiagnoseSeedAuthAlignment("ada@example.com", auth, nil)
+	if out.ComparisonBasis != dmarcLookupFailedLabel() {
+		t.Fatalf("basis = %q", out.ComparisonBasis)
+	}
+}
+
+func TestAuthAlignmentDMARCNoPolicyFoundNotLookupFailed(t *testing.T) {
+	auth := map[string]any{
+		"spf": map[string]any{"result": "pass", "sender": "bounce@example.com"},
+		"dmarc": map[string]any{
+			"error": "dmarc: no policy found for domain",
+		},
+	}
+	out := DiagnoseSeedAuthAlignment("ada@example.com", auth, nil)
+	if out.ComparisonBasis != defaultComparisonLabel() {
+		t.Fatalf("basis = %q", out.ComparisonBasis)
+	}
+	if out.ComparisonBasis == dmarcLookupFailedLabel() {
+		t.Fatal("no policy found must not be lookup failure")
+	}
+}
+
 func TestAuthAlignmentDMARCFailIgnoresDetailLookupErrors(t *testing.T) {
 	auth := map[string]any{
 		"spf": map[string]any{"result": "pass", "sender": "bounce@news.example.co.uk"},
@@ -255,13 +328,24 @@ func TestAuthAlignmentDMARCDetailNonMapAndBenignErrorsIgnored(t *testing.T) {
 		"dmarc": map[string]any{
 			"details": []any{
 				"not-a-map",
-				map[string]any{"error": "no dmarc record"},
-				map[string]any{"error": "unexpected typo"},
+				map[string]any{"error": "dmarc: no policy found for subdomain"},
 			},
 		},
 	}
 	out := DiagnoseSeedAuthAlignment("ada@example.com", auth, nil)
 	if out.ComparisonBasis == dmarcLookupFailedLabel() {
+		t.Fatalf("basis = %q", out.ComparisonBasis)
+	}
+}
+
+func TestAuthAlignmentDMARCDetailOtherErrorLookupFailed(t *testing.T) {
+	auth := map[string]any{
+		"dmarc": map[string]any{
+			"details": []any{map[string]any{"error": "unexpected typo"}},
+		},
+	}
+	out := DiagnoseSeedAuthAlignment("ada@example.com", auth, nil)
+	if out.ComparisonBasis != dmarcLookupFailedLabel() {
 		t.Fatalf("basis = %q", out.ComparisonBasis)
 	}
 }
@@ -644,5 +728,49 @@ func TestAuthAlignmentDKIMReversedHeadersVsDetails(t *testing.T) {
 	}
 	if !out.DKIM[1].Failed || out.DKIM[1].Domain != "sendgrid.net" || out.DKIM[1].Selector != "sg" {
 		t.Fatalf("failed row = %+v", out.DKIM[1])
+	}
+}
+
+func TestAuthAlignmentDKIMTwoFailedRowsWithoutDomainLeaveUnknown(t *testing.T) {
+	auth := map[string]any{
+		"dkim": map[string]any{
+			"details": []any{
+				map[string]any{"valid": false, "error": "bad sig 1"},
+				map[string]any{"valid": false, "error": "bad sig 2"},
+			},
+		},
+	}
+	headers := map[string][]string{
+		"DKIM-Signature": {
+			"v=1; d=sendgrid.net; s=sg;",
+			"v=1; d=other.com; s=x;",
+		},
+	}
+	out := DiagnoseSeedAuthAlignment("ada@example.com", auth, headers)
+	if len(out.DKIM) != 2 {
+		t.Fatalf("rows = %d", len(out.DKIM))
+	}
+	for i, row := range out.DKIM {
+		if row.Domain != "" || row.Selector != "unknown" || row.DomainFromHeader {
+			t.Fatalf("row %d = %+v, want unknown without header guess", i, row)
+		}
+	}
+}
+
+func TestAuthAlignmentDKIMDuplicateDomainHeadersLeaveSelectorUnknown(t *testing.T) {
+	auth := map[string]any{
+		"dkim": map[string]any{
+			"details": []any{map[string]any{"domain": "sendgrid.net", "valid": true}},
+		},
+	}
+	headers := map[string][]string{
+		"DKIM-Signature": {
+			"v=1; d=sendgrid.net; s=sg1;",
+			"v=1; d=sendgrid.net; s=sg2;",
+		},
+	}
+	out := DiagnoseSeedAuthAlignment("ada@example.com", auth, headers)
+	if len(out.DKIM) != 1 || out.DKIM[0].Selector != "unknown" {
+		t.Fatalf("row = %+v", out.DKIM[0])
 	}
 }

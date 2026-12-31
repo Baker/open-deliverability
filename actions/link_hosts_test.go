@@ -190,6 +190,39 @@ func TestLinkHostTextIPv6URLPreservesBracketedHost(t *testing.T) {
 	}
 }
 
+func TestLinkHostTextIPv6StopsAtWhitespaceInsideBracket(t *testing.T) {
+	t.Parallel()
+	got := ExtractSeedLinkHosts("a@example.com", "https://[2001:db8::1 path", "")
+	if len(got.Hosts) != 0 {
+		t.Fatalf("unclosed bracket hosts %#v", got.Hosts)
+	}
+}
+
+func TestLinkHostProtocolRelativeIPv6Literal(t *testing.T) {
+	t.Parallel()
+	got := ExtractSeedLinkHosts("a@example.com", "//[2001:db8::3]/x", "")
+	if len(got.Hosts) != 1 || !got.Hosts[0].IsIP || got.Hosts[0].Host != "2001:db8::3" {
+		t.Fatalf("hosts %#v", got.Hosts)
+	}
+}
+
+func TestLinkHostUnclosedBracketDoesNotBlockNextURL(t *testing.T) {
+	t.Parallel()
+	body := "https://[2001:db8::1 broken text //[2001:db8::3]/path"
+	got := ExtractSeedLinkHosts("a@example.com", body, "")
+	if len(got.Hosts) != 1 || got.Hosts[0].Host != "2001:db8::3" {
+		t.Fatalf("hosts %#v", got.Hosts)
+	}
+}
+
+func TestLinkHostTwoPartIPv4ShorthandPublicIP(t *testing.T) {
+	t.Parallel()
+	got := ExtractSeedLinkHosts("a@example.com", "visit http://123.45/page", "")
+	if len(got.Hosts) != 1 || !got.Hosts[0].IsIP || got.Hosts[0].Host != "123.0.0.45" {
+		t.Fatalf("hosts %#v", got.Hosts)
+	}
+}
+
 func TestLinkHostRejectsLeadingEmptyLabelHostname(t *testing.T) {
 	t.Parallel()
 	got := ExtractSeedLinkHosts("a@example.com", "", `<a href="https://..example.com/x">`)
@@ -222,8 +255,12 @@ func TestLinkHostThreePartIPv4LiteralAndDottedDecimal(t *testing.T) {
 		t.Fatalf("dotted-decimal hosts %#v", got2.Hosts)
 	}
 	got3 := ExtractSeedLinkHosts("a@example.com", "", `<a href="https://93.184.216">`)
-	if len(got3.Hosts) != 1 || got3.Hosts[0].Host != "93.184.216.0" || !got3.Hosts[0].IsIP {
+	if len(got3.Hosts) != 1 || got3.Hosts[0].Host != "93.184.0.216" || !got3.Hosts[0].IsIP {
 		t.Fatalf("three-part hosts %#v", got3.Hosts)
+	}
+	got5 := ExtractSeedLinkHosts("a@example.com", "", `<a href="https://8.8.2056">`)
+	if len(got5.Hosts) != 1 || got5.Hosts[0].Host != "8.8.8.8" || !got5.Hosts[0].IsIP {
+		t.Fatalf("three-part compact hosts %#v", got5.Hosts)
 	}
 	got4 := ExtractSeedLinkHosts("a@example.com", "", `<a href="https://256.0.0.1">`)
 	if len(got4.Hosts) != 0 {
