@@ -10,7 +10,6 @@ import (
 	"app/models"
 )
 
-
 func hasListingSyncPending(ctx context.Context, targetType string, targetID, blocklistID, newCheckID int64) (bool, error) {
 	watermark, ok, err := loadListingSyncWatermark(ctx, targetType, targetID, blocklistID)
 	if err != nil {
