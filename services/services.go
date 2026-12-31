@@ -13,6 +13,7 @@ import (
 
 type Services struct {
 	DNS               dnsbl.Resolver
+	DNSRecords        dnsbl.RecordLookup
 	Mailboxes         mailboxes.Reader
 	WebhookUser       string
 	WebhookPassword   string
@@ -28,6 +29,7 @@ func New(env *config.Env, app *laravel.App) Services {
 
 	return Services{
 		DNS:               dnsbl.Net{},
+		DNSRecords:        dnsbl.RecordNet{},
 		Mailboxes:         mailboxes.IMAP{},
 		WebhookUser:       env.String("WEBHOOK_USER", ""),
 		WebhookPassword:   env.String("WEBHOOK_PASS", ""),
