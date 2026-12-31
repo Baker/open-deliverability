@@ -143,6 +143,9 @@ export default function Show({
 
                                     {scopeMode === 'selected' && (
                                         <div className="space-y-5 border-t border-stone-200 pt-5 dark:border-stone-800">
+                                            <p className="text-sm text-stone-600 dark:text-stone-400">
+                                                Monitors in a selected group, including ones added later, are included.
+                                            </p>
                                             <ScopeChecklist
                                                 title="Groups"
                                                 empty="No groups yet. Create a group from the Groups page to include whole pools."

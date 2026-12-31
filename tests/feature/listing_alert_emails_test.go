@@ -78,6 +78,21 @@ func markListingEventsDigested(t *testing.T, client *laraveltest.Client, ipID in
 	}
 }
 
+func markListingAnnouncedWithoutDigest(t *testing.T, client *laraveltest.Client, ip models.MonitoredIP, zen models.Blocklist) {
+	t.Helper()
+	markListingEventsDigested(t, client, ip.ID)
+	now := date.Now(client.Context())
+	if err := model.Create(client.Context(), &models.ListingAlertDelivery{
+		TargetType:  ip.MorphName(),
+		TargetID:    ip.ID,
+		BlocklistID: zen.ID,
+		LastState:   models.ListingAlertStateListed,
+		DeliveredAt: now.Add(-7 * time.Hour),
+	}); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func withEmail(t *testing.T, client *laraveltest.Client, user models.User, email string) models.User {
 	t.Helper()
 	if err := model.Update(client.Context(), &user, db.Values{"email": email}); err != nil {
@@ -298,8 +313,8 @@ func TestListingAlertDelistWording(t *testing.T) {
 	emails := mailtest.New(client)
 	user, team := member(client, false)
 	user = withEmail(t, client, user, "delist@example.com")
-	ip, _ := listingListed(t, client, team, "203.0.113.46")
-	markListingEventsDigested(t, client, ip.ID)
+	ip, zen := listingListed(t, client, team, "203.0.113.46")
+	markListingAnnouncedWithoutDigest(t, client, ip, zen)
 	dns := &scriptedDNS{}
 	services.From(client.Context()).DNS = dns
 	dns.hosts = nil
@@ -410,8 +425,8 @@ func TestListingAlertPrunedDelistNeverEmailsAfterNotify(t *testing.T) {
 	emails := mailtest.New(client)
 	user, team := member(client, false)
 	user = withEmail(t, client, user, "pruned-notified@example.com")
-	ip, _ := listingListed(t, client, team, "203.0.113.49")
-	markListingEventsDigested(t, client, ip.ID)
+	ip, zen := listingListed(t, client, team, "203.0.113.49")
+	markListingAnnouncedWithoutDigest(t, client, ip, zen)
 	dns := &scriptedDNS{}
 	services.From(client.Context()).DNS = dns
 	dns.hosts = nil
@@ -500,6 +515,46 @@ func TestDefaultListingAlertsOnForExistingTeams(t *testing.T) {
 	}
 	if loaded.ListingAlertScope != models.ListingAlertScopeAll {
 		t.Fatalf("default listing_alert_scope = %q, want all", loaded.ListingAlertScope)
+	}
+}
+
+func replaceListingAlertScopeSelected(t *testing.T, ctx context.Context, teamID int64, groupIDs, ipIDs, domainIDs []int64) {
+	t.Helper()
+	for _, table := range []string{
+		"listing_alert_scope_groups",
+		"listing_alert_scope_monitored_ips",
+		"listing_alert_scope_monitored_domains",
+	} {
+		if _, err := db.Table(table).WhereEq("team_id", teamID).Delete(ctx); err != nil {
+			t.Fatal(err)
+		}
+	}
+	setListingAlertScopeSelected(t, ctx, teamID, groupIDs, ipIDs, domainIDs)
+}
+
+func confirmMonitorClear(t *testing.T, client *laraveltest.Client, ip models.MonitoredIP) {
+	t.Helper()
+	dns := &scriptedDNS{hosts: nil}
+	services.From(client.Context()).DNS = dns
+	client.Travel(61 * time.Minute)
+	if err := actions.CheckIP(client.Context(), &ip); err != nil {
+		t.Fatal(err)
+	}
+	client.Travel(31 * time.Minute)
+	if err := actions.CheckIP(client.Context(), &ip); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func assertNoRecipientDeliveriesForEvents(t *testing.T, ctx context.Context, events []models.ListingEvent) {
+	t.Helper()
+	for _, event := range events {
+		n, err := model.Query[models.ListingAlertRecipientDelivery]().
+			WhereEq("listing_event_id", event.ID).
+			Count(ctx)
+		if err != nil || n != 0 {
+			t.Fatalf("event %d recipient delivery rows = %d, want 0", event.ID, n)
+		}
 	}
 }
 
@@ -977,6 +1032,155 @@ func TestListingAlertScopeHeldCooldownOutOfScopeNeverSentLater(t *testing.T) {
 		body := email.HTML + email.Text
 		if strings.Contains(body, ignored.Address) {
 			t.Fatal("out-of-scope monitor must never appear in digest after cooldown")
+		}
+	}
+}
+
+func TestListingAlertScopeOutOfScopeDelistReconcileThenRelistEmails(t *testing.T) {
+	client := tests.New(t)
+	emails := mailtest.New(client)
+	user, team := member(client, false)
+	withEmail(t, client, user, "oos-delist-scan@example.com")
+	watched := monitorIP(t, client, team, "203.0.113.90", "ipv4", "watched")
+	replaceListingAlertScopeSelected(t, client.Context(), team.ID, nil, []int64{watched.ID}, nil)
+	zen := listingListedExistingIP(t, client, watched)
+
+	client.Attempt(jobs.NotifyListingEvents{}).AssertSucceeded()
+	emails.AssertSentTimes[mails.ListingAlertDigest](1)
+	delivery, err := model.Query[models.ListingAlertDelivery]().
+		WhereEq("target_id", watched.ID).
+		WhereEq("blocklist_id", zen.ID).
+		First(client.Context())
+	if err != nil || delivery.LastState != models.ListingAlertStateListed {
+		t.Fatalf("delivery after first digest: %+v err=%v", delivery, err)
+	}
+
+	replaceListingAlertScopeSelected(t, client.Context(), team.ID, nil, nil, nil)
+	confirmMonitorClear(t, client, watched)
+	oosEvents, err := model.Query[models.ListingEvent]().
+		WhereEq("target_id", watched.ID).
+		WhereEq("blocklist_id", zen.ID).
+		WhereNull("notified_at").
+		Get(client.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	client.Attempt(jobs.NotifyListingEvents{}).AssertSucceeded()
+	emails.AssertSentTimes[mails.ListingAlertDigest](2)
+	for _, event := range oosEvents {
+		if event.Kind == models.ListingEventListed {
+			assertNoRecipientDeliveriesForEvents(t, client.Context(), []models.ListingEvent{event})
+		}
+	}
+	lastDelist := emails.Emails()[len(emails.Emails())-1]
+	body := lastDelist.Subject + lastDelist.HTML + lastDelist.Text
+	if !strings.Contains(strings.ToLower(body), "clear") && !strings.Contains(strings.ToLower(body), "delist") {
+		t.Fatalf("announced listing must get closing delist while OOS: %q", body)
+	}
+	delivery, err = model.Query[models.ListingAlertDelivery]().
+		WhereEq("target_id", watched.ID).
+		WhereEq("blocklist_id", zen.ID).
+		First(client.Context())
+	if err != nil || delivery.LastState != models.ListingAlertStateClear {
+		t.Fatalf("delivery after OOS closing delist: %+v err=%v", delivery, err)
+	}
+
+	replaceListingAlertScopeSelected(t, client.Context(), team.ID, nil, []int64{watched.ID}, nil)
+	client.Travel(7 * time.Hour)
+	listingListedExistingIP(t, client, watched)
+	client.Attempt(jobs.NotifyListingEvents{}).AssertSucceeded()
+	emails.AssertSentTimes[mails.ListingAlertDigest](3)
+	last := emails.Emails()[len(emails.Emails())-1]
+	if !strings.Contains(last.Subject+last.HTML+last.Text, watched.Address) {
+		t.Fatal("relists after scope restore must be emailed")
+	}
+}
+
+func TestListingAlertScopeRemovedWhileListedDelistOOSThenRelistEmails(t *testing.T) {
+	client := tests.New(t)
+	emails := mailtest.New(client)
+	user, team := member(client, false)
+	withEmail(t, client, user, "oos-listed-delist@example.com")
+	watched := monitorIP(t, client, team, "203.0.113.91", "ipv4", "watched")
+	replaceListingAlertScopeSelected(t, client.Context(), team.ID, nil, []int64{watched.ID}, nil)
+	_ = listingListedExistingIP(t, client, watched)
+
+	client.Attempt(jobs.NotifyListingEvents{}).AssertSucceeded()
+	emails.AssertSentTimes[mails.ListingAlertDigest](1)
+
+	replaceListingAlertScopeSelected(t, client.Context(), team.ID, nil, nil, nil)
+	confirmMonitorClear(t, client, watched)
+	oosEvents, err := model.Query[models.ListingEvent]().
+		WhereEq("target_id", watched.ID).
+		WhereNull("notified_at").
+		Get(client.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	client.Attempt(jobs.NotifyListingEvents{}).AssertSucceeded()
+	emails.AssertSentTimes[mails.ListingAlertDigest](2)
+	for _, event := range oosEvents {
+		if event.Kind == models.ListingEventListed {
+			assertNoRecipientDeliveriesForEvents(t, client.Context(), []models.ListingEvent{event})
+		}
+	}
+
+	replaceListingAlertScopeSelected(t, client.Context(), team.ID, nil, []int64{watched.ID}, nil)
+	client.Travel(7 * time.Hour)
+	listingListedExistingIP(t, client, watched)
+	client.Attempt(jobs.NotifyListingEvents{}).AssertSucceeded()
+	emails.AssertSentTimes[mails.ListingAlertDigest](3)
+}
+
+func TestListingAlertScopeSuppressesDelistWithoutPriorDelivery(t *testing.T) {
+	client := tests.New(t)
+	emails := mailtest.New(client)
+	user, team := member(client, false)
+	withEmail(t, client, user, "never-announced@example.com")
+	watched := monitorIP(t, client, team, "203.0.113.92", "ipv4", "watched")
+	replaceListingAlertScopeSelected(t, client.Context(), team.ID, nil, nil, nil)
+	zen := listingListedExistingIP(t, client, watched)
+	client.Attempt(jobs.NotifyListingEvents{}).AssertSucceeded()
+	emails.AssertNothingSent()
+	confirmMonitorClear(t, client, watched)
+	oosEvents, err := model.Query[models.ListingEvent]().
+		WhereEq("target_id", watched.ID).
+		WhereNull("notified_at").
+		Get(client.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	client.Attempt(jobs.NotifyListingEvents{}).AssertSucceeded()
+	emails.AssertNothingSent()
+	assertNoRecipientDeliveriesForEvents(t, client.Context(), oosEvents)
+	n, err := model.Query[models.ListingAlertDelivery]().
+		WhereEq("target_id", watched.ID).
+		WhereEq("blocklist_id", zen.ID).
+		Count(client.Context())
+	if err != nil || n != 0 {
+		t.Fatalf("delivery rows without announcement = %d, want 0", n)
+	}
+}
+
+func TestListingAlertScopeInScopeDelistNoNowClearWithoutPriorDelivery(t *testing.T) {
+	client := tests.New(t)
+	emails := mailtest.New(client)
+	user, team := member(client, false)
+	withEmail(t, client, user, "no-now-clear@example.com")
+	watched := monitorIP(t, client, team, "203.0.113.93", "ipv4", "watched")
+	replaceListingAlertScopeSelected(t, client.Context(), team.ID, nil, nil, nil)
+	_ = listingListedExistingIP(t, client, watched)
+	client.Attempt(jobs.NotifyListingEvents{}).AssertSucceeded()
+	emails.AssertNothingSent()
+	replaceListingAlertScopeSelected(t, client.Context(), team.ID, nil, []int64{watched.ID}, nil)
+	confirmMonitorClear(t, client, watched)
+	client.Attempt(jobs.NotifyListingEvents{}).AssertSucceeded()
+	emails.AssertNothingSent()
+	for _, msg := range emails.Emails() {
+		if strings.Contains(msg.Subject, "Now clear") {
+			t.Fatal("must not send Now clear without a prior announced listing")
 		}
 	}
 }

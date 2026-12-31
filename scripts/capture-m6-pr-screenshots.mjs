@@ -163,10 +163,10 @@ await browser.close();
 run(`${ctl} cleanup`);
 
 // Test output image
-const testLog = execSync('go test ./tests/feature -run "TestListingAlertScope" -count=1', {
-    cwd: repoRoot,
-    encoding: 'utf8',
-});
+const testLog = execSync(
+    'go test -v ./tests/feature -run "TestListingAlertScope|TestSettingsListingAlertScopeRejectsZeroIDs|TestSaveTeamListingAlertScope" -count=1',
+    { cwd: repoRoot, encoding: 'utf8' },
+);
 const html = `<!DOCTYPE html><html><head><meta charset="utf-8"><style>body{font:14px/1.4 ui-monospace,Menlo,monospace;padding:1rem;white-space:pre-wrap}</style></head><body>${testLog.replace(/&/g, '&amp;').replace(/</g, '&lt;')}</body></html>`;
 fs.writeFileSync(path.join(outDir, 'listing-alert-scope-tests.html'), html);
 const tb = await chromium.launch();

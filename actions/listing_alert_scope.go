@@ -103,3 +103,25 @@ func partitionListingEventsByScope(scope listingAlertScope, events []models.List
 	}
 	return inScope, outOfScope
 }
+
+// splitScopeSkipped separates out-of-scope events that are permanently finished
+// from confirmed delists for listings the team was already told about (delivery row exists).
+func splitScopeSkipped(ctx context.Context, skipped []models.ListingEvent) (suppress []models.ListingEvent, closingDelists []models.ListingEvent, err error) {
+	for _, event := range skipped {
+		if event.Kind != models.ListingEventDelisted {
+			suppress = append(suppress, event)
+			continue
+		}
+		key := listingEventKeyFor(event)
+		_, hasDelivery, err := loadListingAlertDelivery(ctx, key)
+		if err != nil {
+			return nil, nil, err
+		}
+		if hasDelivery {
+			closingDelists = append(closingDelists, event)
+			continue
+		}
+		suppress = append(suppress, event)
+	}
+	return suppress, closingDelists, nil
+}

@@ -116,7 +116,7 @@ func TestListingAlertErrorThenCleanCheckCountsAsClear(t *testing.T) {
 	user, team := member(client, false)
 	user = withEmail(t, client, user, "error-then-clear@example.com")
 	ip, zen := listingListed(t, client, team, "203.0.113.97")
-	markListingEventsDigested(t, client, ip.ID)
+	markListingAnnouncedWithoutDigest(t, client, ip, zen)
 
 	now := date.Now(client.Context())
 	insertBlocklistCheck(t, client, ip, zen, dnsbl.Error, now.Add(20*time.Minute))

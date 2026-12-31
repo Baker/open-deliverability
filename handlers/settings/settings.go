@@ -1,6 +1,7 @@
 package settings
 
 import (
+	"context"
 	"net/http"
 
 	"go.laravel.com/inertia"
@@ -9,6 +10,7 @@ import (
 	"go.laravel.com/validation/rule"
 	"go.laravel.com/web"
 
+	"app/actions"
 	"app/models"
 )
 
@@ -41,7 +43,25 @@ func (f *UpdateForm) Rules() validation.Rules {
 	return validation.For(f,
 		rule.Field(&f.ListingAlertEmails),
 		rule.Field(&f.ListingAlertScope, rule.Required, rule.In(models.ListingAlertScopeAll, models.ListingAlertScopeSelected)),
+		rule.Field(&f.ScopeGroupIDs, scopeIDListRule{}),
+		rule.Field(&f.ScopeMonitoredIPIDs, scopeIDListRule{}),
+		rule.Field(&f.ScopeMonitoredDomainIDs, scopeIDListRule{}),
 	)
+}
+
+type scopeIDListRule struct{}
+
+func (scopeIDListRule) Validate(_ context.Context, field validation.Field) error {
+	ids, ok := field.Value.([]int64)
+	if !ok {
+		return nil
+	}
+	for _, id := range ids {
+		if id < 1 {
+			return field.Fail("Each selected id must be at least 1.")
+		}
+	}
+	return nil
 }
 
 func Show(r *web.Request) *web.Response {
@@ -125,10 +145,7 @@ func Update(r *web.Request) *web.Response {
 
 	team.ListingAlertEmails = form.ListingAlertEmails
 	team.ListingAlertScope = form.ListingAlertScope
-	if err := model.Save(r, &team); err != nil {
-		return web.Fail(err)
-	}
-	if err := syncScopeSelections(r, team.ID, groupIDs, ipIDs, domainIDs); err != nil {
+	if err := actions.SaveTeamListingAlertScope(r, &team, groupIDs, ipIDs, domainIDs); err != nil {
 		return web.Fail(err)
 	}
 	inertia.Flash(r, "toast", "Settings saved.")
@@ -139,9 +156,6 @@ func chosenScopeIDs(ids []int64) []int64 {
 	seen := make(map[int64]struct{}, len(ids))
 	chosen := make([]int64, 0, len(ids))
 	for _, id := range ids {
-		if id < 1 {
-			continue
-		}
 		if _, ok := seen[id]; ok {
 			continue
 		}

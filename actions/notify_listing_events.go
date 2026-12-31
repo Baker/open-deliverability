@@ -94,13 +94,27 @@ func notifyTeam(ctx context.Context, team models.Team, events []models.ListingEv
 		return err
 	}
 	events, scopeSkipped := partitionListingEventsByScope(scope, events)
+	scopeClosingKeys := make(map[listingEventKey]struct{})
 	if len(scopeSkipped) > 0 {
-		if err := markSuppressed(ctx, scopeSkipped, now); err != nil {
+		scopeSuppress, scopeClosingDelists, err := splitScopeSkipped(ctx, scopeSkipped)
+		if err != nil {
 			return err
+		}
+		if len(scopeSuppress) > 0 {
+			if err := markSuppressed(ctx, scopeSuppress, now); err != nil {
+				return err
+			}
+			if err := syncListingAlertDeliveryForScopeSuppressed(ctx, scopeSuppress); err != nil {
+				return err
+			}
+		}
+		for _, event := range scopeClosingDelists {
+			scopeClosingKeys[listingEventKeyFor(event)] = struct{}{}
+			events = append(events, event)
 		}
 	}
 
-	_, _, _, _, send, suppress, deliveries, err := prepareTeamListingAlerts(ctx, events, monitors, now)
+	_, _, _, _, send, suppress, deliveries, err := prepareTeamListingAlerts(ctx, events, monitors, now, scopeClosingKeys)
 	if err != nil {
 		return err
 	}
@@ -157,7 +171,7 @@ func notifyTeam(ctx context.Context, team models.Team, events []models.ListingEv
 			continue
 		}
 		userEvents := filterListingEventsByID(sendEvents, listingEventIDSet(pendingIDs))
-		uListed, uInitial, uDelisted, uChanges, _, _, uDeliveries, err := prepareTeamListingAlerts(ctx, userEvents, monitors, now)
+		uListed, uInitial, uDelisted, uChanges, _, _, uDeliveries, err := prepareTeamListingAlerts(ctx, userEvents, monitors, now, scopeClosingKeys)
 		if err != nil {
 			if relErr := releaseListingEventClaims(ctx, claimed); relErr != nil {
 				return relErr
