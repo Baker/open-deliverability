@@ -268,13 +268,32 @@ function spfWarningCopy(warnings: string[] | undefined): string[] {
     if (warnings.includes('no_all')) {
         lines.push('There is no all or redirect, so receivers treat unknown senders as neutral.');
     }
+    if (warnings.includes('redirect_ignored')) {
+        lines.push('This record has both an all mechanism and a redirect; receivers ignore the redirect.');
+    }
     return lines;
+}
+
+function countMacroNodes(node?: DNSHealthSPFNode): number {
+    if (!node) {
+        return 0;
+    }
+    let total = node.macro_unevaluated ? 1 : 0;
+    for (const child of node.children ?? []) {
+        total += countMacroNodes(child);
+    }
+    return total;
 }
 
 function spfLookupSummary(spf: DNSHealthSPFSnap): string | null {
     const n = spf.lookup_count;
+    const macroSkipped = countMacroNodes(spf.chain);
+    const macroNote =
+        macroSkipped > 0
+            ? ` (${macroSkipped} macro term${macroSkipped === 1 ? '' : 's'} not counted)`
+            : '';
     if (n == null || n === 0) {
-        return null;
+        return macroSkipped > 0 ? `${macroSkipped} macro term${macroSkipped === 1 ? '' : 's'} not counted in lookup limits.` : null;
     }
     if (spf.status === 'permerror' && spf.reason === 'too_many_void_lookups') {
         const v = spf.void_count ?? 0;
@@ -284,14 +303,14 @@ function spfLookupSummary(spf: DNSHealthSPFSnap): string | null {
         return null;
     }
     if (spf.status === 'permerror' && spf.reason === 'too_many_lookups') {
-        return `This record needs ${n} DNS lookups. SPF allows at most 10, so receivers may reject it.`;
+        return `This record needs ${n} DNS lookups. SPF allows at most 10, so receivers may reject it.${macroNote}`;
     }
     if (spf.status === 'ok' && (spf.void_count ?? 0) > 0) {
         const v = spf.void_count ?? 0;
         return `This record uses ${n} of 10 allowed DNS lookups. ${v} void lookup${v === 1 ? '' : 's'} (limit 2).`;
     }
     if (spf.status === 'ok') {
-        return `This record uses ${n} of 10 allowed DNS lookups.`;
+        return `This record uses ${n} of 10 allowed DNS lookups${macroNote}.`;
     }
     return null;
 }
@@ -386,7 +405,10 @@ function spfIncludeLoopCopy(chain?: DNSHealthSPFNode): string | null {
     if (!hop) {
         return 'This include chain loops. Remove the include that points back.';
     }
-    return `${hop.domain} includes itself in a loop. Remove the include that points back to it.`;
+    if (hop.included_from) {
+        return `${hop.included_from} includes ${hop.domain}, which points back in a loop. Remove that include.`;
+    }
+    return `${hop.domain} points back in an include loop. Remove the include that creates the cycle.`;
 }
 
 function findSpfChainHop(node: DNSHealthSPFNode | undefined, error: string): DNSHealthSPFNode | null {
@@ -457,13 +479,19 @@ function SpfChainNode({
     depth?: number;
     showRecord?: boolean;
 }) {
-    const pad = depth > 0 ? { paddingLeft: `${Math.min(depth, 6) * 0.75}rem` } : undefined;
+    const mobileDepth = Math.min(depth, 3);
+    const desktopDepth = Math.min(depth, 6);
+    const mobilePadClass = ['', 'pl-0.5', 'pl-1', 'pl-1.5'][mobileDepth] ?? 'pl-1.5';
+    const desktopPadClass =
+        ['', 'sm:pl-3', 'sm:pl-[1.125rem]', 'sm:pl-[1.875rem]', 'sm:pl-9', 'sm:pl-[3.375rem]', 'sm:pl-[4.5rem]'][
+            desktopDepth
+        ] ?? 'sm:pl-[4.5rem]';
     const hopLabel = spfLookupHopLabel(node);
     const limitClass = node.exceeds_lookup_limit
         ? 'font-medium text-amber-800 dark:text-amber-200'
         : 'text-stone-500 dark:text-stone-400';
     return (
-        <li className="min-w-0 list-none" style={pad}>
+        <li className={`min-w-0 list-none ${depth > 0 ? `${mobilePadClass} ${desktopPadClass}` : ''}`}>
             <p className="text-sm font-medium text-stone-800 dark:text-stone-100">{node.domain}</p>
             {showRecord && node.record && <SpfRecordBlock record={node.record} />}
             {hopLabel && <p className={`text-sm ${limitClass}`}>{hopLabel}</p>}
@@ -472,8 +500,10 @@ function SpfChainNode({
                     {node.domain} (included from {node.included_from}) has no SPF record.
                 </p>
             )}
-            {node.error === 'include_loop' && (
-                <p className="text-sm text-amber-800 dark:text-amber-200">{node.domain} includes itself in a loop.</p>
+            {node.error === 'include_loop' && node.included_from && (
+                <p className="text-sm text-amber-800 dark:text-amber-200">
+                    {node.included_from} includes {node.domain}, which points back in a loop.
+                </p>
             )}
             {node.error && node.error !== 'include_no_spf' && node.error !== 'include_loop' && (
                 <p className="text-sm text-red-700 dark:text-red-300">Problem at this hop in the include chain.</p>
@@ -502,9 +532,20 @@ export function SpfChain({ chain }: { chain: DNSHealthSPFNode }) {
     );
 }
 
+function spfChainHowItWorks(chain: DNSHealthSPFNode): string {
+    return 'Each hop lists DNS lookups from that term and a running total across the whole chain. Parallel includes at the same level share the same running total.';
+}
+
 export function SpfDetailBody({ spf }: { spf: DNSHealthSPFSnap }) {
     if (spf.chain) {
-        return <SpfChain chain={spf.chain} />;
+        return (
+            <div className="flex min-w-0 flex-col gap-3">
+                <p className="max-w-[56ch] text-sm/6 text-pretty text-stone-600 dark:text-stone-400">
+                    {spfChainHowItWorks(spf.chain)}
+                </p>
+                <SpfChain chain={spf.chain} />
+            </div>
+        );
     }
     const records = spf.records && spf.records.length > 0 ? spf.records : spf.record ? [spf.record] : [];
     if (records.length === 0) {
@@ -636,6 +677,7 @@ export function SpfCheckBlock({ spf, stale }: { spf: DNSHealthSPF; stale?: boole
 }
 
 const dmarcStatusBadgeLabels: Record<string, string> = {
+    unchecked: 'Not checked yet',
     ok: 'DMARC enforced',
     none: 'Monitor only (p=none)',
     missing: 'No DMARC record',
@@ -732,6 +774,9 @@ export function dmarcUnrecognized(dmarc: DNSHealthDMARC): boolean {
 }
 
 export function dmarcBadgeTone(dmarc: DNSHealthDMARC): string {
+    if (dmarc.status === 'unchecked') {
+        return 'pending';
+    }
     if (dmarc.status === 'invalid' || dmarc.status === 'multiple') {
         return 'permerror';
     }
@@ -750,7 +795,7 @@ export function dmarcBadgeTone(dmarc: DNSHealthDMARC): string {
 function dmarcInvalidFix(reason: string | undefined): string {
     switch (reason) {
         case 'missing_p':
-            return "Add a policy tag such as p=none, p=quarantine, or p=reject.";
+            return 'Add a policy tag such as p=none, p=quarantine, or p=reject.';
         case 'bad_policy':
         case 'bad_pct':
         case 'bad_alignment':
@@ -763,6 +808,9 @@ function dmarcInvalidFix(reason: string | undefined): string {
 }
 
 export function dmarcExplanation(dmarc: DNSHealthDMARC): string | null {
+    if (dmarc.status === 'unchecked') {
+        return 'DMARC has not been checked on this domain yet.';
+    }
     const lookup = dmarcLookupNote(dmarc);
     const warns = dmarcWarningCopy(dmarc.warnings);
     const join = (parts: (string | null | undefined)[]) => parts.filter(Boolean).join(' ');
@@ -782,11 +830,7 @@ export function dmarcExplanation(dmarc: DNSHealthDMARC): string | null {
     }
     if (dmarc.status === 'ok' && dmarc.parsed) {
         const policy = dmarcPolicyLabel(dmarc.parsed.p);
-        return join([
-            lookup,
-            `Receivers apply p=${dmarc.parsed.p} (${policy}).`,
-            ...warns,
-        ]);
+        return join([lookup, `Receivers apply p=${dmarc.parsed.p} (${policy}).`, ...warns]);
     }
     if (dmarc.status === 'multiple') {
         const n = dmarc.record_count ?? 2;
@@ -823,9 +867,7 @@ function DmarcRecordBlock({ record }: { record: string }) {
 }
 
 function DmarcParsedSummary({ parsed }: { parsed: DNSHealthDMARCParsed }) {
-    const spText = parsed.sp_default
-        ? `not set (subdomains use p=${parsed.p})`
-        : dmarcPolicyLabel(parsed.sp ?? '');
+    const spText = parsed.sp_default ? `not set (subdomains use p=${parsed.p})` : dmarcPolicyLabel(parsed.sp ?? '');
     const pctText = parsed.pct_default ? '100 (default)' : String(parsed.pct);
     return (
         <dl className="grid gap-2 text-sm text-stone-700 dark:text-stone-300">
@@ -881,6 +923,8 @@ export function DmarcCheckBlock({ dmarc, stale }: { dmarc: DNSHealthDMARC; stale
             snapshot.parsed ||
             snapshot.lookup_source === 'organizational' ||
             snapshot.status === 'missing');
+    const lastGoodStale =
+        dmarc.status === 'error' && dmarc.last_good_at ? dnsHealthLastGoodStale(dmarc.last_good_at) : false;
 
     return (
         <DNSHealthCheckBlock
@@ -891,6 +935,7 @@ export function DmarcCheckBlock({ dmarc, stale }: { dmarc: DNSHealthDMARC; stale
             unrecognized={dmarcUnrecognized(dmarc)}
             detail={dmarcExplanation(dmarc)}
             stale={stale}
+            lastGoodStale={lastGoodStale}
             lastGoodAt={dmarc.status === 'error' && dmarc.last_good ? dmarc.last_good_at : undefined}
             lastGood={
                 dmarc.status === 'error' && dmarc.last_good ? <DmarcDetailBody dmarc={dmarc.last_good} /> : undefined

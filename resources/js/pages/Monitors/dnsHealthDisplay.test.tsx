@@ -5,8 +5,10 @@ import {
     DmarcCheckBlock,
     MxCheckBlock,
     SpfCheckBlock,
+    dmarcBadgeLabel,
     dmarcBadgeTone,
     dmarcExplanation,
+    dmarcUnrecognized,
     dnsHealthLastGoodStale,
     mxBadgeTone,
     mxExplanation,
@@ -123,13 +125,19 @@ describe('dns health display blocks', () => {
                     status: 'permerror',
                     reason: 'include_loop',
                     chain: {
-                        domain: 'loop.example',
-                        children: [{ domain: 'loop.example', error: 'include_loop' }],
+                        domain: 'parent.example',
+                        children: [
+                            {
+                                domain: 'loop.example',
+                                included_from: 'parent.example',
+                                error: 'include_loop',
+                            },
+                        ],
                     },
                 }}
             />,
         );
-        expect(html).toContain('includes itself in a loop');
+        expect(html).toContain('parent.example includes loop.example');
     });
 
     it('covers mx unrecognized badge without duplicated detail', () => {
@@ -271,6 +279,15 @@ describe('dns health display blocks', () => {
             />,
         );
         expect(twoLookups).toContain('1 lookup (total 2)');
+        expect(twoLookups).toContain('running total across the whole chain');
+
+        expect(
+            spfExplanation({
+                status: 'ok',
+                lookup_count: 2,
+                chain: { domain: 'macro.example', children: [{ domain: '%{d}', macro_unevaluated: true }] },
+            }),
+        ).toContain('macro term not counted');
 
         for (const [reason, label] of [
             ['include_no_spf', 'Included domain has no SPF'],
@@ -329,8 +346,18 @@ describe('dns health display blocks', () => {
             '10 mail hosts',
         );
         expect(
-            spfExplanation({ status: 'permerror', reason: 'include_loop', chain: { domain: 'loop.example' } }),
-        ).toContain('include chain loops');
+            spfExplanation({
+                status: 'permerror',
+                reason: 'include_loop',
+                chain: {
+                    domain: 'loop.example',
+                    children: [{ domain: 'loop.example', included_from: 'parent.example', error: 'include_loop' }],
+                },
+            }),
+        ).toContain('parent.example includes loop.example');
+        expect(spfExplanation({ status: 'ok', warnings: ['redirect_ignored'], record: 'v=spf1 -all redirect=x' })).toContain(
+            'ignore the redirect',
+        );
         expect(mxExplanation({ status: 'weird' })).toBeNull();
 
         const exceeds = renderToStaticMarkup(
@@ -458,5 +485,48 @@ describe('dns health display blocks', () => {
         expect(warn).toContain('pct is below 100');
         expect(dmarcBadgeTone({ status: 'missing' })).toBe('warning');
         expect(dmarcExplanation({ status: 'error', reason: 'timeout' })).toContain('timed out');
+
+        expect(dmarcExplanation({ status: 'unchecked' })).toContain('not been checked');
+        expect(dmarcExplanation({ status: 'error', reason: 'dns_failure' })).toContain('lookup failed');
+        expect(dmarcExplanation({ status: 'error' })).toContain("Couldn't check DMARC");
+        expect(dmarcExplanation({ status: 'mystery' })).toContain("isn't recognized");
+        expect(dmarcExplanation({ status: 'invalid', reason: 'missing_p' })).toContain('p=none');
+
+        const lastGood = renderToStaticMarkup(
+            <DmarcCheckBlock
+                dmarc={{
+                    status: 'error',
+                    reason: 'timeout',
+                    last_good_at: '2020-01-01T00:00:00Z',
+                    last_good: {
+                        status: 'ok',
+                        record: 'v=DMARC1; p=quarantine',
+                        parsed: { p: 'quarantine', pct: 100, adkim: 'r', aspf: 'r' },
+                    },
+                }}
+            />,
+        );
+        expect(lastGood).toContain('Last successful check');
+        expect(lastGood).toContain('Stale');
+        expect(lastGood).toContain('v=DMARC1; p=quarantine');
+        expect((lastGood.match(/v=DMARC1; p=quarantine/g) ?? []).length).toBe(1);
+
+        const noRua = renderToStaticMarkup(
+            <DmarcCheckBlock
+                dmarc={{
+                    status: 'ok',
+                    record: 'v=DMARC1; p=reject',
+                    parsed: { p: 'reject', pct: 100, adkim: 'r', aspf: 'r' },
+                }}
+            />,
+        );
+        expect(noRua).toContain('No aggregate report address');
+
+        expect(dmarcBadgeLabel({ status: 'invalid', reason: 'bad_pct' })).toBe('Invalid pct value');
+        expect(dmarcUnrecognized({ status: 'invalid', reason: 'future_reason' })).toBe(true);
+        expect(dmarcExplanation({ status: 'multiple', record_count: 1 })).toContain('There is 1 DMARC record');
+        expect(
+            renderToStaticMarkup(<DmarcCheckBlock dmarc={{ status: 'missing' }} />),
+        ).toContain('No DMARC record');
     });
 });
