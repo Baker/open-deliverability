@@ -6,6 +6,7 @@ ignore ./node_modules
 
 require (
 	github.com/emersion/go-imap v1.2.1
+	github.com/miekg/dns v1.1.69
 	go.laravel.com v0.4.0
 	golang.org/x/net v0.65.0
 )
@@ -26,7 +27,6 @@ require (
 	github.com/grpc-ecosystem/grpc-gateway/v2 v2.34.0 // indirect
 	github.com/joho/godotenv v1.5.1 // indirect
 	github.com/mattn/go-isatty v0.0.24 // indirect
-	github.com/miekg/dns v1.1.69 // indirect
 	github.com/ncruces/go-strftime v1.2.1 // indirect
 	github.com/redis/go-redis/v9 v9.24.1 // indirect
 	github.com/remyoudompheng/bigfft v0.0.0-20230129092748-24d4a6f8daec // indirect

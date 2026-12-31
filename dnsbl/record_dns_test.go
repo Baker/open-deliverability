@@ -2,6 +2,7 @@ package dnsbl
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"net"
 	"net/netip"
@@ -16,9 +17,10 @@ import (
 )
 
 type recordDNSStub struct {
-	mu      sync.Mutex
-	replies map[string]dnsReply
-	delay   time.Duration
+	mu           sync.Mutex
+	replies      map[string]dnsReply
+	delay        time.Duration
+	truncateKeys map[string]bool
 }
 
 type dnsReply struct {
@@ -40,12 +42,23 @@ func (s *recordDNSStub) set(qname string, qtype uint16, reply dnsReply) {
 	s.replies[s.key(qname, qtype)] = reply
 }
 
+func (s *recordDNSStub) setTruncateUDP(qname string, qtype uint16) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.truncateKeys == nil {
+		s.truncateKeys = map[string]bool{}
+	}
+	s.truncateKeys[s.key(qname, qtype)] = true
+}
+
 func (s *recordDNSStub) serveDNS(w dns.ResponseWriter, req *dns.Msg) {
 	if s.delay > 0 {
 		time.Sleep(s.delay)
 	}
 	s.mu.Lock()
-	reply, ok := s.replies[s.key(req.Question[0].Name, req.Question[0].Qtype)]
+	key := s.key(req.Question[0].Name, req.Question[0].Qtype)
+	reply, ok := s.replies[key]
+	truncate := s.truncateKeys != nil && s.truncateKeys[key]
 	s.mu.Unlock()
 
 	m := new(dns.Msg)
@@ -55,19 +68,38 @@ func (s *recordDNSStub) serveDNS(w dns.ResponseWriter, req *dns.Msg) {
 	}
 	m.Rcode = reply.rcode
 	m.Answer = reply.answers
+	if truncate && w.RemoteAddr().Network() == "udp" {
+		m.Truncate(512)
+	}
 	_ = w.WriteMsg(m)
+}
+
+func startRecordDNSStubDual(t *testing.T, stub *recordDNSStub) string {
+	t.Helper()
+	udpConn, err := net.ListenUDP("udp", &net.UDPAddr{IP: net.IPv4(127, 0, 0, 1), Port: 0})
+	if err != nil {
+		t.Fatal(err)
+	}
+	port := udpConn.LocalAddr().(*net.UDPAddr).Port
+	tcpListener, err := net.ListenTCP("tcp", &net.TCPAddr{IP: net.IPv4(127, 0, 0, 1), Port: port})
+	if err != nil {
+		t.Fatal(err)
+	}
+	handler := dns.HandlerFunc(stub.serveDNS)
+	udpSrv := &dns.Server{PacketConn: udpConn, Handler: handler}
+	tcpSrv := &dns.Server{Listener: tcpListener, Handler: handler}
+	go func() { _ = udpSrv.ActivateAndServe() }()
+	go func() { _ = tcpSrv.ActivateAndServe() }()
+	t.Cleanup(func() {
+		_ = udpSrv.Shutdown()
+		_ = tcpSrv.Shutdown()
+	})
+	return net.JoinHostPort("127.0.0.1", fmt.Sprint(port))
 }
 
 func startRecordDNSStub(t *testing.T, stub *recordDNSStub) string {
 	t.Helper()
-	conn, err := net.ListenUDP("udp", &net.UDPAddr{IP: net.IPv4(127, 0, 0, 1), Port: 0})
-	if err != nil {
-		t.Fatal(err)
-	}
-	srv := &dns.Server{PacketConn: conn, Handler: dns.HandlerFunc(stub.serveDNS)}
-	go func() { _ = srv.ActivateAndServe() }()
-	t.Cleanup(func() { _ = srv.Shutdown() })
-	return conn.LocalAddr().String()
+	return startRecordDNSStubDual(t, stub)
 }
 
 func TestRecordNetRealNXDomainAndNodata(t *testing.T) {
@@ -217,7 +249,7 @@ func TestReadAllNameserversAndOutcomeErrorRcode(t *testing.T) {
 		t.Fatalf("all = %v err=%v", got, err)
 	}
 	msg := &dns.Msg{Rcode: dns.RcodeServerFailure}
-	out, err := outcomeFromExchange(msg, nil)
+	out, err := outcomeFromExchange(msg, dns.TypeA, nil)
 	if out != OutcomeError || err == nil {
 		t.Fatalf("servfail = %v err=%v", out, err)
 	}
@@ -266,18 +298,30 @@ func TestBlocklistFQDNKeepsSpaces(t *testing.T) {
 func TestOutcomeFromExchange(t *testing.T) {
 	t.Parallel()
 	msg := &dns.Msg{Rcode: dns.RcodeSuccess}
-	out, err := outcomeFromExchange(msg, nil)
+	out, err := outcomeFromExchange(msg, dns.TypeA, nil)
 	if out != OutcomeNoData || err != nil {
 		t.Fatalf("nodata = %v", out)
 	}
-	msg.Answer = []dns.RR{&dns.A{}}
-	out, _ = outcomeFromExchange(msg, nil)
+	msg.Answer = []dns.RR{&dns.A{Hdr: dns.RR_Header{Rrtype: dns.TypeA, Class: dns.ClassINET}}}
+	out, _ = outcomeFromExchange(msg, dns.TypeA, nil)
 	if out != OutcomeOK {
 		t.Fatalf("ok = %v", out)
 	}
+	zone := "alias.example."
+	msg = &dns.Msg{
+		Rcode: dns.RcodeSuccess,
+		Answer: []dns.RR{&dns.CNAME{
+			Hdr:    dns.RR_Header{Name: zone, Rrtype: dns.TypeCNAME, Class: dns.ClassINET, Ttl: 60},
+			Target: "target.example.",
+		}},
+	}
+	out, _ = outcomeFromExchange(msg, dns.TypeA, nil)
+	if out != OutcomeNoData {
+		t.Fatalf("cname-only = %v", out)
+	}
 	msg.Rcode = dns.RcodeNameError
 	msg.Answer = nil
-	out, _ = outcomeFromExchange(msg, nil)
+	out, _ = outcomeFromExchange(msg, dns.TypeA, nil)
 	if out != OutcomeNXDomain {
 		t.Fatalf("nx = %v", out)
 	}
@@ -306,20 +350,38 @@ func TestForwardConfirmedContinuesAfterForwardError(t *testing.T) {
 
 func TestFCrDNSMismatchCarriesForwardAddrs(t *testing.T) {
 	ctx := context.Background()
-	ip := netip.MustParseAddr("203.0.113.10")
-	other := netip.MustParseAddr("203.0.113.99")
-	host := "mail.example.com."
-	script := &scriptedRecordLookup{
-		ptr: map[string]PTRAnswer{ip.String(): {lookupMeta: lookupMeta{Outcome: OutcomeOK}, Names: []string{host}}},
-		a:   map[string]AAnswer{host: {lookupMeta: lookupMeta{Outcome: OutcomeOK}, Addrs: []netip.Addr{other}}},
-	}
-	got := ForwardConfirmedReverseDNS(ctx, script, ip)
-	if got.Status != FCrDNSMismatch || len(got.Forwards) != 1 || len(got.Forwards[0].Addrs) != 1 {
-		t.Fatalf("mismatch = %+v", got)
-	}
-	if got.Forwards[0].Addrs[0] != other {
-		t.Fatalf("addrs = %v", got.Forwards[0].Addrs)
-	}
+	t.Run("ipv4", func(t *testing.T) {
+		ip := netip.MustParseAddr("203.0.113.10")
+		other := netip.MustParseAddr("203.0.113.99")
+		host := "mail.example.com."
+		script := &scriptedRecordLookup{
+			ptr: map[string]PTRAnswer{ip.String(): {lookupMeta: lookupMeta{Outcome: OutcomeOK}, Names: []string{host}}},
+			a:   map[string]AAnswer{host: {lookupMeta: lookupMeta{Outcome: OutcomeOK}, Addrs: []netip.Addr{other}}},
+		}
+		got := ForwardConfirmedReverseDNS(ctx, script, ip)
+		if got.Status != FCrDNSMismatch || len(got.Forwards) != 1 || len(got.Forwards[0].Addrs) != 1 {
+			t.Fatalf("mismatch = %+v", got)
+		}
+		if got.Forwards[0].Addrs[0] != other {
+			t.Fatalf("addrs = %v", got.Forwards[0].Addrs)
+		}
+	})
+	t.Run("ipv6", func(t *testing.T) {
+		ip := netip.MustParseAddr("2001:db8::10")
+		other := netip.MustParseAddr("2001:db8::99")
+		host := "v6-mismatch.example.com."
+		script := &scriptedRecordLookup{
+			ptr:  map[string]PTRAnswer{ip.String(): {lookupMeta: lookupMeta{Outcome: OutcomeOK}, Names: []string{host}}},
+			aaaa: map[string]AAAAAnswer{host: {lookupMeta: lookupMeta{Outcome: OutcomeOK}, Addrs: []netip.Addr{other}}},
+		}
+		got := ForwardConfirmedReverseDNS(ctx, script, ip)
+		if got.Status != FCrDNSMismatch || len(got.Forwards) != 1 || len(got.Forwards[0].Addrs) != 1 {
+			t.Fatalf("mismatch = %+v", got)
+		}
+		if got.Forwards[0].Addrs[0] != other {
+			t.Fatalf("addrs = %v", got.Forwards[0].Addrs)
+		}
+	})
 }
 
 func TestForwardConfirmedReverseDNSSkippedAddresses(t *testing.T) {
@@ -454,5 +516,260 @@ func TestForwardConfirmedReverseDNSErrorStages(t *testing.T) {
 	got = ForwardConfirmedReverseDNS(ctx, fwd6, ip6)
 	if got.Status != FCrDNSError || got.FailedStage != "forward" {
 		t.Fatalf("fwd6 = %+v", got)
+	}
+}
+
+func TestRecordNetLargeTXTOverTCPAfterTruncate(t *testing.T) {
+	stub := &recordDNSStub{}
+	server := startRecordDNSStubDual(t, stub)
+	t.Setenv("DNSBL_NAMESERVER", server)
+
+	zone := "bigtxt.example."
+	chunks := []string{strings.Repeat("a", 200), strings.Repeat("b", 200), strings.Repeat("c", 200)}
+	want := strings.Join(chunks, "")
+	stub.set(zone, dns.TypeTXT, dnsReply{
+		rcode: dns.RcodeSuccess,
+		answers: []dns.RR{&dns.TXT{
+			Hdr: dns.RR_Header{Name: zone, Rrtype: dns.TypeTXT, Class: dns.ClassINET, Ttl: 60},
+			Txt: chunks,
+		}},
+	})
+	stub.setTruncateUDP(zone, dns.TypeTXT)
+
+	got := (RecordNet{}).LookupTXT(context.Background(), "bigtxt.example")
+	if !got.IsOK() || len(got.Records) != 1 || got.Records[0] != want {
+		t.Fatalf("txt = %+v len=%d want=%d", got, len(got.Records[0]), len(want))
+	}
+}
+
+func TestRecordNetCNAMEOnlyIsNoData(t *testing.T) {
+	stub := &recordDNSStub{}
+	server := startRecordDNSStub(t, stub)
+	t.Setenv("DNSBL_NAMESERVER", server)
+
+	zone := "alias.example."
+	stub.set(zone, dns.TypeA, dnsReply{
+		rcode: dns.RcodeSuccess,
+		answers: []dns.RR{&dns.CNAME{
+			Hdr:    dns.RR_Header{Name: zone, Rrtype: dns.TypeCNAME, Class: dns.ClassINET, Ttl: 60},
+			Target: "target.example.",
+		}},
+	})
+	got := (RecordNet{}).LookupA(context.Background(), "alias.example")
+	if !got.IsNoData() {
+		t.Fatalf("cname-only A = %+v", got)
+	}
+}
+
+func TestExchangeRecordSERVFAILFailover(t *testing.T) {
+	zone := "failover.example."
+	bad := &recordDNSStub{}
+	bad.set(zone, dns.TypeA, dnsReply{rcode: dns.RcodeServerFailure})
+	badAddr := startRecordDNSStubDual(t, bad)
+
+	good := &recordDNSStub{}
+	good.set(zone, dns.TypeA, dnsReply{
+		rcode: dns.RcodeSuccess,
+		answers: []dns.RR{&dns.A{
+			Hdr: dns.RR_Header{Name: zone, Rrtype: dns.TypeA, Class: dns.ClassINET, Ttl: 60},
+			A:   net.IPv4(198, 51, 100, 10).To4(),
+		}},
+	})
+	goodAddr := startRecordDNSStubDual(t, good)
+
+	msg := new(dns.Msg)
+	msg.SetQuestion(zone, dns.TypeA)
+	msg.SetEdns0(ednsUDPSize, false)
+	reply, err := exchangeRecordWithServers(context.Background(), msg, []string{badAddr, goodAddr})
+	if err != nil {
+		t.Fatal(err)
+	}
+	out, wrap := outcomeFromExchange(reply, dns.TypeA, nil)
+	if out != OutcomeOK || wrap != nil {
+		t.Fatalf("outcome = %v err=%v", out, wrap)
+	}
+	addrs := parseA(reply)
+	if len(addrs) != 1 || addrs[0].String() != "198.51.100.10" {
+		t.Fatalf("addrs = %v", addrs)
+	}
+}
+
+func TestPtrQNameIPv6UsesIP6Arpa(t *testing.T) {
+	ip := netip.MustParseAddr("2001:db8::1")
+	got, err := ptrQName(ip)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.HasSuffix(got, ".ip6.arpa.") {
+		t.Fatalf("ptr name = %q", got)
+	}
+}
+
+func TestPtrQNameIPv4MappedUsesInAddr(t *testing.T) {
+	mapped := netip.MustParseAddr("::ffff:203.0.113.10")
+	got, err := ptrQName(mapped)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got != "10.113.0.203.in-addr.arpa." {
+		t.Fatalf("ptr name = %q", got)
+	}
+}
+
+func TestFCrDNSPTRForwardLookupCap(t *testing.T) {
+	ctx := context.Background()
+	ip := netip.MustParseAddr("203.0.113.10")
+	var names []string
+	for i := range MaxFCrDNSPTRForwardLookups + 2 {
+		names = append(names, fmt.Sprintf("ptr%d.example.com.", i))
+	}
+	a := make(map[string]AAnswer, len(names))
+	for _, name := range names {
+		a[name] = AAnswer{lookupMeta: lookupMeta{Outcome: OutcomeOK}, Addrs: []netip.Addr{netip.MustParseAddr("203.0.113.99")}}
+	}
+	script := &scriptedRecordLookup{
+		ptr: map[string]PTRAnswer{ip.String(): {lookupMeta: lookupMeta{Outcome: OutcomeOK}, Names: names}},
+		a:   a,
+	}
+	got := ForwardConfirmedReverseDNS(ctx, script, ip)
+	if len(got.Names) != len(names) {
+		t.Fatalf("names = %d", len(got.Names))
+	}
+	if len(got.Forwards) != MaxFCrDNSPTRForwardLookups {
+		t.Fatalf("forwards = %d want %d", len(got.Forwards), MaxFCrDNSPTRForwardLookups)
+	}
+	if got.Status != FCrDNSMismatch {
+		t.Fatalf("status = %v", got.Status)
+	}
+}
+
+func TestFCrDNSResultJSONShape(t *testing.T) {
+	result := FCrDNSResult{
+		Status:      FCrDNSError,
+		FailedStage: "forward",
+		Err:         context.DeadlineExceeded,
+		ErrReason:   context.DeadlineExceeded.Error(),
+		Forwards: []FCrDNSForwardLookup{{
+			Name:      "mail.example.",
+			Outcome:   OutcomeTimeout,
+			Err:       context.DeadlineExceeded,
+			ErrReason: context.DeadlineExceeded.Error(),
+		}},
+	}
+	raw, err := json.Marshal(result)
+	if err != nil {
+		t.Fatal(err)
+	}
+	text := string(raw)
+	if strings.Contains(text, "{}") {
+		t.Fatalf("json contains empty object: %s", text)
+	}
+	var decoded map[string]any
+	if err := json.Unmarshal(raw, &decoded); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := decoded["Err"]; ok {
+		t.Fatalf("unexpected Err key: %v", decoded)
+	}
+	if decoded["error"] != context.DeadlineExceeded.Error() {
+		t.Fatalf("error = %v", decoded["error"])
+	}
+	fwd := decoded["forwards"].([]any)[0].(map[string]any)
+	if fwd["error"] != context.DeadlineExceeded.Error() {
+		t.Fatalf("forward error = %v", fwd["error"])
+	}
+}
+
+func TestExchangeRecordSkipsUnreachableNameserver(t *testing.T) {
+	zone := "reachable.example."
+	good := &recordDNSStub{}
+	good.set(zone, dns.TypeA, dnsReply{
+		rcode: dns.RcodeSuccess,
+		answers: []dns.RR{&dns.A{
+			Hdr: dns.RR_Header{Name: zone, Rrtype: dns.TypeA, Class: dns.ClassINET, Ttl: 60},
+			A:   net.IPv4(192, 0, 2, 5).To4(),
+		}},
+	})
+	goodAddr := startRecordDNSStubDual(t, good)
+
+	msg := new(dns.Msg)
+	msg.SetQuestion(zone, dns.TypeA)
+	msg.SetEdns0(ednsUDPSize, false)
+	reply, err := exchangeRecordWithServers(context.Background(), msg, []string{"127.0.0.1:1", goodAddr})
+	if err != nil {
+		t.Fatal(err)
+	}
+	out, _ := outcomeFromExchange(reply, dns.TypeA, nil)
+	if out != OutcomeOK {
+		t.Fatalf("outcome = %v", out)
+	}
+}
+
+func TestExchangeRecordAllSERVFAILReturnsLastReply(t *testing.T) {
+	zone := "allservfail.example."
+	msg := new(dns.Msg)
+	msg.SetQuestion(zone, dns.TypeA)
+	msg.SetEdns0(ednsUDPSize, false)
+
+	bad1 := &recordDNSStub{}
+	bad1.set(zone, dns.TypeA, dnsReply{rcode: dns.RcodeServerFailure})
+	addr1 := startRecordDNSStubDual(t, bad1)
+	bad2 := &recordDNSStub{}
+	bad2.set(zone, dns.TypeA, dnsReply{rcode: dns.RcodeServerFailure})
+	addr2 := startRecordDNSStubDual(t, bad2)
+
+	reply, err := exchangeRecordWithServers(context.Background(), msg, []string{addr1, addr2})
+	if err != nil {
+		t.Fatal(err)
+	}
+	out, _ := outcomeFromExchange(reply, dns.TypeA, nil)
+	if out != OutcomeError {
+		t.Fatalf("outcome = %v", out)
+	}
+}
+
+func TestExchangeAtNameserverHonorsContextDeadline(t *testing.T) {
+	stub := &recordDNSStub{delay: 3 * time.Second}
+	server := startRecordDNSStubDual(t, stub)
+	zone := "slow.example."
+	stub.set(zone, dns.TypeA, dnsReply{rcode: dns.RcodeSuccess})
+
+	msg := new(dns.Msg)
+	msg.SetQuestion(zone, dns.TypeA)
+	msg.SetEdns0(ednsUDPSize, false)
+	ctx, cancel := context.WithTimeout(context.Background(), 100*time.Millisecond)
+	defer cancel()
+	_, err := exchangeAtNameserver(ctx, msg, server)
+	if err == nil {
+		t.Fatal("expected timeout")
+	}
+}
+
+func TestValidateDNSReplyRejectsNilReply(t *testing.T) {
+	query := new(dns.Msg)
+	query.SetQuestion("example.com.", dns.TypeA)
+	if err := validateDNSReply(query, nil); err == nil {
+		t.Fatal("expected nil reply error")
+	}
+}
+
+func TestValidateDNSReplyRejectsMismatch(t *testing.T) {
+	query := new(dns.Msg)
+	query.Id = 42
+	query.SetQuestion("example.com.", dns.TypeA)
+	bad := new(dns.Msg)
+	bad.Id = 43
+	bad.SetQuestion("example.com.", dns.TypeA)
+	if err := validateDNSReply(query, bad); err == nil {
+		t.Fatal("expected id mismatch error")
+	}
+	bad.Id = 42
+	bad.Question[0].Name = "other.example."
+	if err := validateDNSReply(query, bad); err == nil {
+		t.Fatal("expected question mismatch error")
+	}
+	bad.Question = nil
+	if err := validateDNSReply(query, bad); err == nil {
+		t.Fatal("expected missing reply question error")
 	}
 }

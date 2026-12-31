@@ -12,6 +12,10 @@ import (
 
 const recordLookupTimeout = 4 * time.Second
 
+// MaxFCrDNSPTRForwardLookups is the maximum number of PTR names that receive
+// forward A/AAAA lookups during forward-confirmed rDNS.
+const MaxFCrDNSPTRForwardLookups = 10
+
 // Outcome classifies a DNS lookup result beyond a simple error/nil split.
 type Outcome string
 
@@ -38,8 +42,17 @@ type RecordLookup interface {
 }
 
 type lookupMeta struct {
-	Outcome Outcome
-	Err     error
+	Outcome   Outcome `json:"outcome"`
+	Err       error   `json:"-"`
+	ErrReason string  `json:"error,omitempty"`
+}
+
+func lookupMetaFrom(outcome Outcome, err error) lookupMeta {
+	m := lookupMeta{Outcome: outcome, Err: err}
+	if err != nil {
+		m.ErrReason = err.Error()
+	}
+	return m
 }
 
 func (m lookupMeta) IsOK() bool       { return m.Outcome.IsOK() }
@@ -79,63 +92,63 @@ type RecordNet struct {
 
 func (r RecordNet) LookupMX(ctx context.Context, name string) MXAnswer {
 	if err := validateRecordQName(name); err != nil {
-		return MXAnswer{lookupMeta: lookupMeta{Outcome: OutcomeError, Err: err}}
+		return MXAnswer{lookupMeta: lookupMetaFrom(OutcomeError, err)}
 	}
 	msg, err := r.timed(ctx, name, dns.TypeMX)
-	outcome, wrapped := outcomeFromExchange(msg, err)
+	outcome, wrapped := outcomeFromExchange(msg, dns.TypeMX, err)
 	if outcome != OutcomeOK {
-		return MXAnswer{lookupMeta: lookupMeta{Outcome: outcome, Err: wrapped}}
+		return MXAnswer{lookupMeta: lookupMetaFrom(outcome, wrapped)}
 	}
-	return MXAnswer{lookupMeta: lookupMeta{Outcome: outcome}, Records: parseMX(msg)}
+	return MXAnswer{lookupMeta: lookupMetaFrom(outcome, nil), Records: parseMX(msg)}
 }
 
 func (r RecordNet) LookupTXT(ctx context.Context, name string) TXTAnswer {
 	if err := validateRecordQName(name); err != nil {
-		return TXTAnswer{lookupMeta: lookupMeta{Outcome: OutcomeError, Err: err}}
+		return TXTAnswer{lookupMeta: lookupMetaFrom(OutcomeError, err)}
 	}
 	msg, err := r.timed(ctx, name, dns.TypeTXT)
-	outcome, wrapped := outcomeFromExchange(msg, err)
+	outcome, wrapped := outcomeFromExchange(msg, dns.TypeTXT, err)
 	if outcome != OutcomeOK {
-		return TXTAnswer{lookupMeta: lookupMeta{Outcome: outcome, Err: wrapped}}
+		return TXTAnswer{lookupMeta: lookupMetaFrom(outcome, wrapped)}
 	}
-	return TXTAnswer{lookupMeta: lookupMeta{Outcome: outcome}, Records: parseTXT(msg)}
+	return TXTAnswer{lookupMeta: lookupMetaFrom(outcome, nil), Records: parseTXT(msg)}
 }
 
 func (r RecordNet) LookupPTR(ctx context.Context, addr netip.Addr) PTRAnswer {
 	qname, err := ptrQName(addr)
 	if err != nil {
-		return PTRAnswer{lookupMeta: lookupMeta{Outcome: OutcomeError, Err: err}}
+		return PTRAnswer{lookupMeta: lookupMetaFrom(OutcomeError, err)}
 	}
 	msg, err := r.timed(ctx, qname, dns.TypePTR)
-	outcome, wrapped := outcomeFromExchange(msg, err)
+	outcome, wrapped := outcomeFromExchange(msg, dns.TypePTR, err)
 	if outcome != OutcomeOK {
-		return PTRAnswer{lookupMeta: lookupMeta{Outcome: outcome, Err: wrapped}}
+		return PTRAnswer{lookupMeta: lookupMetaFrom(outcome, wrapped)}
 	}
-	return PTRAnswer{lookupMeta: lookupMeta{Outcome: outcome}, Names: parsePTR(msg)}
+	return PTRAnswer{lookupMeta: lookupMetaFrom(outcome, nil), Names: parsePTR(msg)}
 }
 
 func (r RecordNet) LookupA(ctx context.Context, name string) AAnswer {
 	if err := validateRecordQName(name); err != nil {
-		return AAnswer{lookupMeta: lookupMeta{Outcome: OutcomeError, Err: err}}
+		return AAnswer{lookupMeta: lookupMetaFrom(OutcomeError, err)}
 	}
 	msg, err := r.timed(ctx, name, dns.TypeA)
-	outcome, wrapped := outcomeFromExchange(msg, err)
+	outcome, wrapped := outcomeFromExchange(msg, dns.TypeA, err)
 	if outcome != OutcomeOK {
-		return AAnswer{lookupMeta: lookupMeta{Outcome: outcome, Err: wrapped}}
+		return AAnswer{lookupMeta: lookupMetaFrom(outcome, wrapped)}
 	}
-	return AAnswer{lookupMeta: lookupMeta{Outcome: outcome}, Addrs: parseA(msg)}
+	return AAnswer{lookupMeta: lookupMetaFrom(outcome, nil), Addrs: parseA(msg)}
 }
 
 func (r RecordNet) LookupAAAA(ctx context.Context, name string) AAAAAnswer {
 	if err := validateRecordQName(name); err != nil {
-		return AAAAAnswer{lookupMeta: lookupMeta{Outcome: OutcomeError, Err: err}}
+		return AAAAAnswer{lookupMeta: lookupMetaFrom(OutcomeError, err)}
 	}
 	msg, err := r.timed(ctx, name, dns.TypeAAAA)
-	outcome, wrapped := outcomeFromExchange(msg, err)
+	outcome, wrapped := outcomeFromExchange(msg, dns.TypeAAAA, err)
 	if outcome != OutcomeOK {
-		return AAAAAnswer{lookupMeta: lookupMeta{Outcome: outcome, Err: wrapped}}
+		return AAAAAnswer{lookupMeta: lookupMetaFrom(outcome, wrapped)}
 	}
-	return AAAAAnswer{lookupMeta: lookupMeta{Outcome: outcome}, Addrs: parseAAAA(msg)}
+	return AAAAAnswer{lookupMeta: lookupMetaFrom(outcome, nil), Addrs: parseAAAA(msg)}
 }
 
 func (r RecordNet) timed(ctx context.Context, qname string, qtype uint16) (*dns.Msg, error) {
@@ -233,20 +246,22 @@ func (s FCrDNSStatus) String() string { return string(s) }
 
 // FCrDNSForwardLookup is the forward A/AAAA result for one PTR hostname.
 type FCrDNSForwardLookup struct {
-	Name    string
-	Outcome Outcome
-	Addrs   []netip.Addr
-	Err     error
+	Name      string       `json:"name"`
+	Outcome   Outcome      `json:"outcome"`
+	Addrs     []netip.Addr `json:"addrs,omitempty"`
+	Err       error        `json:"-"`
+	ErrReason string       `json:"error,omitempty"`
 }
 
 // FCrDNSResult holds PTR names, per-name forward lookups, and overall status.
 type FCrDNSResult struct {
-	Status      FCrDNSStatus
-	Names       []string
-	Forwards    []FCrDNSForwardLookup
-	Confirmed   string
-	FailedStage string
-	Err         error
+	Status      FCrDNSStatus          `json:"status"`
+	Names       []string              `json:"names,omitempty"`
+	Forwards    []FCrDNSForwardLookup `json:"forwards,omitempty"`
+	Confirmed   string                `json:"confirmed,omitempty"`
+	FailedStage string                `json:"failed_stage,omitempty"`
+	Err         error                 `json:"-"`
+	ErrReason   string                `json:"error,omitempty"`
 }
 
 // ForwardConfirmedReverseDNS looks up PTR for addr and checks that a returned name resolves back to addr.
@@ -262,6 +277,7 @@ func ForwardConfirmedReverseDNS(ctx context.Context, lookup RecordLookup, addr n
 			Names:       ptr.Names,
 			FailedStage: "ptr",
 			Err:         ptr.Err,
+			ErrReason:   ptr.ErrReason,
 		}
 	}
 	if ptr.IsNXDomain() || ptr.IsNoData() || len(ptr.Names) == 0 {
@@ -271,7 +287,11 @@ func ForwardConfirmedReverseDNS(ctx context.Context, lookup RecordLookup, addr n
 	var forwards []FCrDNSForwardLookup
 	var confirmed string
 	var anyLookupError bool
-	for _, name := range names {
+	limit := len(names)
+	if limit > MaxFCrDNSPTRForwardLookups {
+		limit = MaxFCrDNSPTRForwardLookups
+	}
+	for _, name := range names[:limit] {
 		fwd := forwardLookup(ctx, lookup, addr, name)
 		forwards = append(forwards, fwd)
 		if forwardOutcomeFailed(fwd) {
@@ -285,24 +305,47 @@ func ForwardConfirmedReverseDNS(ctx context.Context, lookup RecordLookup, addr n
 		return FCrDNSResult{Status: FCrDNSForwardConfirmed, Names: names, Forwards: forwards, Confirmed: confirmed}
 	}
 	if anyLookupError {
+		err := firstForwardError(forwards)
 		return FCrDNSResult{
 			Status:      FCrDNSError,
 			Names:       names,
 			Forwards:    forwards,
 			FailedStage: "forward",
-			Err:         firstForwardError(forwards),
+			Err:         err,
+			ErrReason:   errReason(err),
 		}
 	}
 	return FCrDNSResult{Status: FCrDNSMismatch, Names: names, Forwards: forwards}
 }
 
 func forwardLookup(ctx context.Context, lookup RecordLookup, addr netip.Addr, name string) FCrDNSForwardLookup {
-	if addr.Is6() {
-		ans := lookup.LookupAAAA(ctx, name)
-		return FCrDNSForwardLookup{Name: name, Outcome: ans.Outcome, Addrs: append([]netip.Addr(nil), ans.Addrs...), Err: ans.Err}
+	if addr.Is4() {
+		ans := lookup.LookupA(ctx, name)
+		return FCrDNSForwardLookup{
+			Name:      name,
+			Outcome:   ans.Outcome,
+			Addrs:     append([]netip.Addr(nil), ans.Addrs...),
+			Err:       ans.Err,
+			ErrReason: ans.ErrReason,
+		}
 	}
-	ans := lookup.LookupA(ctx, name)
-	return FCrDNSForwardLookup{Name: name, Outcome: ans.Outcome, Addrs: append([]netip.Addr(nil), ans.Addrs...), Err: ans.Err}
+	{
+		ans := lookup.LookupAAAA(ctx, name)
+		return FCrDNSForwardLookup{
+			Name:      name,
+			Outcome:   ans.Outcome,
+			Addrs:     append([]netip.Addr(nil), ans.Addrs...),
+			Err:       ans.Err,
+			ErrReason: ans.ErrReason,
+		}
+	}
+}
+
+func errReason(err error) string {
+	if err == nil {
+		return ""
+	}
+	return err.Error()
 }
 
 func forwardOutcomeFailed(fwd FCrDNSForwardLookup) bool {
