@@ -63,6 +63,14 @@ func ClaimListingEventsForTest(ctx context.Context, ids []int64, now time.Time) 
 	return claimListingEvents(ctx, ids, now)
 }
 
+func MarkDigestCompletedForTest(ctx context.Context, ids []int64, now time.Time) error {
+	return markDigestCompleted(ctx, ids, now)
+}
+
+func MarkSuppressedForTest(ctx context.Context, events []models.ListingEvent, now time.Time) error {
+	return markSuppressed(ctx, events, now)
+}
+
 func ReleaseListingEventClaimsForTest(ctx context.Context, ids []int64) error {
 	return releaseListingEventClaims(ctx, ids)
 }
