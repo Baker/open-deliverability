@@ -134,7 +134,7 @@ func TestSeedPlacementRatesHideAnotherTeamsTests(t *testing.T) {
 		AssertProp("tests.0.placement_summary.counts.inbox", 1)
 	client.ActingAs(&other).Get("/dashboard").AssertOK().
 		AssertProp("tests", []any{})
-	client.ActingAs(&other).Get("/seed-tests/"+itoa(test.ID)).AssertNotFound()
+	client.ActingAs(&other).Get("/seed-tests/" + itoa(test.ID)).AssertNotFound()
 }
 
 func seedTestFixture(t *testing.T, client *laraveltest.Client, team models.Team, subject string) models.SeedTest {
