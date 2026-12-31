@@ -397,7 +397,7 @@ func TestInboundParseOpensOneTestAndIgnoresStrangers(t *testing.T) {
 		"subject":    "Placement check",
 		"message_id": "<seed-1@example.com>",
 		"headers":    map[string][]string{"X-Test": {"1"}},
-		"text_body":  "hello",
+		"text_body":  "hello https://links.example.com/x",
 		"authentication_results": map[string]any{
 			"spf":   map[string]any{"result": "pass", "ip_address": "192.0.2.15"},
 			"dmarc": map[string]any{"result": "pass"},
@@ -415,8 +415,8 @@ func TestInboundParseOpensOneTestAndIgnoresStrangers(t *testing.T) {
 		"subject":    "Placement check",
 	})
 	queued.AssertPushedTimes[jobs.PollSeedPlacement](2)
-	queued.AssertPushedTimes[jobs.CheckSeedLinkBlocklists](1)
-	queued.AssertPushedTimes[jobs.CheckSeedSendingFCrDNS](1)
+	queued.AssertPushedTimes[jobs.CheckSeedLinkBlocklists](2)
+	queued.AssertPushedTimes[jobs.CheckSeedSendingFCrDNS](2)
 	test, err := model.Query[models.SeedTest]().WhereEq("message_id", "<seed-1@example.com>").First(client.Context())
 	if err != nil {
 		t.Fatal(err)

@@ -149,7 +149,6 @@ func TestSeedSendingIPWebhookEnqueuesFCrDNSOnly(t *testing.T) {
 	}
 	webhook(client).PostJSON("/api/webhooks/inbound-parse", body).AssertNoContent()
 	queued.AssertPushed[jobs.CheckSeedSendingFCrDNS]()
-	queued.AssertPushed[jobs.CheckSeedLinkBlocklists]()
 	test, err := model.Query[models.SeedTest]().WhereEq("message_id", "<s5-webhook@example.com>").First(client.Context())
 	if err != nil {
 		t.Fatal(err)
