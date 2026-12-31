@@ -81,3 +81,62 @@ func TestPlanListingAlertBucketGroupedLine(t *testing.T) {
 		t.Fatalf("headline=%q", headline)
 	}
 }
+
+func TestPlanListingAlertBucketSingleHeldDelistLatestCheckFailed(t *testing.T) {
+	client := tests.New(t)
+	ctx := client.Context()
+	client.Seed("blocklists")
+	team := client.Create(factories.Team)
+	ip := models.MonitoredIP{TeamID: team.ID, Kind: "ipv4", Address: "203.0.113.82", LastStatus: "listed"}
+	if err := model.Create(ctx, &ip); err != nil {
+		t.Fatal(err)
+	}
+	zen, err := model.Query[models.Blocklist]().WhereEq("zone", "zen.spamhaus.org").WhereEq("kind", "ipv4").First(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	now := date.Now(ctx)
+	rc := "127.0.0.2"
+	reason := "timeout"
+	for _, row := range []struct {
+		status string
+		at     time.Time
+	}{
+		{"listed", now.Add(-8 * time.Hour)},
+		{"error", now},
+	} {
+		check := models.BlocklistCheck{BlocklistID: zen.ID, Status: row.status, CheckedAt: row.at}
+		if row.status == "error" {
+			check.Error = &reason
+		} else {
+			check.ReturnCode = &rc
+		}
+		if err := model.CreateRelated(ctx, &ip, &check, "checks"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := actions.UpsertListingAlertDeliveryForTest(ctx, ip.MorphName(), ip.ID, zen.ID, models.ListingAlertStateClear, now.Add(-7*time.Hour)); err != nil {
+		t.Fatal(err)
+	}
+	delistAt := now.Add(-6 * time.Hour)
+	bucket := []models.ListingEvent{
+		{
+			TargetType: ip.MorphName(), TargetID: ip.ID, BlocklistID: zen.ID,
+			Kind: models.ListingEventDelisted, Source: models.ListingEventSourceLive,
+			OccurredAt: delistAt, DetectedAt: delistAt, Blocklist: &zen,
+		},
+	}
+	monitors := map[string]actions.MonitorRefForTest{
+		actions.MonitorKeyForTest(ip.MorphName(), ip.ID): {TeamID: team.ID, Target: ip.Address},
+	}
+	shouldSend, headline, _, _, err := actions.PlanListingAlertBucketForTest(ctx, ip.MorphName(), ip.ID, zen.ID, bucket, monitors, now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !shouldSend {
+		t.Fatal("expected send")
+	}
+	if !strings.Contains(headline, "latest check failed") {
+		t.Fatalf("headline=%q", headline)
+	}
+}

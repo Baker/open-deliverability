@@ -223,6 +223,9 @@ func planListingAlertBucket(ctx context.Context, key listingEventKey, bucket []m
 		if err != nil {
 			return plan, err
 		}
+		if stateView.latestCheckFailed {
+			line.Headline = appendLatestCheckFailedSuffix(line.Headline)
+		}
 		plan.changes = append(plan.changes, line)
 	} else {
 		plan.changes = append(plan.changes, mails.ListingAlertLine{
@@ -278,6 +281,16 @@ func groupedBucketSummary(listedN, delistedN int, state, blocklistName string, l
 		return currently
 	}
 	return fmt.Sprintf("%s; %s", activity.String(), currently)
+}
+
+func appendLatestCheckFailedSuffix(headline string) string {
+	if strings.Contains(headline, "; latest check failed") {
+		return headline
+	}
+	if headline == "" {
+		return "; latest check failed"
+	}
+	return headline + "; latest check failed"
 }
 
 func currentStatePhrase(state, blocklistName string, latestCheckFailed bool) string {

@@ -62,6 +62,17 @@ func TestGroupedBucketSummary(t *testing.T) {
 		t.Fatalf("clear with failed latest check: %q", got)
 	}
 
+	got = appendLatestCheckFailedSuffix("Confirmed delist")
+	if got != "Confirmed delist; latest check failed" {
+		t.Fatalf("single line suffix: %q", got)
+	}
+	if appendLatestCheckFailedSuffix(got) != got {
+		t.Fatal("suffix should be idempotent")
+	}
+	if appendLatestCheckFailedSuffix("") != "; latest check failed" {
+		t.Fatal("empty headline suffix")
+	}
+
 	got = groupedBucketSummary(1, 0, models.ListingAlertStateUnknown, zen, false)
 	if !strings.Contains(got, "status unknown") {
 		t.Fatalf("unknown state: %q", got)
