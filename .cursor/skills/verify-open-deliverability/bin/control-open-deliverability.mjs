@@ -67,6 +67,8 @@ async function launch() {
         runGo(['migrate'], env);
         process.stderr.write('creating local accounts\n');
         runGo(['dev:users'], env);
+        process.stderr.write('seeding zone-health demo rows for verification\n');
+        runGo(['blocklists:zone-health-demo'], env);
 
         const logPath = path.join(home, 'server.log');
         const logFd = fs.openSync(logPath, 'a');
