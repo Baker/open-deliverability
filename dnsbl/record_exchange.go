@@ -249,5 +249,8 @@ func exchangeAtNameserver(ctx context.Context, msg *dns.Msg, addr string) (*dns.
 	if err := validateDNSReply(msg, reply); err != nil {
 		return nil, err
 	}
+	if reply.Truncated {
+		return nil, errors.New("dns: truncated reply")
+	}
 	return reply, nil
 }
