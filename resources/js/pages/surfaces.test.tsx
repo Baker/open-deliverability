@@ -18,6 +18,7 @@ import { ImportBannerNotice, Pager } from './Monitors/list';
 import SeedList from './Seeds/List';
 import SeedIndex from './Seeds/Index';
 import SeedShow from './Seeds/Show';
+import Settings from './Settings/Show';
 import Status from '../components/Status';
 import Welcome from './Welcome';
 
@@ -26,6 +27,21 @@ describe('pages render their main states', () => {
         expect(renderToStaticMarkup(<Welcome laravelVersion="0.3.0" />)).toContain('Laravel Go 0.3.0');
         expect(renderToStaticMarkup(<Login />)).toContain('Log in');
         expect(renderToStaticMarkup(<Register />)).toContain('Create an account');
+        expect(
+            renderToStaticMarkup(
+                <Settings
+                    listing_alert_emails
+                    listing_alert_scope="all"
+                    listing_alert_scope_group_ids={[]}
+                    listing_alert_scope_monitored_ip_ids={[]}
+                    listing_alert_scope_monitored_domain_ids={[]}
+                    groups={[]}
+                    monitored_ips={[]}
+                    monitored_domains={[]}
+                    can_manage
+                />,
+            ),
+        ).toContain('Listing alerts');
         expect(renderToStaticMarkup(<ErrorPage error={{ status: 404, message: 'Not found' }} />)).toContain(
             'Not found',
         );
