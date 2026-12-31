@@ -53,6 +53,80 @@ func (s seedSendingRecordLookup) LookupAAAA(_ context.Context, name string) dnsb
 	return dnsbl.AAAAAnswer{}
 }
 
+func TestInboundWebhookSkipsFCrDNSEnqueueWhenUnknown(t *testing.T) {
+	client := tests.New(t)
+	_, team := member(client, false)
+	address := models.SeedAddress{TeamID: team.ID, Address: "no-ip@seed.test", Active: true}
+	if err := model.Create(client.Context(), &address); err != nil {
+		t.Fatal(err)
+	}
+	queued := queuetest.New(client)
+	body := map[string]any{
+		"timestamp":  "2026-12-05T12:00:00Z",
+		"from":       []map[string]string{{"Address": "sender@example.com"}},
+		"to":         []map[string]string{{"Address": "no-ip@seed.test"}},
+		"subject":    "No IP",
+		"message_id": "<no-ip@example.com>",
+		"authentication_results": map[string]any{
+			"spf": map[string]any{"result": "pass"},
+		},
+	}
+	webhook(client).PostJSON("/api/webhooks/inbound-parse", body).AssertNoContent()
+	queued.AssertNotPushed[jobs.CheckSeedSendingFCrDNS]()
+}
+
+func TestInboundWebhookSkipsFCrDNSEnqueueWhenAlreadyStored(t *testing.T) {
+	client := tests.New(t)
+	_, team := member(client, false)
+	address := models.SeedAddress{TeamID: team.ID, Address: "stored-fc@seed.test", Active: true}
+	if err := model.Create(client.Context(), &address); err != nil {
+		t.Fatal(err)
+	}
+	now := date.Now(client.Context())
+	diag := actions.BuildSeedDiagnostics("a@example.com", "", "")
+	actions.AttachSeedSendingIP(&diag, map[string]any{"spf": map[string]any{"ip_address": "192.0.2.20"}})
+	diag.SendingIP.FCrDNS = &models.SeedSendingIPFCrDNS{
+		Status: "forward_confirmed", CheckedAt: now, ConfirmedPTR: "mail.example.com",
+	}
+	encoded := db.NewJSON(diag)
+	test := models.SeedTest{
+		TeamID: team.ID, SeedAddressID: address.ID, MessageID: "<stored-fc@example.com>",
+		FromAddress: "a@example.com", Subject: "Stored", ReceivedAt: now,
+		Headers:               db.NewJSON(map[string][]string{}),
+		AuthenticationResults: db.NewJSON(map[string]any{"spf": map[string]any{"ip_address": "192.0.2.20"}}),
+		Diagnostics:           &encoded,
+		Status:                "complete",
+	}
+	if err := model.Create(client.Context(), &test); err != nil {
+		t.Fatal(err)
+	}
+	queued := queuetest.New(client)
+	body := map[string]any{
+		"timestamp":  "2026-12-05T12:00:00Z",
+		"from":       []map[string]string{{"Address": "sender@example.com"}},
+		"to":         []map[string]string{{"Address": "stored-fc@seed.test"}},
+		"subject":    "Stored",
+		"message_id": "<stored-fc@example.com>",
+		"authentication_results": map[string]any{
+			"spf": map[string]any{"result": "pass", "ip_address": "192.0.2.20"},
+		},
+	}
+	webhook(client).PostJSON("/api/webhooks/inbound-parse", body).AssertNoContent()
+	queued.AssertNotPushed[jobs.CheckSeedSendingFCrDNS]()
+}
+
+func TestSeedSendingIPFCrDNSJobPrivateIPSkipped(t *testing.T) {
+	client := tests.New(t)
+	_, team := member(client, false)
+	test := seedSendingTest(t, client, team.ID, "private-skip", "10.0.0.8")
+	client.Attempt(jobs.CheckSeedSendingFCrDNS{SeedTestID: test.ID}).AssertSucceeded()
+	reloaded, _ := model.Find[models.SeedTest](client.Context(), test.ID)
+	fc := reloaded.Diagnostics.V.SendingIP.FCrDNS
+	if fc == nil || fc.Status != "skipped" {
+		t.Fatalf("fcrdns %#v", fc)
+	}
+}
+
 func TestInboundWebhookRetriesFCrDNSEnqueue(t *testing.T) {
 	client := tests.New(t)
 	_, team := member(client, false)

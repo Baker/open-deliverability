@@ -2,6 +2,7 @@ package actions
 
 import (
 	"errors"
+	"net/netip"
 	"testing"
 	"time"
 
@@ -222,6 +223,15 @@ func TestSeedFCrDNSExplanationCopy(t *testing.T) {
 	}
 }
 
+func TestSeedSendingIPCGNAT(t *testing.T) {
+	if !seedSendingIPCGNAT(netip.MustParseAddr("100.64.0.1")) {
+		t.Fatal("expected CGNAT")
+	}
+	if seedSendingIPCGNAT(netip.MustParseAddr("2001:db8::1")) {
+		t.Fatal("ipv6 not CGNAT")
+	}
+}
+
 func TestShouldEnqueueSeedSendingFCrDNS(t *testing.T) {
 	when := time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC)
 	public := models.SeedTest{
@@ -252,6 +262,47 @@ func TestShouldEnqueueSeedSendingFCrDNS(t *testing.T) {
 	}
 	if ShouldEnqueueSeedSendingFCrDNS(&private) {
 		t.Fatal("expected no enqueue for private IP")
+	}
+	cgnat := models.SeedTest{
+		Diagnostics: func() *db.JSON[models.SeedTestDiagnostics] {
+			d := db.NewJSON(models.SeedTestDiagnostics{
+				Version:   1,
+				SendingIP: &models.SeedSendingIP{Address: "100.64.0.2", Family: "ipv4"},
+			})
+			return &d
+		}(),
+	}
+	if ShouldEnqueueSeedSendingFCrDNS(&cgnat) {
+		t.Fatal("expected no enqueue for CGNAT")
+	}
+	authOnly := models.SeedTest{
+		AuthenticationResults: db.NewJSON(map[string]any{"spf": map[string]any{"ip_address": "192.0.2.77"}}),
+	}
+	if !ShouldEnqueueSeedSendingFCrDNS(&authOnly) {
+		t.Fatal("expected enqueue from auth when diagnostics absent")
+	}
+}
+
+func TestPresentSeedSendingIPSkippedAndMismatchCopy(t *testing.T) {
+	when := time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC)
+	skipped := models.SeedTest{
+		Diagnostics: func() *db.JSON[models.SeedTestDiagnostics] {
+			d := db.NewJSON(models.SeedTestDiagnostics{
+				Version: 1,
+				SendingIP: &models.SeedSendingIP{
+					Address: "10.0.0.1", Family: "ipv4",
+					FCrDNS: &models.SeedSendingIPFCrDNS{Status: "skipped", CheckedAt: when},
+				},
+			})
+			return &d
+		}(),
+	}
+	fc := PresentSeedSendingIP(&skipped)["fcrdns"].(map[string]any)
+	if fc["label"] != "Not checked: private or local IP" {
+		t.Fatalf("%#v", fc)
+	}
+	if fc["explanation"] != "" {
+		t.Fatal("skipped explanation should be empty")
 	}
 }
 
