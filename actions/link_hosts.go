@@ -308,12 +308,15 @@ func hostAsIPv4Literal(host string) (net.IP, bool) {
 		}
 		return ipv4FromTail(values[:0], values[0])
 	case 4:
-		for _, v := range values {
-			if v > 255 {
+		var o [4]byte
+		for i, v := range values {
+			b, ok := ipv4OctetByte(v)
+			if !ok {
 				return nil, false
 			}
+			o[i] = b
 		}
-		return net.IPv4(byte(values[0]), byte(values[1]), byte(values[2]), byte(values[3])), true
+		return net.IPv4(o[0], o[1], o[2], o[3]), true
 	default:
 		for _, v := range values[:len(values)-1] {
 			if v > 255 {
@@ -332,13 +335,24 @@ func ipv4FromTail(fixed []uint64, tail uint64) (net.IP, bool) {
 	}
 	var o [4]byte
 	for i, v := range fixed {
-		o[i] = byte(v)
+		b, ok := ipv4OctetByte(v)
+		if !ok {
+			return nil, false
+		}
+		o[i] = b
 	}
 	for j := tailBytes - 1; j >= 0; j-- {
 		o[len(fixed)+j] = byte(tail & 0xff)
 		tail >>= 8
 	}
 	return net.IPv4(o[0], o[1], o[2], o[3]), true
+}
+
+func ipv4OctetByte(v uint64) (byte, bool) {
+	if v > 255 {
+		return 0, false
+	}
+	return byte(v), true
 }
 
 func isIPv4OctetLabel(part string) bool {
