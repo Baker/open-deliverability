@@ -1,0 +1,410 @@
+import { renderToStaticMarkup } from 'react-dom/server';
+import { describe, expect, it } from 'vitest';
+
+import {
+    MxCheckBlock,
+    SpfCheckBlock,
+    dnsHealthLastGoodStale,
+    mxBadgeTone,
+    mxExplanation,
+    spfBadgeLabel,
+    spfBadgeTone,
+    spfExplanation,
+    spfUnrecognized,
+} from './dnsHealthDisplay';
+
+describe('dns health display blocks', () => {
+    it('covers spf permerror, warnings, chain, and last-good error states', () => {
+        const perm = renderToStaticMarkup(
+            <SpfCheckBlock
+                spf={{
+                    status: 'permerror',
+                    reason: 'too_many_void_lookups',
+                    record: 'v=spf1 include:broken.example -all',
+                }}
+            />,
+        );
+        expect(perm).toContain('void lookups');
+
+        const nested = renderToStaticMarkup(
+            <SpfCheckBlock
+                spf={{
+                    status: 'ok',
+                    record: 'v=spf1 include:child.example -all',
+                    lookup_count: 2,
+                    warnings: ['no_all', 'question_all'],
+                    chain: {
+                        domain: 'example.com',
+                        record: 'v=spf1 include:child.example -all',
+                        lookup_contribution: 2,
+                        children: [
+                            {
+                                domain: 'child.example',
+                                record: 'v=spf1 -all',
+                                lookup_contribution: 1,
+                                error: 'syntax',
+                            },
+                        ],
+                    },
+                }}
+            />,
+        );
+        expect(nested).toContain('child.example');
+        expect(nested).toContain('Problem at this hop in the include chain');
+
+        const lastGood = renderToStaticMarkup(
+            <SpfCheckBlock
+                spf={{
+                    status: 'error',
+                    last_good_at: '2026-01-01T00:00:00Z',
+                    last_good: {
+                        status: 'ok',
+                        record: 'v=spf1 -all',
+                    },
+                }}
+            />,
+        );
+        expect(lastGood).toContain('Last successful check');
+        expect(lastGood).toContain('v=spf1 -all');
+    });
+
+    it('covers mx null-mx and dual A/AAAA fallback copy', () => {
+        expect(mxExplanation({ status: 'null_mx' })).toContain('accepts no mail');
+        expect(
+            mxExplanation({
+                status: 'none',
+                reason: 'nodata',
+                fallback: {
+                    a: { state: 'present', addrs: ['192.0.2.1'] },
+                    aaaa: { state: 'present', addrs: ['2001:db8::1'] },
+                },
+            }),
+        ).toContain('AAAA record');
+    });
+
+    it('covers mx last-good and mixed null MX copy', () => {
+        const mx = renderToStaticMarkup(
+            <MxCheckBlock
+                mx={{
+                    status: 'error',
+                    last_good_at: '2026-01-01T00:00:00Z',
+                    last_good: {
+                        status: 'ok',
+                        records: [{ host: 'mx.example.com', priority: 10 }],
+                    },
+                }}
+            />,
+        );
+        expect(mx).toContain('Last successful check');
+        expect(mx).toContain('mx.example.com');
+
+        const mixed = renderToStaticMarkup(
+            <MxCheckBlock
+                mx={{
+                    status: 'error',
+                    reason: 'mixed_null_mx',
+                }}
+            />,
+        );
+        expect(mixed).toContain('mixed with regular MX');
+        expect(mixed).toContain('amber');
+
+        const invalidNull = renderToStaticMarkup(<MxCheckBlock mx={{ status: 'error', reason: 'invalid_null_mx' }} />);
+        expect(invalidNull).toContain('null MX must use priority 0');
+    });
+
+    it('covers spf include loop hop copy in chain', () => {
+        const html = renderToStaticMarkup(
+            <SpfCheckBlock
+                spf={{
+                    status: 'permerror',
+                    reason: 'include_loop',
+                    chain: {
+                        domain: 'loop.example',
+                        children: [{ domain: 'loop.example', error: 'include_loop' }],
+                    },
+                }}
+            />,
+        );
+        expect(html).toContain('includes itself in a loop');
+    });
+
+    it('covers mx unrecognized badge without duplicated detail', () => {
+        const html = renderToStaticMarkup(<MxCheckBlock mx={{ status: 'weird_mx' }} />);
+        expect(html).toContain('isn&#x27;t recognized');
+        expect(html.match(/isn&#x27;t recognized/g)?.length).toBe(1);
+        expect(mxExplanation({ status: 'weird_mx' })).toBeNull();
+    });
+
+    it('covers remaining spf badge and explanation variants', () => {
+        for (const [reason, label] of [
+            ['multiple_spf', 'More than one SPF record'],
+            ['syntax', 'SPF syntax error'],
+            ['too_many_lookups', 'Too many DNS lookups'],
+        ] as const) {
+            const html = renderToStaticMarkup(
+                <SpfCheckBlock spf={{ status: 'permerror', reason, record: 'v=spf1 -all' }} />,
+            );
+            expect(html).toContain(label);
+        }
+
+        const none = renderToStaticMarkup(<SpfCheckBlock spf={{ status: 'none' }} />);
+        expect(none).toContain('No SPF record');
+        expect(none).toContain('Publish a TXT record');
+
+        const question = renderToStaticMarkup(
+            <SpfCheckBlock spf={{ status: 'ok', record: 'v=spf1 ?all', warnings: ['question_all'] }} />,
+        );
+        expect(question).toContain('Permissive ?all');
+        expect(question).toContain('unusually permissive');
+
+        const unknown = renderToStaticMarkup(<SpfCheckBlock spf={{ status: 'mystery' }} />);
+        expect(unknown).toContain('isn&#x27;t recognized');
+
+        const err = renderToStaticMarkup(<SpfCheckBlock spf={{ status: 'error' }} />);
+        expect(err).toContain('Couldn&#x27;t check SPF. DNS lookup failed');
+
+        const lookups = renderToStaticMarkup(
+            <SpfCheckBlock spf={{ status: 'ok', record: 'v=spf1 ~all', lookup_count: 4 }} />,
+        );
+        expect(lookups).toContain('uses 4 of 10 allowed DNS lookups');
+    });
+
+    it('covers mx nxdomain, aaaa-only fallback, and spf warning lines', () => {
+        const nx = renderToStaticMarkup(<MxCheckBlock mx={{ status: 'none', reason: 'nxdomain' }} />);
+        expect(nx).toContain('doesn&#x27;t exist in DNS');
+
+        const aaaaOnly = renderToStaticMarkup(
+            <MxCheckBlock
+                mx={{
+                    status: 'none',
+                    reason: 'nodata',
+                    fallback: {
+                        a: { state: 'absent' },
+                        aaaa: { state: 'present', addrs: ['2001:db8::1'] },
+                    },
+                }}
+            />,
+        );
+        expect(aaaaOnly).toContain('AAAA record');
+
+        const plus = renderToStaticMarkup(
+            <SpfCheckBlock spf={{ status: 'ok', record: 'v=spf1 +all', warnings: ['plus_all'] }} />,
+        );
+        expect(plus).toContain('+all lets any server');
+
+        const noAll = renderToStaticMarkup(
+            <SpfCheckBlock spf={{ status: 'ok', record: 'v=spf1 ip4:203.0.113.0/24', warnings: ['no_all'] }} />,
+        );
+        expect(noAll).toContain('neutral');
+
+        const permUnknown = renderToStaticMarkup(
+            <SpfCheckBlock spf={{ status: 'permerror', reason: 'future_reason', record: 'v=spf1 -all' }} />,
+        );
+        expect(permUnknown).toContain('isn&#x27;t recognized');
+        expect(permUnknown.match(/isn&#x27;t recognized/g)?.length).toBe(1);
+    });
+
+    it('covers void permerror copy and badge tone helpers', () => {
+        const voidHtml = renderToStaticMarkup(
+            <SpfCheckBlock
+                spf={{ status: 'permerror', reason: 'too_many_void_lookups', lookup_count: 3, void_count: 3 }}
+            />,
+        );
+        expect(voidHtml).toContain('3 void DNS lookup');
+        expect(voidHtml).not.toContain('uses 3 of 10');
+
+        expect(spfBadgeTone({ status: 'permerror', reason: 'syntax' })).toBe('permerror');
+        expect(spfBadgeTone({ status: 'ok', warnings: ['question_all'] })).toBe('warning');
+        expect(spfExplanation({ status: 'permerror', reason: 'weird_future' })).toBeNull();
+
+        const genericSyntax = renderToStaticMarkup(
+            <SpfCheckBlock spf={{ status: 'permerror', reason: 'syntax', record: 'v=spf1 |broken| -all' }} />,
+        );
+        expect(genericSyntax).toContain('Fix unknown mechanisms');
+
+        const mystery = renderToStaticMarkup(<SpfCheckBlock spf={{ status: 'mystery', record: 'v=spf1 -all' }} />);
+        expect(mystery).toContain('isn&#x27;t recognized');
+        expect(mystery.match(/isn&#x27;t recognized/g)?.length).toBe(1);
+
+        const unchecked = renderToStaticMarkup(<SpfCheckBlock spf={{ status: 'unchecked' }} />);
+        expect(unchecked).toContain('Not checked yet');
+
+        const recordOnly = renderToStaticMarkup(
+            <SpfCheckBlock spf={{ status: 'ok', record: 'v=spf1 ip4:203.0.113.1 -all', lookup_count: 1 }} />,
+        );
+        expect(recordOnly).toContain('Record');
+        expect(recordOnly).toContain('203.0.113.1');
+
+        expect(mxBadgeTone({ status: 'error', reason: 'invalid_null_mx' })).toBe('permerror');
+        expect(spfExplanation({ status: 'ok', record: 'v=spf1 ip4:1.2.3.4', warnings: ['no_all'] })).toContain(
+            'neutral',
+        );
+
+        expect(spfBadgeLabel({ status: 'permerror', reason: 'too_many_void_lookups' })).toBe(
+            'Too many void DNS lookups',
+        );
+        expect(spfUnrecognized({ status: 'permerror', reason: 'too_many_void_lookups' })).toBe(false);
+
+        const twoLookups = renderToStaticMarkup(
+            <SpfCheckBlock
+                spf={{
+                    status: 'ok',
+                    lookup_count: 2,
+                    chain: {
+                        domain: 'root.example',
+                        record: 'v=spf1 include:child.example -all',
+                        cumulative_lookups: 2,
+                        children: [
+                            {
+                                domain: 'child.example',
+                                record: 'v=spf1 -all',
+                                lookup_contribution: 1,
+                                cumulative_lookups: 2,
+                            },
+                        ],
+                    },
+                }}
+            />,
+        );
+        expect(twoLookups).toContain('1 lookup (total 2)');
+
+        for (const [reason, label] of [
+            ['include_no_spf', 'Included domain has no SPF'],
+            ['include_loop', 'SPF include loop'],
+            ['too_many_mx_names', 'Too many MX hostnames'],
+        ] as const) {
+            expect(spfBadgeLabel({ status: 'permerror', reason })).toBe(label);
+        }
+
+        expect(
+            spfExplanation({
+                status: 'permerror',
+                reason: 'include_no_spf',
+                chain: {
+                    domain: 'root.example',
+                    children: [
+                        {
+                            domain: 'nosp.example',
+                            included_from: 'root.example',
+                            error: 'include_no_spf',
+                        },
+                    ],
+                },
+            }),
+        ).toContain('Fix or remove that include');
+
+        expect(
+            renderToStaticMarkup(
+                <SpfCheckBlock
+                    spf={{
+                        status: 'ok',
+                        records: ['v=spf1 -all', 'v=spf1 include:other.example -all'],
+                        reason: 'multiple_spf',
+                    }}
+                />,
+            ),
+        ).toContain('v=spf1 include:other.example');
+
+        expect(
+            renderToStaticMarkup(
+                <SpfCheckBlock
+                    spf={{
+                        status: 'ok',
+                        chain: {
+                            domain: 'macro.example',
+                            children: [{ domain: '%{d}._spf.example', macro_unevaluated: true }],
+                        },
+                    }}
+                />,
+            ),
+        ).toContain('Not evaluated without a sender IP');
+
+        expect(dnsHealthLastGoodStale('2020-01-01T00:00:00Z')).toBe(true);
+        expect(dnsHealthLastGoodStale(undefined)).toBe(false);
+        expect(spfExplanation({ status: 'permerror', reason: 'too_many_mx_names', lookup_count: 2 })).toContain(
+            '10 mail hosts',
+        );
+        expect(
+            spfExplanation({ status: 'permerror', reason: 'include_loop', chain: { domain: 'loop.example' } }),
+        ).toContain('include chain loops');
+        expect(mxExplanation({ status: 'weird' })).toBeNull();
+
+        const exceeds = renderToStaticMarkup(
+            <SpfCheckBlock
+                spf={{
+                    status: 'permerror',
+                    reason: 'too_many_lookups',
+                    lookup_count: 11,
+                    chain: {
+                        domain: 'root.example',
+                        exceeds_lookup_limit: true,
+                        children: [
+                            {
+                                domain: 'child.example',
+                                lookup_contribution: 1,
+                                cumulative_lookups: 11,
+                                exceeds_lookup_limit: true,
+                            },
+                        ],
+                    },
+                }}
+            />,
+        );
+        expect(exceeds).toContain('total 11');
+        expect(exceeds).toContain('over the limit');
+
+        const staleLastGood = renderToStaticMarkup(
+            <SpfCheckBlock
+                spf={{
+                    status: 'error',
+                    last_good_at: '2020-01-01T00:00:00Z',
+                    last_good: { status: 'ok', record: 'v=spf1 -all' },
+                }}
+            />,
+        );
+        expect(staleLastGood).toContain('Stale');
+
+        expect(
+            spfExplanation({ status: 'ok', lookup_count: 3, void_count: 1, record: 'v=spf1 include:x.example -all' }),
+        ).toContain('void lookup');
+
+        expect(
+            renderToStaticMarkup(
+                <SpfCheckBlock
+                    spf={{
+                        status: 'ok',
+                        chain: {
+                            domain: 'root.example',
+                            children: [
+                                {
+                                    domain: 'missing.example',
+                                    void: true,
+                                    lookup_contribution: 1,
+                                    cumulative_lookups: 1,
+                                },
+                            ],
+                        },
+                    }}
+                />,
+            ),
+        ).toContain('Void lookup');
+
+        expect(
+            renderToStaticMarkup(
+                <SpfCheckBlock
+                    spf={{
+                        status: 'permerror',
+                        reason: 'include_no_spf',
+                        chain: {
+                            domain: 'root.example',
+                            children: [
+                                { domain: 'nosp.example', included_from: 'root.example', error: 'include_no_spf' },
+                            ],
+                        },
+                    }}
+                />,
+            ),
+        ).toContain('included from root.example');
+    });
+});

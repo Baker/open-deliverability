@@ -330,6 +330,19 @@ func TestCheckMXErrorOnInvalidName(t *testing.T) {
 	}
 }
 
+func TestCheckMXErrorOnLookupErrorOutcome(t *testing.T) {
+	stub := &recordDNSStub{}
+	server := startRecordDNSStub(t, stub)
+	t.Setenv("DNSBL_NAMESERVER", server)
+	zone := "bogus.example."
+	stub.set(zone, dns.TypeMX, dnsReply{rcode: dns.RcodeSuccess, noReply: true})
+
+	got := CheckMX(context.Background(), dnsbl.RecordNet{}, "bogus.example")
+	if got.Status != models.MXStatusError {
+		t.Fatalf("status = %q", got.Status)
+	}
+}
+
 func TestCheckMXErrorOnServFail(t *testing.T) {
 	stub := &recordDNSStub{}
 	server := startRecordDNSStub(t, stub)

@@ -250,6 +250,68 @@ func TestReverseDNSViewRootPTRMismatch(t *testing.T) {
 	}
 }
 
+func TestReverseDNSViewSkipTranslatedIPv4UsesDefaultDetail(t *testing.T) {
+	translated := netip.MustParseAddr("::ffff:0:93.184.216.20")
+	stored := models.IPReverseDNSResultFrom(translated, dnsbl.FCrDNSResult{
+		Status:   dnsbl.FCrDNSSkipped,
+		SkipKind: "reserved",
+	})
+	view := models.ReverseDNSViewFrom(&models.IPReverseDNS{Result: db.NewJSON(stored)})
+	if strings.Contains(view.Detail, "reserved address") {
+		t.Fatalf("detail = %q", view.Detail)
+	}
+	if !strings.Contains(view.Detail, "isn't a public sending IP") {
+		t.Fatalf("detail = %q", view.Detail)
+	}
+}
+
+func TestReverseDNSViewLegacyTruncatedMismatchAsPartialNoMatch(t *testing.T) {
+	addr := netip.MustParseAddr("93.184.216.16")
+	names := make([]string, 12)
+	for i := range names {
+		names[i] = fmt.Sprintf("ptr%d.example.com", i)
+	}
+	stored := models.IPReverseDNSResultFrom(addr, dnsbl.FCrDNSResult{
+		Status:    dnsbl.FCrDNSMismatch,
+		Names:     names,
+		Truncated: true,
+	})
+	view := models.ReverseDNSViewFrom(&models.IPReverseDNS{Result: db.NewJSON(stored)})
+	if view.Label != "No match in the first 10 PTR names" {
+		t.Fatalf("label = %q", view.Label)
+	}
+	if view.PartialSummary != "2 more names were not checked." {
+		t.Fatalf("partial_summary = %q", view.PartialSummary)
+	}
+}
+
+func TestReverseDNSPartialConfirmedSingularUnchecked(t *testing.T) {
+	addr := netip.MustParseAddr("93.184.216.16")
+	names := make([]string, 11)
+	for i := range names {
+		names[i] = fmt.Sprintf("ptr%d.example.com", i)
+	}
+	forwards := make([]dnsbl.FCrDNSForwardLookup, 10)
+	for i := range forwards {
+		forwards[i] = dnsbl.FCrDNSForwardLookup{
+			Name:  names[i],
+			Addrs: []netip.Addr{addr},
+		}
+	}
+	stored := models.IPReverseDNSResultFrom(addr, dnsbl.FCrDNSResult{
+		Status:    dnsbl.FCrDNSForwardConfirmed,
+		Names:     names,
+		Forwards:  forwards,
+		Confirmed: names[0],
+		Truncated: true,
+	})
+	view := models.ReverseDNSViewFrom(&models.IPReverseDNS{Result: db.NewJSON(stored)})
+	want := "We checked the first 10 PTR names; one resolves back to this IP. 1 more name was not checked."
+	if view.PartialSummary != want {
+		t.Fatalf("partial_summary = %q want %q", view.PartialSummary, want)
+	}
+}
+
 func TestReverseDNSViewSkipKindDefault(t *testing.T) {
 	addr := netip.MustParseAddr("198.18.0.1")
 	stored := models.IPReverseDNSResultFrom(addr, dnsbl.FCrDNSResult{
