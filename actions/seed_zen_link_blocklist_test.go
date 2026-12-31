@@ -15,15 +15,15 @@ import (
 
 func TestSeedZenClassifyReturnCode(t *testing.T) {
 	cases := map[string]seedZenCodeClass{
-		"127.0.0.2":         seedZenListingSBL,
-		"127.0.0.7":         seedZenListingXBL,
-		"127.0.0.9":         seedZenListingDROP,
-		"127.0.0.10":        seedZenPBL,
-		"127.0.0.11":        seedZenPBL,
-		"127.0.0.8":         seedZenUnknown,
-		"127.255.255.254":   seedZenRefusal,
-		"203.0.113.1":       seedZenUnknown,
-		"nope":              seedZenUnknown,
+		"127.0.0.2":       seedZenListingSBL,
+		"127.0.0.7":       seedZenListingXBL,
+		"127.0.0.9":       seedZenListingDROP,
+		"127.0.0.10":      seedZenPBL,
+		"127.0.0.11":      seedZenPBL,
+		"127.0.0.8":       seedZenUnknown,
+		"127.255.255.254": seedZenRefusal,
+		"203.0.113.1":     seedZenUnknown,
+		"nope":            seedZenUnknown,
 	}
 	for code, want := range cases {
 		if got := seedZenClassifyReturnCode(code); got != want {
