@@ -8,18 +8,13 @@ import (
 	"app/models"
 )
 
-type syncListingEventsFunc func(ctx context.Context, targetType string, targetID int64, newChecks map[int64]int64) error
-
 type sendListingAlertDigestFunc func(ctx context.Context, user models.User, digest mails.ListingAlertDigest) error
 
-func SetSyncListingEventsForTest(fn syncListingEventsFunc) func() {
-	prev := syncListingEventsHook
+func ContextWithSyncListingEventsForTest(ctx context.Context, fn syncListingEventsFunc) context.Context {
 	if fn == nil {
-		syncListingEventsHook = defaultSyncListingEvents
-	} else {
-		syncListingEventsHook = fn
+		return ctx
 	}
-	return func() { syncListingEventsHook = prev }
+	return context.WithValue(ctx, syncListingEventsCtxKey{}, fn)
 }
 
 func InvokeSyncListingEventsForTest(ctx context.Context, targetType string, targetID int64, newChecks map[int64]int64) error {

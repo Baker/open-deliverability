@@ -88,10 +88,10 @@ func listingAlertTestListed(t *testing.T, client *laraveltest.Client, team model
 	return ip, zen
 }
 
-func withFailingListingSyncNTimes(t *testing.T, n int) func() {
+func withFailingListingSyncNTimes(t *testing.T, ctx context.Context, n int) (context.Context, func()) {
 	t.Helper()
 	calls := 0
-	restore := actions.SetSyncListingEventsForTest(func(ctx context.Context, targetType string, targetID int64, newChecks map[int64]int64) error {
+	wrapped := actions.ContextWithSyncListingEventsForTest(ctx, func(ctx context.Context, targetType string, targetID int64, newChecks map[int64]int64) error {
 		calls++
 		if calls <= n {
 			for blocklistID, newCheckID := range newChecks {
@@ -103,8 +103,7 @@ func withFailingListingSyncNTimes(t *testing.T, n int) func() {
 		}
 		return actions.InvokeSyncListingEventsForTest(ctx, targetType, targetID, newChecks)
 	})
-	return func() {
-		restore()
+	return wrapped, func() {
 		if calls < n {
 			t.Fatalf("listing sync fail hook ran %d times, want %d", calls, n)
 		}
@@ -158,11 +157,11 @@ func TestListingSyncWatermarkPendingAfterCrashedListingSync(t *testing.T) {
 	}
 	services.From(client.Context()).DNS = &listingAlertTestDNS{hosts: map[string][]netip.Addr{zenHost: {netip.MustParseAddr("127.0.0.2")}}}
 
-	restore := withFailingListingSyncNTimes(t, 1)
-	if err := actions.CheckIP(client.Context(), &ip); err != nil {
+	failCtx, endSync := withFailingListingSyncNTimes(t, client.Context(), 1)
+	if err := actions.CheckIP(failCtx, &ip); err != nil {
 		t.Fatal(err)
 	}
-	restore()
+	endSync()
 	wm, err := model.Query[models.ListingSyncWatermark]().WhereEq("target_id", ip.ID).First(client.Context())
 	if err != nil || wm.LastSyncedCheckID != 0 {
 		t.Fatalf("failed listing sync should record incomplete watermark: %+v err=%v", wm, err)
@@ -188,8 +187,9 @@ func TestListingSyncWatermarkPendingAfterCrashedDelistSync(t *testing.T) {
 	_, team := listingAlertTestMember(client, false)
 	ip, _ := listingAlertTestListed(t, client, team, "203.0.113.94")
 	services.From(client.Context()).DNS = &listingAlertTestDNS{hosts: nil}
-	defer withFailingListingSyncNTimes(t, 1)()
-	if err := actions.CheckIP(client.Context(), &ip); err != nil {
+	failCtx, endSync := withFailingListingSyncNTimes(t, client.Context(), 1)
+	defer endSync()
+	if err := actions.CheckIP(failCtx, &ip); err != nil {
 		t.Fatal(err)
 	}
 	client.Travel(31 * time.Minute)
@@ -239,8 +239,9 @@ func TestListingAlertRecoveryKeepsOldHistoryAsBackfill(t *testing.T) {
 		t.Fatal(err)
 	}
 	services.From(client.Context()).DNS = &listingAlertTestDNS{hosts: map[string][]netip.Addr{zenHost: {netip.MustParseAddr("127.0.0.2")}}}
-	defer withFailingListingSyncNTimes(t, 1)()
-	if err := actions.CheckIP(client.Context(), &ip); err != nil {
+	failCtx, endSync := withFailingListingSyncNTimes(t, client.Context(), 1)
+	defer endSync()
+	if err := actions.CheckIP(failCtx, &ip); err != nil {
 		t.Fatal(err)
 	}
 	if err := actions.CheckIP(client.Context(), &ip); err != nil {
@@ -285,10 +286,11 @@ func TestListingAlertTwoFailedSyncsThenRecovered(t *testing.T) {
 		t.Fatal(err)
 	}
 	dns := &listingAlertTestDNS{hosts: map[string][]netip.Addr{zenHost: {netip.MustParseAddr("127.0.0.2")}}}
-	defer withFailingListingSyncNTimes(t, 2)()
+	failCtx, endSync := withFailingListingSyncNTimes(t, client.Context(), 2)
+	defer endSync()
 	for range 2 {
 		services.From(client.Context()).DNS = dns
-		if err := actions.CheckIP(client.Context(), &ip); err != nil {
+		if err := actions.CheckIP(failCtx, &ip); err != nil {
 			t.Fatal(err)
 		}
 		client.Travel(time.Minute)
@@ -420,13 +422,12 @@ func TestListingSyncCrashNoWatermarkThenEmails(t *testing.T) {
 	if _, err := db.From(client.Context()).ExecContext(client.Context(), `DELETE FROM listing_sync_watermarks WHERE target_id = ?`, ip.ID); err != nil {
 		t.Fatal(err)
 	}
-	restore := actions.SetSyncListingEventsForTest(func(context.Context, string, int64, map[int64]int64) error {
+	noopSyncCtx := actions.ContextWithSyncListingEventsForTest(client.Context(), func(context.Context, string, int64, map[int64]int64) error {
 		return nil
 	})
-	if err := actions.CheckIP(client.Context(), &ip); err != nil {
+	if err := actions.CheckIP(noopSyncCtx, &ip); err != nil {
 		t.Fatal(err)
 	}
-	restore()
 	count, err := model.Query[models.ListingSyncWatermark]().WhereEq("target_id", ip.ID).Count(client.Context())
 	if err != nil || count > 0 {
 		t.Fatalf("crash sync should not write a watermark: count=%d err=%v", count, err)
@@ -521,8 +522,9 @@ func TestListingAlertFirstCheckCrashThenEmails(t *testing.T) {
 		t.Fatal(err)
 	}
 	services.From(client.Context()).DNS = &listingAlertTestDNS{hosts: map[string][]netip.Addr{zenHost: {netip.MustParseAddr("127.0.0.2")}}}
-	defer withFailingListingSyncNTimes(t, 1)()
-	if err := actions.CheckIP(client.Context(), &ip); err != nil {
+	failCtx, endSync := withFailingListingSyncNTimes(t, client.Context(), 1)
+	defer endSync()
+	if err := actions.CheckIP(failCtx, &ip); err != nil {
 		t.Fatal(err)
 	}
 	if err := actions.CheckIP(client.Context(), &ip); err != nil {
@@ -572,11 +574,11 @@ func TestListingAlertEmailsMissedSyncBackfill(t *testing.T) {
 		t.Fatal(err)
 	}
 	services.From(client.Context()).DNS = &listingAlertTestDNS{hosts: map[string][]netip.Addr{zenHost: {netip.MustParseAddr("127.0.0.2")}}}
-	restoreSync := withFailingListingSyncNTimes(t, 1)
-	if err := actions.CheckIP(client.Context(), &ip); err != nil {
+	failCtx, endSync := withFailingListingSyncNTimes(t, client.Context(), 1)
+	if err := actions.CheckIP(failCtx, &ip); err != nil {
 		t.Fatal(err)
 	}
-	restoreSync()
+	endSync()
 	wm, err := model.Query[models.ListingSyncWatermark]().
 		WhereEq("target_id", ip.ID).
 		WhereEq("blocklist_id", zen.ID).
