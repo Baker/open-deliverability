@@ -480,30 +480,7 @@ function DNSHealthSection({ dnsHealth }: { dnsHealth: DNSHealth | null }) {
                         {detailText}
                     </p>
                 )}
-                {mx.status === 'ok' && mx.records && mx.records.length > 0 && (
-                    <DataTable>
-                        <thead>
-                            <tr>
-                                <th className={headClass}>Host</th>
-                                <th className={headClass}>Priority</th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            {mx.records.map((row) => (
-                                <tr key={`${row.priority}-${row.host}`}>
-                                    <td
-                                        className={`${cellClass} font-medium break-all whitespace-normal text-stone-900 dark:text-stone-100`}
-                                    >
-                                        {row.host}
-                                    </td>
-                                    <td className={`${cellClass} text-stone-600 tabular-nums dark:text-stone-400`}>
-                                        {row.priority}
-                                    </td>
-                                </tr>
-                            ))}
-                        </tbody>
-                    </DataTable>
-                )}
+                {mx.status === 'ok' && mx.records && mx.records.length > 0 && <MxRecordsTable records={mx.records} />}
             </div>
         </section>
     );
@@ -530,6 +507,57 @@ function Stat({
             </p>
             <p className="truncate text-base text-stone-500 sm:text-sm dark:text-stone-400">{detail}</p>
         </div>
+    );
+}
+
+function MxRecordsTable({ records }: { records: DNSHealthMXHost[] }) {
+    const mxHeadClass =
+        'border-b border-stone-950/10 py-3 pr-4 text-base font-medium text-stone-900 last:pr-0 sm:text-sm dark:border-white/10 dark:text-stone-100';
+    const mxHostCell =
+        'min-w-0 border-b border-stone-950/5 py-3 pr-4 text-base font-medium break-all whitespace-normal text-stone-900 last:pr-0 sm:text-sm dark:border-white/5 dark:text-stone-100';
+    const mxPriorityCell =
+        'w-20 border-b border-stone-950/5 py-3 pr-0 text-right text-base whitespace-nowrap text-stone-600 tabular-nums sm:text-sm dark:border-white/5 dark:text-stone-400';
+
+    return (
+        <>
+            <ul className="flex min-w-0 flex-col gap-3 sm:hidden">
+                {records.map((row) => (
+                    <li
+                        key={`${row.priority}-${row.host}`}
+                        className="min-w-0 rounded-lg border border-stone-950/10 px-4 py-3 dark:border-white/10"
+                    >
+                        <p className="text-sm text-stone-500 dark:text-stone-400">Host</p>
+                        <p className="mt-0.5 min-w-0 font-medium break-all text-stone-900 dark:text-stone-100">
+                            {row.host}
+                        </p>
+                        <p className="mt-3 text-sm text-stone-500 dark:text-stone-400">Priority</p>
+                        <p className="mt-0.5 tabular-nums text-stone-900 dark:text-stone-100">{row.priority}</p>
+                    </li>
+                ))}
+            </ul>
+            <div className="hidden min-w-0 sm:block">
+                <table className="w-full table-fixed text-left">
+                    <colgroup>
+                        <col />
+                        <col className="w-24" />
+                    </colgroup>
+                    <thead>
+                        <tr>
+                            <th className={mxHeadClass}>Host</th>
+                            <th className={`${mxHeadClass} text-right`}>Priority</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {records.map((row) => (
+                            <tr key={`${row.priority}-${row.host}`}>
+                                <td className={mxHostCell}>{row.host}</td>
+                                <td className={mxPriorityCell}>{row.priority}</td>
+                            </tr>
+                        ))}
+                    </tbody>
+                </table>
+            </div>
+        </>
     );
 }
 
