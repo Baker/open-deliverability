@@ -14,7 +14,7 @@ import "net/netip"
 //   - RFC 3879: fec0::/10 deprecated site-local
 //   - RFC 4291: ::/96 deprecated IPv4-compatible (excluding :: and ::1, handled as unspecified/loopback)
 func fcrdnsSkipKind(addr netip.Addr) (kind string, skip bool) {
-	if isIPv4Translated(addr) {
+	if IsIPv4Translated(addr) {
 		return "reserved", true
 	}
 	addr = addr.Unmap()
@@ -88,9 +88,9 @@ func fcrdnsSkipKind(addr netip.Addr) (kind string, skip bool) {
 	return "", false
 }
 
-// isIPv4Translated reports RFC 6052 / SIIT IPv4-translated addresses (::ffff:0:a.b.c.d),
+// IsIPv4Translated reports RFC 6052 / SIIT IPv4-translated addresses (::ffff:0:a.b.c.d),
 // not IPv4-mapped (::ffff:a.b.c.d). Mapped addresses are unmapped and checked as IPv4.
-func isIPv4Translated(addr netip.Addr) bool {
+func IsIPv4Translated(addr netip.Addr) bool {
 	if !addr.Is6() || addr.Is4In6() {
 		return false
 	}

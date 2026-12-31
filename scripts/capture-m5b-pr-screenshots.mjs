@@ -129,6 +129,146 @@ const longChainScenes = new Set([
     'spf-mx-heavy',
 ]);
 
+async function expandPageForFullScreenshot(page) {
+    const docHeight = await page.evaluate(() => {
+        document.getElementById('m5b-fullpage-shot')?.remove();
+        for (const el of document.querySelectorAll('[data-m5b-shell], [data-m5b-aside]')) {
+            el.removeAttribute('data-m5b-shell');
+            el.removeAttribute('data-m5b-aside');
+        }
+        const findAppShell = () => {
+            const aside = document.querySelector('aside');
+            if (aside?.parentElement instanceof HTMLElement && aside.parentElement.classList.contains('bg-stone-50')) {
+                return aside.parentElement;
+            }
+            return document.querySelector('#app .flex.bg-stone-50, body .flex.bg-stone-50');
+        };
+        const openScroll = (el) => {
+            el.style.overflow = 'visible';
+            el.style.maxHeight = 'none';
+            el.style.height = 'auto';
+        };
+        document.documentElement.style.height = 'auto';
+        document.body.style.height = 'auto';
+        const app = document.getElementById('app');
+        if (app instanceof HTMLElement) {
+            openScroll(app);
+            app.style.minHeight = '100%';
+        }
+        const shell = findAppShell();
+        if (shell instanceof HTMLElement) {
+            shell.classList.remove('h-dvh');
+            shell.setAttribute('data-m5b-shell', '1');
+            shell.style.height = 'auto';
+            shell.style.overflow = 'visible';
+        }
+        for (const aside of document.querySelectorAll('aside')) {
+            if (aside instanceof HTMLElement) {
+                aside.classList.remove('h-full');
+                aside.setAttribute('data-m5b-aside', '1');
+            }
+        }
+        for (const scroll of document.querySelectorAll('.overflow-y-auto, .overflow-x-auto')) {
+            if (scroll instanceof HTMLElement) {
+                openScroll(scroll);
+            }
+        }
+        for (const el of document.querySelectorAll('[class*="max-h-"]')) {
+            if (el instanceof HTMLElement) {
+                el.style.maxHeight = 'none';
+            }
+        }
+        for (const col of document.querySelectorAll(
+            '.flex.min-h-0.min-w-0.flex-1.flex-col, .relative.flex.min-h-0.flex-1.flex-col',
+        )) {
+            if (col instanceof HTMLElement) {
+                col.style.minHeight = 'auto';
+                col.style.height = 'auto';
+            }
+        }
+
+        return new Promise((resolve) => {
+            requestAnimationFrame(() => {
+                requestAnimationFrame(() => {
+                    let measured = 0;
+                    for (const el of document.querySelectorAll('main, footer')) {
+                        const r = el.getBoundingClientRect();
+                        measured = Math.max(measured, r.bottom + window.scrollY);
+                    }
+                    const column = document.querySelector('.flex.min-h-full.flex-col');
+                    if (column instanceof HTMLElement) {
+                        measured = Math.max(measured, column.offsetTop + column.scrollHeight);
+                    }
+                    resolve(measured + 16);
+                });
+            });
+        });
+    });
+    await page.evaluate((contentHeight) => {
+        const shell = document.querySelector('[data-m5b-shell]');
+        const pageBg = shell instanceof HTMLElement ? getComputedStyle(shell).backgroundColor : 'rgb(250, 250, 249)';
+        const aside = document.querySelector('[data-m5b-aside]');
+        const asideBg = aside instanceof HTMLElement ? getComputedStyle(aside).backgroundColor : 'rgb(255, 255, 255)';
+
+        const style = document.createElement('style');
+        style.id = 'm5b-fullpage-shot';
+        style.textContent = `
+.overflow-y-auto, .overflow-x-auto {
+  overflow: visible !important;
+  max-height: none !important;
+  height: auto !important;
+}
+`;
+        document.getElementById('m5b-fullpage-shot')?.remove();
+        document.head.appendChild(style);
+
+        const paintFullHeight = (h) => {
+            for (const el of [document.documentElement, document.body, document.getElementById('app')]) {
+                if (el instanceof HTMLElement) {
+                    el.style.height = 'auto';
+                    el.style.minHeight = `${h}px`;
+                    el.style.background = pageBg;
+                }
+            }
+            if (shell instanceof HTMLElement) {
+                shell.style.display = 'flex';
+                shell.style.alignItems = 'stretch';
+                shell.style.height = 'auto';
+                shell.style.minHeight = `${h}px`;
+                shell.style.background = pageBg;
+                shell.style.overflow = 'visible';
+            }
+            if (aside instanceof HTMLElement) {
+                aside.style.height = 'auto';
+                aside.style.minHeight = `${h}px`;
+                aside.style.background = asideBg;
+            }
+            const contentCol = shell?.querySelector('.flex.min-h-0.min-w-0.flex-1.flex-col');
+            if (contentCol instanceof HTMLElement) {
+                contentCol.style.background = pageBg;
+                contentCol.style.minHeight = `${h}px`;
+            }
+        };
+
+        let h = contentHeight;
+        for (const el of document.querySelectorAll('main, footer')) {
+            if (el instanceof HTMLElement) {
+                const r = el.getBoundingClientRect();
+                h = Math.max(h, r.bottom + window.scrollY + 16);
+            }
+        }
+        paintFullHeight(h);
+        document.documentElement.style.height = `${h}px`;
+        document.body.style.height = `${h}px`;
+    }, docHeight);
+    await page.evaluate(
+        () =>
+            new Promise((resolve) => {
+                requestAnimationFrame(() => requestAnimationFrame(resolve));
+            }),
+    );
+}
+
 async function shot(page, baseUrl, domainId, domainName, outPath, sceneFile, width) {
     await page.goto(`${baseUrl}/monitored-domains/${domainId}`, { waitUntil: 'networkidle' });
     await page.getByRole('heading', { name: domainName, level: 1 }).waitFor();
@@ -148,31 +288,16 @@ async function shot(page, baseUrl, domainId, domainName, outPath, sceneFile, wid
             throw new Error('spf-all-redirect-ignored should not expand redirect target hop');
         }
     }
-    const expandScroll = longChainScenes.has(sceneFile) || width === 390;
-    if (expandScroll) {
-        await page.evaluate(() => {
-            const roots = [document.querySelector('main'), document.body].filter(Boolean);
-            for (const root of roots) {
-                if (!(root instanceof HTMLElement)) {
-                    continue;
-                }
-                for (const el of root.querySelectorAll('*')) {
-                    if (!(el instanceof HTMLElement)) {
-                        continue;
-                    }
-                    const oy = getComputedStyle(el).overflowY;
-                    const ox = getComputedStyle(el).overflowX;
-                    if (oy === 'auto' || oy === 'scroll' || ox === 'auto' || ox === 'scroll') {
-                        el.style.overflow = 'visible';
-                    }
-                    if (el.style.maxHeight || getComputedStyle(el).maxHeight !== 'none') {
-                        el.style.maxHeight = 'none';
-                    }
-                }
-            }
-        });
+    const expanded = longChainScenes.has(sceneFile) || width === 390;
+    if (expanded) {
+        await expandPageForFullScreenshot(page);
     }
-    await page.screenshot({ path: outPath, fullPage: true });
+    const shell = page.locator('[data-m5b-shell]');
+    if (expanded && (await shell.count()) > 0) {
+        await shell.screenshot({ path: outPath });
+    } else {
+        await page.screenshot({ path: outPath, fullPage: expanded });
+    }
     return page.locator('main').innerText();
 }
 
@@ -234,7 +359,17 @@ async function main() {
                     page.getByText('Updating DNS health').waitFor({ timeout: 15000 }),
                     page.getByRole('button', { name: /Checking/ }).waitFor({ timeout: 15000 }),
                 ]);
-                await page.screenshot({ path: loadingPath, fullPage: true });
+                if (width === 390) {
+                    await expandPageForFullScreenshot(page);
+                    const shell = page.locator('[data-m5b-shell]');
+                    if ((await shell.count()) > 0) {
+                        await shell.screenshot({ path: loadingPath });
+                    } else {
+                        await page.screenshot({ path: loadingPath, fullPage: true });
+                    }
+                } else {
+                    await page.screenshot({ path: loadingPath, fullPage: false });
+                }
                 const loadingText = await page.locator('main').innerText();
                 if (!loadingText.includes('Updating DNS health') && !loadingText.includes('Checking')) {
                     throw new Error(`dns-check-loading missing pending UI in:\n${loadingText.slice(0, 800)}`);
@@ -254,7 +389,12 @@ async function main() {
         await browser.close();
     }
 
-    fs.writeFileSync(path.join(outDir, 'manifest.json'), JSON.stringify(manifest, null, 2));
+    const manifestPath = path.join(outDir, 'manifest.json');
+    fs.writeFileSync(manifestPath, JSON.stringify(manifest, null, 2));
+    const fmt = spawnSync('pnpm', ['exec', 'vp', 'format', manifestPath], { cwd: repo, encoding: 'utf8' });
+    if (fmt.status !== 0) {
+        throw new Error(fmt.stderr || fmt.stdout || 'vp format manifest.json failed');
+    }
     process.stdout.write(`wrote screenshots to ${outDir}\n`);
 }
 

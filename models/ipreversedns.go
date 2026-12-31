@@ -125,6 +125,7 @@ func ReverseDNSViewFrom(row *IPReverseDNS) *ReverseDNSView {
 		return nil
 	}
 	r := row.Result.V
+	normalizeLegacyReverseDNSResult(&r)
 	addr := parseStoredAddr(r.Address)
 	view := &ReverseDNSView{
 		CheckedAt: row.CheckedAt,
@@ -212,7 +213,20 @@ func skipDetail(kind string, addr netip.Addr) string {
 	return ensurePeriod(skipKindLine(kind, addr)) + " " + ensurePeriod(reverseDNSSkippedAdvice)
 }
 
+func normalizeLegacyReverseDNSResult(r *IPReverseDNSResult) {
+	if r == nil {
+		return
+	}
+	if r.Status == string(dnsbl.FCrDNSMismatch) && r.Truncated && r.Confirmed == "" &&
+		len(r.Names) > dnsbl.MaxFCrDNSPTRForwardLookups {
+		r.Status = string(dnsbl.FCrDNSPartialNoMatch)
+	}
+}
+
 func skipKindLine(kind string, addr netip.Addr) string {
+	if kind == "reserved" && dnsbl.IsIPv4Translated(addr) {
+		kind = "non-public"
+	}
 	switch kind {
 	case "private":
 		return "This is a private address."
@@ -386,7 +400,10 @@ func partialPTRSummary(status string, unchecked []string) string {
 		}
 		return ""
 	case string(dnsbl.FCrDNSForwardConfirmed):
-		if extra > 0 {
+		if extra == 1 {
+			return "We checked the first 10 PTR names; one resolves back to this IP. 1 more name was not checked."
+		}
+		if extra > 1 {
 			return fmt.Sprintf("We checked the first 10 PTR names; one resolves back to this IP. %d more names were not checked.", extra)
 		}
 		return "We checked the first 10 PTR names; one resolves back to this IP."
