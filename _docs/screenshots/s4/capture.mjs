@@ -164,7 +164,7 @@ for (const [key, file] of [
         key === 'before'
             ? { locator: receivedMx() }
             : key === 'pending'
-                ? 'Checking extracted link hosts against domain and IP blocklists'
+              ? 'Checking extracted link hosts against domain and IP blocklists'
               : { locator: blocklists() };
     await shotSeedTest(page, launch.url, ids[key], file, 1280, wait);
 }
@@ -175,11 +175,7 @@ await shotSeedTest(page, launch.url, ids.listed, 'listed-mobile.png', 390, {
 
 for (const [key, file, wait] of [
     ['dmarc_invalid', 'followup-dmarc-invalid.png', 'DMARC record is invalid, alignment mode unknown'],
-    [
-        'dmarc_lookup_failed',
-        'followup-dmarc-lookup-failed.png',
-        'DMARC lookup failed, alignment mode unknown',
-    ],
+    ['dmarc_lookup_failed', 'followup-dmarc-lookup-failed.png', 'DMARC lookup failed, alignment mode unknown'],
     ['idn_summary', 'followup-idn-summary.png', 'xn--bcher-kva.example'],
 ]) {
     await shotSeedTest(page, launch.url, ids[key], file, 1280, wait);
