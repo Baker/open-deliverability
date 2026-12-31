@@ -190,6 +190,15 @@ for (const [key, file, waitKind] of scenarios) {
     await shotSeedTest(page, launch.url, ids[key], mobileFile, 390, wait);
 }
 
+await shotSeedTest(
+    page,
+    launch.url,
+    ids.ip_host,
+    'zen-pbl-note.png',
+    1280,
+    "Policy list (residential or dynamic IP), not a spam listing",
+);
+
 for (const [key, file, wait] of [
     ['dmarc_invalid', 'followup-dmarc-invalid.png', 'DMARC record is invalid, alignment mode unknown'],
     ['dmarc_lookup_failed', 'followup-dmarc-lookup-failed.png', 'DMARC lookup failed, alignment mode unknown'],

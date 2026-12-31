@@ -1,5 +1,5 @@
 import { usePoll } from '@inertiajs/react';
-import { Fragment, useEffect, type ReactNode } from 'react';
+import { useEffect, type ReactNode } from 'react';
 
 const ipv4Host = /^(?:\d{1,3}\.){3}\d{1,3}$/;
 
@@ -12,15 +12,12 @@ function HostLabel({ host }: { host: string }) {
     if (hostStaysOnOneLine(host)) {
         return <span className="whitespace-nowrap">{host}</span>;
     }
-    const parts = host.split(/([.-])/);
     return (
-        <span className="inline-block min-w-[min(max-content,28rem)] [overflow-wrap:anywhere] break-normal">
-            {parts.map((part, index) => (
-                <Fragment key={`${index}-${part}`}>
-                    {part}
-                    {(part === '.' || part === '-') && <wbr />}
-                </Fragment>
-            ))}
+        <span
+            data-host-label="domain"
+            className="inline-block w-max max-w-[28rem] break-normal [overflow-wrap:anywhere]"
+        >
+            {host}
         </span>
     );
 }

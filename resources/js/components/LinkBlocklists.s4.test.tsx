@@ -102,7 +102,8 @@ describe('LinkBlocklistsPanel S4 seed layout', () => {
                 }}
             />,
         );
-        expect(html).toContain('min-w-[min(max-content,28rem)]');
+        expect(html).toContain('data-host-label="domain"');
+        expect(html).toContain('w-max max-w-[28rem]');
         expect(html).toContain('min-w-[10rem]');
         expect(html).toContain('whitespace-nowrap');
     });

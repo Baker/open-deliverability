@@ -380,10 +380,12 @@ describe('LinkBlocklistsPanel', () => {
         expect(html).toContain('listed-');
         expect(html).toContain('bad.');
         expect(html).toContain('example');
-        expect(html).toContain('min-w-[min(max-content,28rem)]');
+        expect(html).toContain('data-host-label="domain"');
+        expect(html).toContain('w-max max-w-[28rem]');
         expect(html).toContain('min-w-[10rem]');
         expect(html).toContain('whitespace-nowrap');
-        expect(html).toContain('<wbr');
+        expect(html).not.toContain('<wbr');
+        expect(html).toContain('listed-bad.example');
     });
 
     it('renders pending scans without reload normally', () => {
@@ -458,7 +460,8 @@ describe('LinkBlocklistsPanel', () => {
         );
         expect(html).toContain('203.0.113.77');
         expect(html).toContain('whitespace-nowrap');
-        expect(html).toContain('<wbr');
+        expect(html).not.toContain('<wbr');
         expect(html).not.toMatch(/break-all/);
+        expect(html).toContain('data-host-label="domain"');
     });
 });
