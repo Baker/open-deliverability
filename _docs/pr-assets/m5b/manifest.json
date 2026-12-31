@@ -1,0 +1,194 @@
+[
+  {
+    "file": "never-checked-desktop.png",
+    "scene": "never-checked",
+    "width": 1280,
+    "text": "Domains\n\nnever-checked.example.com\n\nNever checked\n\nBlocklist results for this sending domain.\n\nunknown\nEdit\nRemove\nCheck now\nDNS health\n\nChecked automatically every 30 minutes and when you choose Check now.\n\nThe first check runs within 30 minutes, or choose Check now.\n\nLatest lookups\n\nThe newest lookup on each list. Hits and failures come first.\n\nNo checks yet."
+  },
+  {
+    "file": "spf-ok-desktop.png",
+    "scene": "spf-ok",
+    "width": 1280,
+    "text": "Domains\n\nspf-ok.example.com\n\nSPF ok\n\nBlocklist results for this sending domain.\n\nunknown\nEdit\nRemove\nCheck now\nDNS health\n\nChecked automatically every 30 minutes and when you choose Check now.\n\nChecked 23 minutes ago\n\nMail servers (MX)\nMail servers found\n\nMail to this domain goes to the lowest priority number first.\n\nHost\tPriority\nmx.spf-ok.example.com\t10\nSender policy (SPF)\nSPF record found\n\nThis record uses 1 of 10 allowed DNS lookups in its chain.\n\nRecord\n\nv=spf1 include:send.spf-ok.example.c"
+  },
+  {
+    "file": "spf-nested-include-desktop.png",
+    "scene": "spf-nested-include",
+    "width": 1280,
+    "text": "Domains\n\nspf-nested.example.com\n\nSPF nested\n\nBlocklist results for this sending domain.\n\nunknown\nEdit\nRemove\nCheck now\nDNS health\n\nChecked automatically every 30 minutes and when you choose Check now.\n\nChecked 23 minutes ago\n\nMail servers (MX)\nNo MX records\n\nNo MX records and there's no A or AAAA record either, so mail can't be delivered. Add MX records for your mail provider, or a null MX if this domain should not receive mail.\n\nSender policy (SPF)\nSPF record found\n\nThis record uses 1 of 10 all"
+  },
+  {
+    "file": "spf-missing-desktop.png",
+    "scene": "spf-missing",
+    "width": 1280,
+    "text": "Domains\n\nspf-missing.example.com\n\nSpf-missing\n\nBlocklist results for this sending domain.\n\nunknown\nEdit\nRemove\nCheck now\nDNS health\n\nChecked automatically every 30 minutes and when you choose Check now.\n\nChecked 23 minutes ago\n\nMail servers (MX)\nNo MX records\n\nNo MX records and there's no A or AAAA record either, so mail can't be delivered. Add MX records for your mail provider, or a null MX if this domain should not receive mail.\n\nSender policy (SPF)\nNo SPF record\n\nPublish a TXT record starting"
+  },
+  {
+    "file": "spf-multiple-desktop.png",
+    "scene": "spf-multiple",
+    "width": 1280,
+    "text": "Domains\n\nspf-multi.example.com\n\nSpf-multiple\n\nBlocklist results for this sending domain.\n\nunknown\nEdit\nRemove\nCheck now\nDNS health\n\nChecked automatically every 30 minutes and when you choose Check now.\n\nChecked 23 minutes ago\n\nMail servers (MX)\nNo MX records\n\nNo MX records and there's no A or AAAA record either, so mail can't be delivered. Add MX records for your mail provider, or a null MX if this domain should not receive mail.\n\nSender policy (SPF)\nMore than one SPF record\n\nOnly one SPF TXT re"
+  },
+  {
+    "file": "spf-syntax-error-desktop.png",
+    "scene": "spf-syntax-error",
+    "width": 1280,
+    "text": "Domains\n\nspf-syntax.example.com\n\nSpf-syntax-error\n\nBlocklist results for this sending domain.\n\nunknown\nEdit\nRemove\nCheck now\nDNS health\n\nChecked automatically every 30 minutes and when you choose Check now.\n\nChecked 23 minutes ago\n\nMail servers (MX)\nNo MX records\n\nNo MX records and there's no A or AAAA record either, so mail can't be delivered. Add MX records for your mail provider, or a null MX if this domain should not receive mail.\n\nSender policy (SPF)\nSPF syntax error\n\nFix unknown mechanisms"
+  },
+  {
+    "file": "spf-too-many-lookups-desktop.png",
+    "scene": "spf-too-many-lookups",
+    "width": 1280,
+    "text": "Domains\n\nspf-eleven.example.com\n\nSpf-too-many-lookups\n\nBlocklist results for this sending domain.\n\nunknown\nEdit\nRemove\nCheck now\nDNS health\n\nChecked automatically every 30 minutes and when you choose Check now.\n\nChecked 23 minutes ago\n\nMail servers (MX)\nNo MX records\n\nNo MX records and there's no A or AAAA record either, so mail can't be delivered. Add MX records for your mail provider, or a null MX if this domain should not receive mail.\n\nSender policy (SPF)\nToo many DNS lookups\n\nSPF allows at "
+  },
+  {
+    "file": "spf-void-lookups-desktop.png",
+    "scene": "spf-void-lookups",
+    "width": 1280,
+    "text": "Domains\n\nspf-void.example.com\n\nSpf-void-lookups\n\nBlocklist results for this sending domain.\n\nunknown\nEdit\nRemove\nCheck now\nDNS health\n\nChecked automatically every 30 minutes and when you choose Check now.\n\nChecked 23 minutes ago\n\nMail servers (MX)\nNo MX records\n\nNo MX records and there's no A or AAAA record either, so mail can't be delivered. Add MX records for your mail provider, or a null MX if this domain should not receive mail.\n\nSender policy (SPF)\nToo many void DNS lookups\n\nToo many DNS lo"
+  },
+  {
+    "file": "spf-plus-all-desktop.png",
+    "scene": "spf-plus-all",
+    "width": 1280,
+    "text": "Domains\n\nspf-plus.example.com\n\nSpf-plus-all\n\nBlocklist results for this sending domain.\n\nunknown\nEdit\nRemove\nCheck now\nDNS health\n\nChecked automatically every 30 minutes and when you choose Check now.\n\nChecked 23 minutes ago\n\nMail servers (MX)\nNo MX records\n\nNo MX records and there's no A or AAAA record either, so mail can't be delivered. Add MX records for your mail provider, or a null MX if this domain should not receive mail.\n\nSender policy (SPF)\nAllows any sender (+all)\n\nThis record uses 0 o"
+  },
+  {
+    "file": "spf-question-all-desktop.png",
+    "scene": "spf-question-all",
+    "width": 1280,
+    "text": "Domains\n\nspf-question.example.com\n\nSpf-question-all\n\nBlocklist results for this sending domain.\n\nunknown\nEdit\nRemove\nCheck now\nDNS health\n\nChecked automatically every 30 minutes and when you choose Check now.\n\nChecked 23 minutes ago\n\nMail servers (MX)\nNo MX records\n\nNo MX records and there's no A or AAAA record either, so mail can't be delivered. Add MX records for your mail provider, or a null MX if this domain should not receive mail.\n\nSender policy (SPF)\nSPF record found\n\nThis record uses 0 o"
+  },
+  {
+    "file": "spf-error-last-good-desktop.png",
+    "scene": "spf-error-last-good",
+    "width": 1280,
+    "text": "Domains\n\nspf-timeout.example.com\n\nSPF error last good\n\nBlocklist results for this sending domain.\n\nunknown\nEdit\nRemove\nCheck now\nDNS health\n\nChecked automatically every 30 minutes and when you choose Check now.\n\nChecked 24 minutes ago\n\nMail servers (MX)\nNo MX records\n\nNo MX records and there's no A or AAAA record either, so mail can't be delivered. Add MX records for your mail provider, or a null MX if this domain should not receive mail.\n\nSender policy (SPF)\nCouldn't check\n\nCouldn't check SPF ("
+  },
+  {
+    "file": "spf-stale-desktop.png",
+    "scene": "spf-stale",
+    "width": 1280,
+    "text": "Domains\n\nspf-stale.example.com\n\nSPF stale\n\nBlocklist results for this sending domain.\n\nunknown\nEdit\nRemove\nCheck now\nDNS health\n\nChecked automatically every 30 minutes and when you choose Check now.\n\nChecked 4 hours ago\n\nMail servers (MX)\nNo MX records\nStale\n\nNo MX records and there's no A or AAAA record either, so mail can't be delivered. Add MX records for your mail provider, or a null MX if this domain should not receive mail.\n\nSender policy (SPF)\nSPF record found\nStale\n\nThis record uses 0 of"
+  },
+  {
+    "file": "mx-invalid-mixed-null-desktop.png",
+    "scene": "mx-invalid-mixed-null",
+    "width": 1280,
+    "text": "Domains\n\nmx-mixed-null.example.com\n\nMX mixed null\n\nBlocklist results for this sending domain.\n\nunknown\nEdit\nRemove\nCheck now\nDNS health\n\nChecked automatically every 30 minutes and when you choose Check now.\n\nChecked 24 minutes ago\n\nMail servers (MX)\nInvalid MX records\n\nA null MX record is mixed with regular MX records. Remove the null MX to receive mail through your regular mail servers, or keep only the null MX with priority 0 if this domain accepts no mail.\n\nSender policy (SPF)\nSPF record foun"
+  },
+  {
+    "file": "mx-invalid-null-priority-desktop.png",
+    "scene": "mx-invalid-null-priority",
+    "width": 1280,
+    "text": "Domains\n\nmx-bad-null.example.com\n\nMX bad null\n\nBlocklist results for this sending domain.\n\nunknown\nEdit\nRemove\nCheck now\nDNS health\n\nChecked automatically every 30 minutes and when you choose Check now.\n\nChecked 24 minutes ago\n\nMail servers (MX)\nInvalid MX records\n\nA null MX must use priority 0 and be the only MX record. Remove the null MX to receive mail through your regular mail servers, or keep only the null MX with priority 0 if this domain accepts no mail.\n\nSender policy (SPF)\nSPF record fo"
+  },
+  {
+    "file": "before-parent-desktop.png",
+    "scene": "before-parent",
+    "width": 1280,
+    "text": "Domains\n\nbefore-parent.example.com\n\nBefore M5b\n\nBlocklist results for this sending domain.\n\nunknown\nEdit\nRemove\nCheck now\nDNS health\n\nChecked automatically every 30 minutes and when you choose Check now.\n\nChecked 24 minutes ago\n\nMail servers (MX)\nMail servers found\n\nMail to this domain goes to the lowest priority number first.\n\nHost\tPriority\nmx.before.example.com\t10\nSender policy (SPF)\nNo SPF record\n\nPublish a TXT record starting with v=spf1 so receivers know which servers may send for this doma"
+  },
+  {
+    "file": "dns-unrecognized-status-desktop.png",
+    "scene": "dns-unrecognized-status",
+    "width": 1280,
+    "text": "Domains\n\ndns-weird.example.com\n\nUnrecognized\n\nBlocklist results for this sending domain.\n\nunknown\nEdit\nRemove\nCheck now\nDNS health\n\nChecked automatically every 30 minutes and when you choose Check now.\n\nChecked 24 minutes ago\n\nMail servers (MX)\nThis DNS check result isn't recognized. Choose Check now to update it.\n\nThis DNS check result isn't recognized. Choose Check now to update it.\n\nSender policy (SPF)\nThis DNS check result isn't recognized. Choose Check now to update it.\n\nThis DNS check resu"
+  },
+  {
+    "file": "never-checked-mobile-390.png",
+    "scene": "never-checked",
+    "width": 390,
+    "text": "Domains\n\nnever-checked.example.com\n\nNever checked\n\nBlocklist results for this sending domain.\n\nunknown\nEdit\nRemove\nCheck now\nDNS health\n\nChecked automatically every 30 minutes and when you choose Check now.\n\nThe first check runs within 30 minutes, or choose Check now.\n\nLatest lookups\n\nThe newest lookup on each list. Hits and failures come first.\n\nNo checks yet."
+  },
+  {
+    "file": "spf-ok-mobile-390.png",
+    "scene": "spf-ok",
+    "width": 390,
+    "text": "Domains\n\nspf-ok.example.com\n\nSPF ok\n\nBlocklist results for this sending domain.\n\nunknown\nEdit\nRemove\nCheck now\nDNS health\n\nChecked automatically every 30 minutes and when you choose Check now.\n\nChecked 24 minutes ago\n\nMail servers (MX)\nMail servers found\n\nMail to this domain goes to the lowest priority number first.\n\nHost\n\nmx.spf-ok.example.com\n\nPriority\n\n10\n\nSender policy (SPF)\nSPF record found\n\nThis record uses 1 of 10 allowed DNS lookups in its chain.\n\nRecord\n\nv=spf1 include:send.spf-ok.examp"
+  },
+  {
+    "file": "spf-nested-include-mobile-390.png",
+    "scene": "spf-nested-include",
+    "width": 390,
+    "text": "Domains\n\nspf-nested.example.com\n\nSPF nested\n\nBlocklist results for this sending domain.\n\nunknown\nEdit\nRemove\nCheck now\nDNS health\n\nChecked automatically every 30 minutes and when you choose Check now.\n\nChecked 24 minutes ago\n\nMail servers (MX)\nNo MX records\n\nNo MX records and there's no A or AAAA record either, so mail can't be delivered. Add MX records for your mail provider, or a null MX if this domain should not receive mail.\n\nSender policy (SPF)\nSPF record found\n\nThis record uses 1 of 10 all"
+  },
+  {
+    "file": "spf-missing-mobile-390.png",
+    "scene": "spf-missing",
+    "width": 390,
+    "text": "Domains\n\nspf-missing.example.com\n\nSpf-missing\n\nBlocklist results for this sending domain.\n\nunknown\nEdit\nRemove\nCheck now\nDNS health\n\nChecked automatically every 30 minutes and when you choose Check now.\n\nChecked 24 minutes ago\n\nMail servers (MX)\nNo MX records\n\nNo MX records and there's no A or AAAA record either, so mail can't be delivered. Add MX records for your mail provider, or a null MX if this domain should not receive mail.\n\nSender policy (SPF)\nNo SPF record\n\nPublish a TXT record starting"
+  },
+  {
+    "file": "spf-multiple-mobile-390.png",
+    "scene": "spf-multiple",
+    "width": 390,
+    "text": "Domains\n\nspf-multi.example.com\n\nSpf-multiple\n\nBlocklist results for this sending domain.\n\nunknown\nEdit\nRemove\nCheck now\nDNS health\n\nChecked automatically every 30 minutes and when you choose Check now.\n\nChecked 24 minutes ago\n\nMail servers (MX)\nNo MX records\n\nNo MX records and there's no A or AAAA record either, so mail can't be delivered. Add MX records for your mail provider, or a null MX if this domain should not receive mail.\n\nSender policy (SPF)\nMore than one SPF record\n\nOnly one SPF TXT re"
+  },
+  {
+    "file": "spf-syntax-error-mobile-390.png",
+    "scene": "spf-syntax-error",
+    "width": 390,
+    "text": "Domains\n\nspf-syntax.example.com\n\nSpf-syntax-error\n\nBlocklist results for this sending domain.\n\nunknown\nEdit\nRemove\nCheck now\nDNS health\n\nChecked automatically every 30 minutes and when you choose Check now.\n\nChecked 24 minutes ago\n\nMail servers (MX)\nNo MX records\n\nNo MX records and there's no A or AAAA record either, so mail can't be delivered. Add MX records for your mail provider, or a null MX if this domain should not receive mail.\n\nSender policy (SPF)\nSPF syntax error\n\nFix unknown mechanisms"
+  },
+  {
+    "file": "spf-too-many-lookups-mobile-390.png",
+    "scene": "spf-too-many-lookups",
+    "width": 390,
+    "text": "Domains\n\nspf-eleven.example.com\n\nSpf-too-many-lookups\n\nBlocklist results for this sending domain.\n\nunknown\nEdit\nRemove\nCheck now\nDNS health\n\nChecked automatically every 30 minutes and when you choose Check now.\n\nChecked 24 minutes ago\n\nMail servers (MX)\nNo MX records\n\nNo MX records and there's no A or AAAA record either, so mail can't be delivered. Add MX records for your mail provider, or a null MX if this domain should not receive mail.\n\nSender policy (SPF)\nToo many DNS lookups\n\nSPF allows at "
+  },
+  {
+    "file": "spf-void-lookups-mobile-390.png",
+    "scene": "spf-void-lookups",
+    "width": 390,
+    "text": "Domains\n\nspf-void.example.com\n\nSpf-void-lookups\n\nBlocklist results for this sending domain.\n\nunknown\nEdit\nRemove\nCheck now\nDNS health\n\nChecked automatically every 30 minutes and when you choose Check now.\n\nChecked 24 minutes ago\n\nMail servers (MX)\nNo MX records\n\nNo MX records and there's no A or AAAA record either, so mail can't be delivered. Add MX records for your mail provider, or a null MX if this domain should not receive mail.\n\nSender policy (SPF)\nToo many void DNS lookups\n\nToo many DNS lo"
+  },
+  {
+    "file": "spf-plus-all-mobile-390.png",
+    "scene": "spf-plus-all",
+    "width": 390,
+    "text": "Domains\n\nspf-plus.example.com\n\nSpf-plus-all\n\nBlocklist results for this sending domain.\n\nunknown\nEdit\nRemove\nCheck now\nDNS health\n\nChecked automatically every 30 minutes and when you choose Check now.\n\nChecked 24 minutes ago\n\nMail servers (MX)\nNo MX records\n\nNo MX records and there's no A or AAAA record either, so mail can't be delivered. Add MX records for your mail provider, or a null MX if this domain should not receive mail.\n\nSender policy (SPF)\nAllows any sender (+all)\n\nThis record uses 0 o"
+  },
+  {
+    "file": "spf-question-all-mobile-390.png",
+    "scene": "spf-question-all",
+    "width": 390,
+    "text": "Domains\n\nspf-question.example.com\n\nSpf-question-all\n\nBlocklist results for this sending domain.\n\nunknown\nEdit\nRemove\nCheck now\nDNS health\n\nChecked automatically every 30 minutes and when you choose Check now.\n\nChecked 24 minutes ago\n\nMail servers (MX)\nNo MX records\n\nNo MX records and there's no A or AAAA record either, so mail can't be delivered. Add MX records for your mail provider, or a null MX if this domain should not receive mail.\n\nSender policy (SPF)\nSPF record found\n\nThis record uses 0 o"
+  },
+  {
+    "file": "spf-error-last-good-mobile-390.png",
+    "scene": "spf-error-last-good",
+    "width": 390,
+    "text": "Domains\n\nspf-timeout.example.com\n\nSPF error last good\n\nBlocklist results for this sending domain.\n\nunknown\nEdit\nRemove\nCheck now\nDNS health\n\nChecked automatically every 30 minutes and when you choose Check now.\n\nChecked 24 minutes ago\n\nMail servers (MX)\nNo MX records\n\nNo MX records and there's no A or AAAA record either, so mail can't be delivered. Add MX records for your mail provider, or a null MX if this domain should not receive mail.\n\nSender policy (SPF)\nCouldn't check\n\nCouldn't check SPF ("
+  },
+  {
+    "file": "spf-stale-mobile-390.png",
+    "scene": "spf-stale",
+    "width": 390,
+    "text": "Domains\n\nspf-stale.example.com\n\nSPF stale\n\nBlocklist results for this sending domain.\n\nunknown\nEdit\nRemove\nCheck now\nDNS health\n\nChecked automatically every 30 minutes and when you choose Check now.\n\nChecked 4 hours ago\n\nMail servers (MX)\nNo MX records\nStale\n\nNo MX records and there's no A or AAAA record either, so mail can't be delivered. Add MX records for your mail provider, or a null MX if this domain should not receive mail.\n\nSender policy (SPF)\nSPF record found\nStale\n\nThis record uses 0 of"
+  },
+  {
+    "file": "mx-invalid-mixed-null-mobile-390.png",
+    "scene": "mx-invalid-mixed-null",
+    "width": 390,
+    "text": "Domains\n\nmx-mixed-null.example.com\n\nMX mixed null\n\nBlocklist results for this sending domain.\n\nunknown\nEdit\nRemove\nCheck now\nDNS health\n\nChecked automatically every 30 minutes and when you choose Check now.\n\nChecked 24 minutes ago\n\nMail servers (MX)\nInvalid MX records\n\nA null MX record is mixed with regular MX records. Remove the null MX to receive mail through your regular mail servers, or keep only the null MX with priority 0 if this domain accepts no mail.\n\nSender policy (SPF)\nSPF record foun"
+  },
+  {
+    "file": "mx-invalid-null-priority-mobile-390.png",
+    "scene": "mx-invalid-null-priority",
+    "width": 390,
+    "text": "Domains\n\nmx-bad-null.example.com\n\nMX bad null\n\nBlocklist results for this sending domain.\n\nunknown\nEdit\nRemove\nCheck now\nDNS health\n\nChecked automatically every 30 minutes and when you choose Check now.\n\nChecked 24 minutes ago\n\nMail servers (MX)\nInvalid MX records\n\nA null MX must use priority 0 and be the only MX record. Remove the null MX to receive mail through your regular mail servers, or keep only the null MX with priority 0 if this domain accepts no mail.\n\nSender policy (SPF)\nSPF record fo"
+  },
+  {
+    "file": "before-parent-mobile-390.png",
+    "scene": "before-parent",
+    "width": 390,
+    "text": "Domains\n\nbefore-parent.example.com\n\nBefore M5b\n\nBlocklist results for this sending domain.\n\nunknown\nEdit\nRemove\nCheck now\nDNS health\n\nChecked automatically every 30 minutes and when you choose Check now.\n\nChecked 24 minutes ago\n\nMail servers (MX)\nMail servers found\n\nMail to this domain goes to the lowest priority number first.\n\nHost\n\nmx.before.example.com\n\nPriority\n\n10\n\nSender policy (SPF)\nNo SPF record\n\nPublish a TXT record starting with v=spf1 so receivers know which servers may send for this "
+  },
+  {
+    "file": "dns-unrecognized-status-mobile-390.png",
+    "scene": "dns-unrecognized-status",
+    "width": 390,
+    "text": "Domains\n\ndns-weird.example.com\n\nUnrecognized\n\nBlocklist results for this sending domain.\n\nunknown\nEdit\nRemove\nCheck now\nDNS health\n\nChecked automatically every 30 minutes and when you choose Check now.\n\nChecked 24 minutes ago\n\nMail servers (MX)\nThis DNS check result isn't recognized. Choose Check now to update it.\n\nThis DNS check result isn't recognized. Choose Check now to update it.\n\nSender policy (SPF)\nThis DNS check result isn't recognized. Choose Check now to update it.\n\nThis DNS check resu"
+  }
+]

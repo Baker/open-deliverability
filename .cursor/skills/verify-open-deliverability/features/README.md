@@ -53,7 +53,7 @@ Each feature file starts with an H1 title and one paragraph describing the user-
 - [Seed list](./seed-list.md) covers the four trigger addresses, the empty panel, the CSV download, and rotation.
 - [Register](./register.md) covers creating an account, the four trigger addresses that account receives, and the refusal of a later signup on the admin blocklist page.
 - [Check now and listing history](./check-now.md) covers Check now, a listed Spamhaus ZEN result, and a listing that stays open after a later check.
-- [Domain DNS health (MX)](./domain-dns-health.md) covers the DNS health section on a domain monitor and Check now persistence.
+- [Domain DNS health (MX and SPF)](./domain-dns-health.md) covers MX and SPF on a domain monitor, last-good results, stale labels, and Check now polling.
 - [IP reverse DNS (PTR / FCrDNS)](./ip-reverse-dns.md) covers the Reverse DNS section on an IP monitor and Check now persistence.
 - [Group membership](./group-membership.md) covers adding a saved IP to a group, removing it, saving groups from the monitor Edit dialog, the list count, and attaching imported addresses.
 - [Seed tests](./seed-tests.md) covers the empty seed-test list and the link to the seed list.

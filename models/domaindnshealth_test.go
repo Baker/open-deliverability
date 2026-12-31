@@ -85,6 +85,20 @@ func TestDNSHealthViewFromIncludesFallbackFamilies(t *testing.T) {
 	}
 }
 
+func TestDNSHealthViewFromMarksStale(t *testing.T) {
+	old := time.Now().Add(-2 * time.Hour)
+	row := &models.DomainDNSHealth{
+		CheckedAt: old,
+		Checks: db.NewJSON(models.DNSHealthChecks{
+			SPF: models.DNSHealthSPF{Status: models.SPFStatusOK, Record: "v=spf1 -all"},
+		}),
+	}
+	view := models.DNSHealthViewFrom(row)
+	if view == nil || !view.Stale {
+		t.Fatalf("stale = %v", view)
+	}
+}
+
 func TestDNSHealthViewFromOmitsSPFResolverErrors(t *testing.T) {
 	row := &models.DomainDNSHealth{
 		Checks: db.NewJSON(models.DNSHealthChecks{
@@ -137,6 +151,99 @@ func TestMergeDNSHealthKeepsLastGoodOnSPFError(t *testing.T) {
 	}
 	if got.SPF.LastGoodAt == nil || !got.SPF.LastGoodAt.Equal(prevAt) {
 		t.Fatalf("last good at = %v", got.SPF.LastGoodAt)
+	}
+}
+
+func TestDNSHealthViewFromDefaultsEmptySPFStatus(t *testing.T) {
+	row := &models.DomainDNSHealth{
+		Checks: db.NewJSON(models.DNSHealthChecks{
+			SPF: models.DNSHealthSPF{},
+		}),
+	}
+	view := models.DNSHealthViewFrom(row)
+	if view.Checks.SPF.Status != models.SPFStatusNone {
+		t.Fatalf("status = %q", view.Checks.SPF.Status)
+	}
+}
+
+func TestDNSHealthViewFromIncludesSPFWarnings(t *testing.T) {
+	row := &models.DomainDNSHealth{
+		Checks: db.NewJSON(models.DNSHealthChecks{
+			SPF: models.DNSHealthSPF{
+				Status:   models.SPFStatusOK,
+				Record:   "v=spf1 +all",
+				Warnings: []string{models.SPFWarnPlusAll, "internal-only"},
+			},
+		}),
+	}
+	view := models.DNSHealthViewFrom(row)
+	if len(view.Checks.SPF.Warnings) != 1 || view.Checks.SPF.Warnings[0] != models.SPFWarnPlusAll {
+		t.Fatalf("warnings = %#v", view.Checks.SPF.Warnings)
+	}
+}
+
+func TestMergeDNSHealthKeepsPriorLastGoodOnRepeatedSPFError(t *testing.T) {
+	prevAt := time.Date(2025, 2, 1, 0, 0, 0, 0, time.UTC)
+	prevSnap := &models.DNSHealthSPFSnap{Status: models.SPFStatusOK, Record: "v=spf1 -all"}
+	prev := models.DNSHealthChecks{
+		SPF: models.DNSHealthSPF{
+			Status:     models.SPFStatusError,
+			LastGood:   prevSnap,
+			LastGoodAt: &prevAt,
+		},
+	}
+	next := models.DNSHealthChecks{SPF: models.DNSHealthSPF{Status: models.SPFStatusError}}
+	got := models.MergeDNSHealthChecks(prev, prevAt, next)
+	if got.SPF.LastGood != prevSnap || got.SPF.LastGoodAt != &prevAt {
+		t.Fatalf("last good = %#v at %v", got.SPF.LastGood, got.SPF.LastGoodAt)
+	}
+}
+
+func TestDNSHealthViewFromIncludesSPFVoidAndLookupCounts(t *testing.T) {
+	row := &models.DomainDNSHealth{
+		Checks: db.NewJSON(models.DNSHealthChecks{
+			SPF: models.DNSHealthSPF{
+				Status:      models.SPFStatusOK,
+				LookupCount: 4,
+				VoidCount:   1,
+			},
+		}),
+	}
+	view := models.DNSHealthViewFrom(row)
+	if view.Checks.SPF.LookupCount != 4 || view.Checks.SPF.VoidCount != 1 {
+		t.Fatalf("counts = %d void=%d", view.Checks.SPF.LookupCount, view.Checks.SPF.VoidCount)
+	}
+}
+
+func TestMergeDNSHealthKeepsPriorLastGoodOnRepeatedMXError(t *testing.T) {
+	prevAt := time.Date(2025, 4, 1, 0, 0, 0, 0, time.UTC)
+	prevSnap := &models.DNSHealthMXSnap{Status: models.MXStatusOK}
+	prev := models.DNSHealthChecks{
+		MX: models.DNSHealthMX{
+			Status:     models.MXStatusError,
+			LastGood:   prevSnap,
+			LastGoodAt: &prevAt,
+		},
+	}
+	next := models.DNSHealthChecks{MX: models.DNSHealthMX{Status: models.MXStatusError}}
+	got := models.MergeDNSHealthChecks(prev, prevAt, next)
+	if got.MX.LastGood != prevSnap {
+		t.Fatalf("last good = %#v", got.MX.LastGood)
+	}
+}
+
+func TestMergeDNSHealthKeepsLastGoodOnMXError(t *testing.T) {
+	prevAt := time.Date(2025, 3, 1, 0, 0, 0, 0, time.UTC)
+	prev := models.DNSHealthChecks{
+		MX: models.DNSHealthMX{
+			Status:  models.MXStatusOK,
+			Records: []models.DNSHealthMXHost{{Host: "mx.example.com", Priority: 10}},
+		},
+	}
+	next := models.DNSHealthChecks{MX: models.DNSHealthMX{Status: models.MXStatusError}}
+	got := models.MergeDNSHealthChecks(prev, prevAt, next)
+	if got.MX.LastGood == nil || got.MX.LastGood.Status != models.MXStatusOK {
+		t.Fatalf("last good = %#v", got.MX.LastGood)
 	}
 }
 

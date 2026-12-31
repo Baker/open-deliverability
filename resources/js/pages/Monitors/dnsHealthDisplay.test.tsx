@@ -40,7 +40,7 @@ describe('dns health display blocks', () => {
             />,
         );
         expect(nested).toContain('child.example');
-        expect(nested).toContain('lookups here');
+        expect(nested).toContain('lookup here');
         expect(nested).toContain('Problem at this hop');
 
         const lastGood = renderToStaticMarkup(
@@ -109,5 +109,47 @@ describe('dns health display blocks', () => {
 
         const unknown = renderToStaticMarkup(<SpfCheckBlock spf={{ status: 'mystery' }} />);
         expect(unknown).toContain('isn&#x27;t recognized');
+
+        const err = renderToStaticMarkup(<SpfCheckBlock spf={{ status: 'error' }} />);
+        expect(err).toContain('check SPF');
+
+        const lookups = renderToStaticMarkup(
+            <SpfCheckBlock spf={{ status: 'ok', record: 'v=spf1 ~all', lookup_count: 4 }} />,
+        );
+        expect(lookups).toContain('4 of 10 allowed DNS lookups');
+    });
+
+    it('covers mx nxdomain, aaaa-only fallback, and spf warning lines', () => {
+        const nx = renderToStaticMarkup(<MxCheckBlock mx={{ status: 'none', reason: 'nxdomain' }} />);
+        expect(nx).toContain("doesn&#x27;t exist in DNS");
+
+        const aaaaOnly = renderToStaticMarkup(
+            <MxCheckBlock
+                mx={{
+                    status: 'none',
+                    reason: 'nodata',
+                    fallback: {
+                        a: { state: 'absent' },
+                        aaaa: { state: 'present', addrs: ['2001:db8::1'] },
+                    },
+                }}
+            />,
+        );
+        expect(aaaaOnly).toContain('AAAA record');
+
+        const plus = renderToStaticMarkup(
+            <SpfCheckBlock spf={{ status: 'ok', record: 'v=spf1 +all', warnings: ['plus_all'] }} />,
+        );
+        expect(plus).toContain('lets anyone send');
+
+        const noAll = renderToStaticMarkup(
+            <SpfCheckBlock spf={{ status: 'ok', record: 'v=spf1 ip4:203.0.113.0/24', warnings: ['no_all'] }} />,
+        );
+        expect(noAll).toContain('neutral');
+
+        const permUnknown = renderToStaticMarkup(
+            <SpfCheckBlock spf={{ status: 'permerror', reason: 'future_reason', record: 'v=spf1 -all' }} />,
+        );
+        expect(permUnknown).toContain('isn&#x27;t recognized');
     });
 });

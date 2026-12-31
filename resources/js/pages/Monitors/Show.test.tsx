@@ -295,6 +295,17 @@ describe('dns health', () => {
         expect(html).toContain('The first check runs within 30 minutes, or choose Check now.');
     });
 
+    it('shows checked time in the dns health header', () => {
+        const html = domainPage(
+            domainHealth({
+                mx: { status: 'ok', records: [{ host: 'mx.example.com', priority: 10 }] },
+                spf: { status: 'ok', record: 'v=spf1 -all' },
+            }),
+        );
+        expect(html).toContain('Checked');
+        expect(html).toContain('Sender policy (SPF)');
+    });
+
     it('shows stale label when dns health is stale', () => {
         const html = domainPage({
             checked_at: '2020-01-01T00:00:00.000Z',
