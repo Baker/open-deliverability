@@ -74,3 +74,25 @@ func TestSyncListingAlertDeliveryForScopeSuppressedUpdatesExistingRow(t *testing
 		t.Fatal(err)
 	}
 }
+
+func TestUpdateListingAlertDeliveryStateNoOpWhenUnchanged(t *testing.T) {
+	client := tests.New(t)
+	ctx := client.Context()
+	team := client.Create(factories.Team)
+	ip := models.MonitoredIP{TeamID: team.ID, Kind: "ipv4", Address: "203.0.113.213", LastStatus: "listed"}
+	if err := model.Create(ctx, &ip); err != nil {
+		t.Fatal(err)
+	}
+	client.Seed("blocklists")
+	zen, err := model.Query[models.Blocklist]().WhereEq("zone", "zen.spamhaus.org").WhereEq("kind", "ipv4").First(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	now := date.Now(ctx)
+	if err := actions.UpsertListingAlertDeliveryForTest(ctx, ip.MorphName(), ip.ID, zen.ID, models.ListingAlertStateListed, now); err != nil {
+		t.Fatal(err)
+	}
+	if err := actions.UpdateListingAlertDeliveryStateForTest(ctx, ip.MorphName(), ip.ID, zen.ID, models.ListingAlertStateListed); err != nil {
+		t.Fatal(err)
+	}
+}
