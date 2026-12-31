@@ -21,6 +21,7 @@ type recordDNSStub struct {
 	replies      map[string]dnsReply
 	delay        time.Duration
 	truncateKeys map[string]bool
+	truncateAll  bool
 }
 
 type dnsReply struct {
@@ -68,7 +69,7 @@ func (s *recordDNSStub) serveDNS(w dns.ResponseWriter, req *dns.Msg) {
 	}
 	m.Rcode = reply.rcode
 	m.Answer = reply.answers
-	if truncate && w.RemoteAddr().Network() == "udp" {
+	if truncate && (s.truncateAll || w.RemoteAddr().Network() == "udp") {
 		m.Truncate(512)
 	}
 	_ = w.WriteMsg(m)
@@ -405,7 +406,7 @@ func TestForwardConfirmedReverseDNSSkippedAddresses(t *testing.T) {
 			ptr: map[string]PTRAnswer{addr.String(): {lookupMeta: lookupMeta{Outcome: OutcomeOK}, Names: []string{"x.example."}}},
 		}
 		got := ForwardConfirmedReverseDNS(ctx, script, addr)
-		if got.Status != FCrDNSSkipped {
+		if got.Status != FCrDNSSkipped || got.SkipKind == "" {
 			t.Fatalf("%s = %+v", s, got)
 		}
 		if script.called != 0 {
@@ -638,8 +639,8 @@ func TestFCrDNSPTRForwardLookupCap(t *testing.T) {
 	if len(got.Forwards) != MaxFCrDNSPTRForwardLookups {
 		t.Fatalf("forwards = %d want %d", len(got.Forwards), MaxFCrDNSPTRForwardLookups)
 	}
-	if got.Status != FCrDNSMismatch {
-		t.Fatalf("status = %v", got.Status)
+	if got.Status != FCrDNSError || !got.Truncated || got.ErrReason != fcrdnsTruncatedReason {
+		t.Fatalf("status = %+v", got)
 	}
 }
 
@@ -648,12 +649,12 @@ func TestFCrDNSResultJSONShape(t *testing.T) {
 		Status:      FCrDNSError,
 		FailedStage: "forward",
 		Err:         context.DeadlineExceeded,
-		ErrReason:   context.DeadlineExceeded.Error(),
+		ErrReason:   plainDNSReason(context.DeadlineExceeded),
 		Forwards: []FCrDNSForwardLookup{{
 			Name:      "mail.example.",
 			Outcome:   OutcomeTimeout,
 			Err:       context.DeadlineExceeded,
-			ErrReason: context.DeadlineExceeded.Error(),
+			ErrReason: plainDNSReason(context.DeadlineExceeded),
 		}},
 	}
 	raw, err := json.Marshal(result)
@@ -671,12 +672,27 @@ func TestFCrDNSResultJSONShape(t *testing.T) {
 	if _, ok := decoded["Err"]; ok {
 		t.Fatalf("unexpected Err key: %v", decoded)
 	}
-	if decoded["error"] != context.DeadlineExceeded.Error() {
+	if decoded["error"] != "DNS lookup timed out" {
 		t.Fatalf("error = %v", decoded["error"])
 	}
 	fwd := decoded["forwards"].([]any)[0].(map[string]any)
-	if fwd["error"] != context.DeadlineExceeded.Error() {
+	if fwd["error"] != "DNS lookup timed out" {
 		t.Fatalf("forward error = %v", fwd["error"])
+	}
+}
+
+func TestExchangeRecordFailoverKeepsLastServerError(t *testing.T) {
+	zone := "lasterr.example."
+	msg := new(dns.Msg)
+	msg.SetQuestion(zone, dns.TypeA)
+	msg.SetEdns0(ednsUDPSize, false)
+
+	_, err := exchangeRecordWithServers(context.Background(), msg, []string{"127.0.0.1:1", "127.0.0.1:2"})
+	if err == nil {
+		t.Fatal("expected error")
+	}
+	if !strings.Contains(err.Error(), "127.0.0.1:2") {
+		t.Fatalf("want last server in error, got %v", err)
 	}
 }
 

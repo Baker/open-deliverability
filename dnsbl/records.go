@@ -47,14 +47,6 @@ type lookupMeta struct {
 	ErrReason string  `json:"error,omitempty"`
 }
 
-func lookupMetaFrom(outcome Outcome, err error) lookupMeta {
-	m := lookupMeta{Outcome: outcome, Err: err}
-	if err != nil {
-		m.ErrReason = err.Error()
-	}
-	return m
-}
-
 func (m lookupMeta) IsOK() bool       { return m.Outcome.IsOK() }
 func (m lookupMeta) IsNXDomain() bool { return m.Outcome.IsNXDomain() }
 func (m lookupMeta) IsNoData() bool   { return m.Outcome.IsNoData() }
@@ -260,15 +252,19 @@ type FCrDNSResult struct {
 	Forwards    []FCrDNSForwardLookup `json:"forwards,omitempty"`
 	Confirmed   string                `json:"confirmed,omitempty"`
 	FailedStage string                `json:"failed_stage,omitempty"`
+	SkipKind    string                `json:"skip_kind,omitempty"`
+	Truncated   bool                  `json:"truncated,omitempty"`
 	Err         error                 `json:"-"`
 	ErrReason   string                `json:"error,omitempty"`
 }
 
+const fcrdnsTruncatedReason = "only the first 10 PTR names were checked"
+
 // ForwardConfirmedReverseDNS looks up PTR for addr and checks that a returned name resolves back to addr.
 func ForwardConfirmedReverseDNS(ctx context.Context, lookup RecordLookup, addr netip.Addr) FCrDNSResult {
 	addr = addr.Unmap()
-	if skipFCrDNS(addr) {
-		return FCrDNSResult{Status: FCrDNSSkipped}
+	if kind, skip := fcrdnsSkipKind(addr); skip {
+		return FCrDNSResult{Status: FCrDNSSkipped, SkipKind: kind}
 	}
 	ptr := lookup.LookupPTR(ctx, addr)
 	if ptrOutcomeFailed(ptr) {
@@ -277,7 +273,7 @@ func ForwardConfirmedReverseDNS(ctx context.Context, lookup RecordLookup, addr n
 			Names:       ptr.Names,
 			FailedStage: "ptr",
 			Err:         ptr.Err,
-			ErrReason:   ptr.ErrReason,
+			ErrReason:   plainDNSReason(ptr.Err),
 		}
 	}
 	if ptr.IsNXDomain() || ptr.IsNoData() || len(ptr.Names) == 0 {
@@ -287,6 +283,7 @@ func ForwardConfirmedReverseDNS(ctx context.Context, lookup RecordLookup, addr n
 	var forwards []FCrDNSForwardLookup
 	var confirmed string
 	var anyLookupError bool
+	truncated := len(names) > MaxFCrDNSPTRForwardLookups
 	limit := len(names)
 	if limit > MaxFCrDNSPTRForwardLookups {
 		limit = MaxFCrDNSPTRForwardLookups
@@ -302,17 +299,31 @@ func ForwardConfirmedReverseDNS(ctx context.Context, lookup RecordLookup, addr n
 		}
 	}
 	if confirmed != "" {
-		return FCrDNSResult{Status: FCrDNSForwardConfirmed, Names: names, Forwards: forwards, Confirmed: confirmed}
+		return FCrDNSResult{Status: FCrDNSForwardConfirmed, Names: names, Forwards: forwards, Confirmed: confirmed, Truncated: truncated}
 	}
 	if anyLookupError {
 		err := firstForwardError(forwards)
+		reason := plainDNSReason(err)
+		if truncated && reason == "" {
+			reason = fcrdnsTruncatedReason
+		}
 		return FCrDNSResult{
 			Status:      FCrDNSError,
 			Names:       names,
 			Forwards:    forwards,
 			FailedStage: "forward",
+			Truncated:   truncated,
 			Err:         err,
-			ErrReason:   errReason(err),
+			ErrReason:   reason,
+		}
+	}
+	if truncated {
+		return FCrDNSResult{
+			Status:    FCrDNSError,
+			Names:     names,
+			Forwards:  forwards,
+			Truncated: true,
+			ErrReason: fcrdnsTruncatedReason,
 		}
 	}
 	return FCrDNSResult{Status: FCrDNSMismatch, Names: names, Forwards: forwards}
@@ -341,13 +352,6 @@ func forwardLookup(ctx context.Context, lookup RecordLookup, addr netip.Addr, na
 	}
 }
 
-func errReason(err error) string {
-	if err == nil {
-		return ""
-	}
-	return err.Error()
-}
-
 func forwardOutcomeFailed(fwd FCrDNSForwardLookup) bool {
 	return fwd.IsTimeout() || fwd.Outcome == OutcomeError
 }
@@ -367,17 +371,26 @@ func firstForwardError(forwards []FCrDNSForwardLookup) error {
 	return nil
 }
 
-func skipFCrDNS(addr netip.Addr) bool {
+func fcrdnsSkipKind(addr netip.Addr) (kind string, skip bool) {
 	if !addr.IsValid() || addr.IsUnspecified() {
-		return true
+		return "unspecified", true
 	}
-	if addr.IsPrivate() || addr.IsLoopback() || addr.IsLinkLocalUnicast() || addr.IsMulticast() {
-		return true
+	if addr.IsLoopback() {
+		return "loopback", true
+	}
+	if addr.IsLinkLocalUnicast() {
+		return "link-local", true
+	}
+	if addr.IsMulticast() {
+		return "multicast", true
+	}
+	if addr.IsPrivate() {
+		return "private", true
 	}
 	if addr.Is4() && isCGNAT(addr) {
-		return true
+		return "cgnat", true
 	}
-	return false
+	return "", false
 }
 
 func isCGNAT(addr netip.Addr) bool {
