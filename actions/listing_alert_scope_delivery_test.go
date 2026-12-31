@@ -14,6 +14,21 @@ import (
 	"app/tests"
 )
 
+func TestSyncListingAlertDeliveryForScopeSuppressedEmpty(t *testing.T) {
+	client := tests.New(t)
+	if err := actions.SyncListingAlertDeliveryForScopeSuppressedForTest(client.Context(), nil); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestUpsertListingAlertDeliveryIgnoresUnknownState(t *testing.T) {
+	client := tests.New(t)
+	ctx := client.Context()
+	if err := actions.UpsertListingAlertDeliveryForTest(ctx, "monitored_ip", 1, 1, models.ListingAlertStateUnknown, date.Now(ctx)); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func TestUpdateListingAlertDeliveryStateIgnoresUnknownAndMissingRow(t *testing.T) {
 	client := tests.New(t)
 	ctx := client.Context()
@@ -94,5 +109,41 @@ func TestUpdateListingAlertDeliveryStateNoOpWhenUnchanged(t *testing.T) {
 	}
 	if err := actions.UpdateListingAlertDeliveryStateForTest(ctx, ip.MorphName(), ip.ID, zen.ID, models.ListingAlertStateListed); err != nil {
 		t.Fatal(err)
+	}
+}
+
+func TestUpsertListingAlertDeliveryUpdatesExistingRow(t *testing.T) {
+	client := tests.New(t)
+	ctx := client.Context()
+	team := client.Create(factories.Team)
+	ip := models.MonitoredIP{TeamID: team.ID, Kind: "ipv4", Address: "203.0.113.214", LastStatus: "listed"}
+	if err := model.Create(ctx, &ip); err != nil {
+		t.Fatal(err)
+	}
+	client.Seed("blocklists")
+	zen, err := model.Query[models.Blocklist]().WhereEq("zone", "zen.spamhaus.org").WhereEq("kind", "ipv4").First(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t0 := date.Now(ctx)
+	if err := actions.UpsertListingAlertDeliveryForTest(ctx, ip.MorphName(), ip.ID, zen.ID, models.ListingAlertStateListed, t0); err != nil {
+		t.Fatal(err)
+	}
+	t1 := t0.Add(time.Hour)
+	if err := actions.UpsertListingAlertDeliveryForTest(ctx, ip.MorphName(), ip.ID, zen.ID, models.ListingAlertStateClear, t1); err != nil {
+		t.Fatal(err)
+	}
+	delivery, err := model.Query[models.ListingAlertDelivery]().
+		WhereEq("target_id", ip.ID).
+		WhereEq("blocklist_id", zen.ID).
+		First(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if delivery.LastState != models.ListingAlertStateClear {
+		t.Fatalf("LastState = %q, want clear", delivery.LastState)
+	}
+	if delivery.DeliveredAt.Sub(t1) > time.Second || t1.Sub(delivery.DeliveredAt) > time.Second {
+		t.Fatalf("DeliveredAt = %v, want ~%v", delivery.DeliveredAt, t1)
 	}
 }
