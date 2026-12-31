@@ -693,8 +693,8 @@ func TestListingAlertScopeTeamIsolationEmailsAndSettings(t *testing.T) {
 
 	signedIn := client.ActingAs(&userA)
 	signedIn.Post("/settings", url.Values{
-		"listing_alert_emails":                 {"true"},
-		"listing_alert_scope":                  {models.ListingAlertScopeSelected},
+		"listing_alert_emails":                  {"true"},
+		"listing_alert_scope":                   {models.ListingAlertScopeSelected},
 		"listing_alert_scope_monitored_ip_id[]": {itoa(ipB.ID)},
 	}).AssertNotFound()
 	_ = userB
@@ -748,9 +748,9 @@ func TestSettingsListingAlertScopeSave(t *testing.T) {
 	}
 	signedIn := client.ActingAs(&user)
 	signedIn.Post("/settings", url.Values{
-		"listing_alert_emails":                    {"true"},
-		"listing_alert_scope":                     {models.ListingAlertScopeSelected},
-		"listing_alert_scope_group_id[]":          {itoa(group.ID)},
+		"listing_alert_emails":                  {"true"},
+		"listing_alert_scope":                   {models.ListingAlertScopeSelected},
+		"listing_alert_scope_group_id[]":        {itoa(group.ID)},
 		"listing_alert_scope_monitored_ip_id[]": {itoa(ip.ID)},
 	}).AssertRedirect("/settings")
 	client.AssertDatabaseHas("listing_alert_scope_groups", db.Values{"team_id": team.ID, "group_id": group.ID})

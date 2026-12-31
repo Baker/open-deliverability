@@ -3,8 +3,8 @@ package actions
 import (
 	"context"
 
-	"go.laravel.com/db"
 	"app/models"
+	"go.laravel.com/db"
 )
 
 type listingAlertScope struct {

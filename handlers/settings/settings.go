@@ -80,15 +80,15 @@ func Show(r *web.Request) *web.Response {
 	}
 
 	return inertia.Render("Settings/Show", inertia.Props{
-		"listing_alert_emails":                    team.ListingAlertEmails,
-		"listing_alert_scope":                     team.ListingAlertScope,
-		"listing_alert_scope_group_ids":           groupIDs,
-		"listing_alert_scope_monitored_ip_ids":    ipIDs,
+		"listing_alert_emails":                     team.ListingAlertEmails,
+		"listing_alert_scope":                      team.ListingAlertScope,
+		"listing_alert_scope_group_ids":            groupIDs,
+		"listing_alert_scope_monitored_ip_ids":     ipIDs,
 		"listing_alert_scope_monitored_domain_ids": domainIDs,
-		"groups":                                  scopeGroups,
-		"monitored_ips":                           scopeIPs,
-		"monitored_domains":                       scopeDomains,
-		"can_manage":                              models.CurrentUser(r).CanRotateSeedAddresses(),
+		"groups":            scopeGroups,
+		"monitored_ips":     scopeIPs,
+		"monitored_domains": scopeDomains,
+		"can_manage":        models.CurrentUser(r).CanRotateSeedAddresses(),
 	})
 }
 
