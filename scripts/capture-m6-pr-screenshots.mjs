@@ -85,10 +85,10 @@ async function capture(page, filename) {
 
 // Seed monitor + group for selected mode
 sqlite(
-    "insert into monitored_ips (team_id, label, address, kind, last_status, created_at, updated_at) values ((select current_team_id from users where email = 'user@example.com'), 'edge', '203.0.113.99', 'ipv4', 'unknown', datetime('now'), datetime('now'));"
+    "insert into monitored_ips (team_id, label, address, kind, last_status, created_at, updated_at) values ((select current_team_id from users where email = 'user@example.com'), 'edge', '203.0.113.99', 'ipv4', 'unknown', datetime('now'), datetime('now'));",
 );
 sqlite(
-    "insert into groups (team_id, name, created_at, updated_at) values ((select current_team_id from users where email = 'user@example.com'), 'pool', datetime('now'), datetime('now'));"
+    "insert into groups (team_id, name, created_at, updated_at) values ((select current_team_id from users where email = 'user@example.com'), 'pool', datetime('now'), datetime('now'));",
 );
 
 // Selected with picks (check IP + save via form state - use checkboxes on reload after POST)
@@ -103,7 +103,12 @@ sqlite(
     await gotoSettings(page, baseURL);
     await page.getByRole('radio', { name: /Only these monitors/ }).check();
     await page.locator('input[name="listing_alert_scope_monitored_ip_id[]"]').first().check();
-    await page.locator('fieldset legend:text-is("Groups")').locator('..').locator('input[type=checkbox]').first().check();
+    await page
+        .locator('fieldset legend:text-is("Groups")')
+        .locator('..')
+        .locator('input[type=checkbox]')
+        .first()
+        .check();
     await capture(page, 'settings-scope-selected-desktop.png');
     await ctx.close();
 
@@ -117,7 +122,12 @@ sqlite(
     await gotoSettings(mpage, baseURL);
     await mpage.getByRole('radio', { name: /Only these monitors/ }).check();
     await mpage.locator('input[name="listing_alert_scope_monitored_ip_id[]"]').first().check();
-    await mpage.locator('fieldset legend:text-is("Groups")').locator('..').locator('input[type=checkbox]').first().check();
+    await mpage
+        .locator('fieldset legend:text-is("Groups")')
+        .locator('..')
+        .locator('input[type=checkbox]')
+        .first()
+        .check();
     await capture(mpage, 'settings-scope-selected-mobile.png');
     await mobile.close();
 }
@@ -130,6 +140,7 @@ sqlite(
     await page.getByRole('textbox', { name: 'Email' }).fill('user@example.com');
     await page.getByLabel('Password').fill('password');
     await page.getByRole('button', { name: 'Log in' }).click();
+    await page.waitForURL('**/dashboard');
     await gotoSettings(page, baseURL);
     await page.getByRole('radio', { name: /Only these monitors/ }).check();
     await capture(page, 'settings-scope-selected-empty-desktop.png');
@@ -141,6 +152,7 @@ sqlite(
     await mpage.getByRole('textbox', { name: 'Email' }).fill('user@example.com');
     await mpage.getByLabel('Password').fill('password');
     await mpage.getByRole('button', { name: 'Log in' }).click();
+    await mpage.waitForURL('**/dashboard');
     await gotoSettings(mpage, baseURL);
     await mpage.getByRole('radio', { name: /Only these monitors/ }).check();
     await capture(mpage, 'settings-scope-selected-empty-mobile.png');
@@ -151,10 +163,10 @@ await browser.close();
 run(`${ctl} cleanup`);
 
 // Test output image
-const testLog = execSync(
-    'go test ./tests/feature -run "TestListingAlertScope" -count=1',
-    { cwd: repoRoot, encoding: 'utf8' }
-);
+const testLog = execSync('go test ./tests/feature -run "TestListingAlertScope" -count=1', {
+    cwd: repoRoot,
+    encoding: 'utf8',
+});
 const html = `<!DOCTYPE html><html><head><meta charset="utf-8"><style>body{font:14px/1.4 ui-monospace,Menlo,monospace;padding:1rem;white-space:pre-wrap}</style></head><body>${testLog.replace(/&/g, '&amp;').replace(/</g, '&lt;')}</body></html>`;
 fs.writeFileSync(path.join(outDir, 'listing-alert-scope-tests.html'), html);
 const tb = await chromium.launch();
