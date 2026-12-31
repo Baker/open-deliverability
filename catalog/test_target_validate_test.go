@@ -36,3 +36,15 @@ func TestValidateTestTargetAcceptsDocumentedEntries(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestValidateTestTargetRejectsMismatchedKind(t *testing.T) {
+	if err := catalog.ValidateTestTarget("ipv4", "not-an-ip"); err == nil {
+		t.Fatal("expected ipv4 mismatch")
+	}
+	if err := catalog.ValidateTestTarget("domain", "-bad.label"); err == nil {
+		t.Fatal("expected invalid domain")
+	}
+	if err := catalog.ValidateTestTarget("other", "127.0.0.2"); err == nil {
+		t.Fatal("expected unknown kind")
+	}
+}
