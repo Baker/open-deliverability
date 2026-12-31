@@ -1,5 +1,29 @@
 import { usePoll } from '@inertiajs/react';
-import { useEffect, type ReactNode } from 'react';
+import { Fragment, useEffect, type ReactNode } from 'react';
+
+const ipv4Host = /^(?:\d{1,3}\.){3}\d{1,3}$/;
+
+function hostStaysOnOneLine(host: string) {
+    return ipv4Host.test(host) || host.includes(':');
+}
+
+/** Prefer breaks at label separators; never use break-all (that splits IPv4 mid-octet). */
+function HostLabel({ host }: { host: string }) {
+    if (hostStaysOnOneLine(host)) {
+        return <span className="whitespace-nowrap">{host}</span>;
+    }
+    const parts = host.split(/([.-])/);
+    return (
+        <span className="[overflow-wrap:anywhere] break-normal">
+            {parts.map((part, index) => (
+                <Fragment key={`${index}-${part}`}>
+                    {part}
+                    {(part === '.' || part === '-') && <wbr />}
+                </Fragment>
+            ))}
+        </span>
+    );
+}
 
 export type LinkBlocklistListing = {
     list_name: string;
@@ -239,7 +263,9 @@ export function LinkBlocklistsPanel({ linkBlocklists }: Props) {
             <ul className="mt-4 divide-y divide-stone-200 sm:hidden dark:divide-stone-700">
                 {linkBlocklists.hosts.map((row) => (
                     <li key={row.host} className="py-3 first:pt-0">
-                        <div className="font-mono text-sm break-all text-stone-800 dark:text-stone-200">{row.host}</div>
+                        <div className="font-mono text-sm text-stone-800 dark:text-stone-200">
+                            <HostLabel host={row.host} />
+                        </div>
                         <dl className="mt-2 grid grid-cols-[minmax(0,auto)_1fr] gap-x-3 gap-y-2 text-sm">
                             <dt className="text-stone-500 dark:text-stone-400">Result</dt>
                             <dd>
@@ -256,7 +282,7 @@ export function LinkBlocklistsPanel({ linkBlocklists }: Props) {
                 <table className="w-full min-w-0 text-left text-sm">
                     <thead className="text-xs uppercase tracking-wide text-stone-500 dark:text-stone-400">
                         <tr>
-                            <th className="pb-2 pr-3 font-medium">Host</th>
+                            <th className="w-[1%] whitespace-nowrap pb-2 pr-3 font-medium">Host</th>
                             <th className="pb-2 pr-3 font-medium">Result</th>
                             <th className="pb-2 font-medium">Listings</th>
                         </tr>
@@ -264,8 +290,8 @@ export function LinkBlocklistsPanel({ linkBlocklists }: Props) {
                     <tbody className="divide-y divide-stone-200 dark:divide-stone-700">
                         {linkBlocklists.hosts.map((row) => (
                             <tr key={row.host}>
-                                <td className="max-w-md py-2 pr-3 align-top font-mono break-all text-stone-800 dark:text-stone-200">
-                                    {row.host}
+                                <td className="w-[1%] max-w-sm py-2 pr-3 align-top font-mono text-stone-800 dark:text-stone-200">
+                                    <HostLabel host={row.host} />
                                 </td>
                                 <td className="py-2 pr-3 align-top">
                                     {hostStatusBadge(row.status)}

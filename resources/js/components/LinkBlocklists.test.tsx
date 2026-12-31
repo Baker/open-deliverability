@@ -181,4 +181,23 @@ describe('LinkBlocklistsPanel', () => {
         expect(html).toContain('127.0.0.99');
         expect(html).toContain('lower confidence');
     });
+
+    it('keeps IPv4 hosts on one line in the desktop table', () => {
+        const html = renderToStaticMarkup(
+            <LinkBlocklistsPanel
+                linkBlocklists={{
+                    recorded: true,
+                    state: 'ready',
+                    hosts: [
+                        { host: '203.0.113.77', status: 'listed_broader' },
+                        { host: 'very-long-tracking.sub-domain.example.co.uk', status: 'clean' },
+                    ],
+                }}
+            />,
+        );
+        expect(html).toContain('203.0.113.77');
+        expect(html).toContain('whitespace-nowrap');
+        expect(html).toContain('<wbr');
+        expect(html).not.toMatch(/break-all/);
+    });
 });
