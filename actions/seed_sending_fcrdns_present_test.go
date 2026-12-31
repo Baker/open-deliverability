@@ -38,3 +38,13 @@ func TestSeedSendingOverrideFCrDNSDetailIgnoresOtherReserved(t *testing.T) {
 		t.Fatalf("got %q", got)
 	}
 }
+
+func TestSeedSendingOverrideFCrDNSDetailIgnoresNonSkippedResults(t *testing.T) {
+	result := models.IPReverseDNSResult{
+		Address: "::ffff:0:93.184.216.5",
+		Status:  "error",
+	}
+	if got := seedSendingOverrideFCrDNSDetail(result); got != "" {
+		t.Fatalf("got %q", got)
+	}
+}
