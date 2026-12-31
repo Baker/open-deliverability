@@ -8,6 +8,7 @@ Seed tests lists the team's placement tests. On a fresh verification server the 
 - `seed-tests-list` opens the seed list from this page.
 - `seed-test-auth-alignment` on a test detail page shows SPF/DKIM alignment with the From domain, inbound DMARC pass/fail unchanged, and an authenticated-alignment summary when SPF or DKIM both pass and align.
 - `seed-test-link-hosts` on a test detail page lists link hosts extracted from plain text and HTML bodies at ingest, with per-host counts, public IP labelling, informational same-org vs third-party alignment with From, an omitted count when more than fifty unique hosts exist, `No links found` when recorded but empty, and `not recorded for this test` when diagnostics are absent on older rows.
+- `seed-test-link-blocklists` on a test detail page shows link blocklist scan status per extracted host (`listed`, `clean`, `incomplete`, `error`, `pending`, `no links`, or `not recorded`), listings with catalog list name and decoded return-code meaning, and sanitized lookup issues without private zones or resolver error text.
 
 ## How to get to it (user POV)
 

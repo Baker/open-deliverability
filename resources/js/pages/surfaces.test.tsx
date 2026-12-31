@@ -710,6 +710,7 @@ describe('pages render their main states', () => {
                     dkim: [],
                 }}
                 link_hosts={{ recorded: false }}
+                link_blocklists={{ recorded: false }}
             />,
         );
         expect(show).toContain('SPF and DKIM alignment with From');

@@ -8,5 +8,6 @@ var All = []laravel.Command{
 	&DevPlacementS1Demo{},
 	&DevAuthAlignmentS2Demo{},
 	&DevLinkHostsS3Demo{},
+	&DevLinkBlocklistS4Demo{},
 	&ExportBlocklists{},
 }
