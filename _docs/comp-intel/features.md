@@ -14,7 +14,7 @@ These fit the current monitors and seed tests. Most of the data is already on th
 
 Every monitor product in this folder treats a new listing as something that should reach a person. HetrixTools, BlacklistMaster, 250ok, GlockApps, and MXToolbox all do this. Our sweep runs every 30 minutes and then waits for someone to open the dashboard.
 
-Ship email on new list and on delist, scoped to a monitor or a group. Add a webhook next. Slack can wait. (partly: [#28](https://github.com/Baker/open-deliverability/pull/28))
+Ship email on new list and on delist, scoped to a monitor or a group. Add a webhook next. Slack can wait. (partly: [#28](https://github.com/Baker/open-deliverability/pull/28), [#32](https://github.com/Baker/open-deliverability/pull/32))
 
 This reopens a README exception. Alerts were left out on purpose. A blocklist monitor without a notification is a log.
 
@@ -134,7 +134,7 @@ SpamSpike's idea without the Klaviyo lock-in: store Feedback-IDs from Postmaster
 
 ## Sequence
 
-1. Listing alerts. (partly: [#28](https://github.com/Baker/open-deliverability/pull/28))
+1. ~~Listing alerts.~~ ([#28](https://github.com/Baker/open-deliverability/pull/28), [#32](https://github.com/Baker/open-deliverability/pull/32))
 2. Make a seed test explain itself, including link checks. (partly: [#33](https://github.com/Baker/open-deliverability/pull/33), [#40](https://github.com/Baker/open-deliverability/pull/40), [#41](https://github.com/Baker/open-deliverability/pull/41), [#43](https://github.com/Baker/open-deliverability/pull/43), [#47](https://github.com/Baker/open-deliverability/pull/47))
 3. Watch DNS on monitored domains and PTR on IPs. (partly: [#39](https://github.com/Baker/open-deliverability/pull/39), [#42](https://github.com/Baker/open-deliverability/pull/42), [#44](https://github.com/Baker/open-deliverability/pull/44))
 4. Postmaster and SNDS.

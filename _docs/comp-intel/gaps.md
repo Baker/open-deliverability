@@ -42,15 +42,15 @@ We have no alert of any kind. The README leaves alerts out on purpose. Every mon
 
 | Gap | Us | Who has it | Status |
 | --- | --- | --- | --- |
-| Alert on new listing (partly: [#28](https://github.com/Baker/open-deliverability/pull/28)) | Dashboard only | HetrixTools, BlacklistMaster, 250ok, GlockApps, MXToolbox, EmailGuard, Sender Audit, Inbox Monster | Missing |
-| Alert on delist (partly: [#28](https://github.com/Baker/open-deliverability/pull/28)) | None | HetrixTools, BlacklistMaster | Missing |
+| ~~Alert on new listing~~ ([#28](https://github.com/Baker/open-deliverability/pull/28), [#32](https://github.com/Baker/open-deliverability/pull/32)) | Dashboard only | HetrixTools, BlacklistMaster, 250ok, GlockApps, MXToolbox, EmailGuard, Sender Audit, Inbox Monster | Missing |
+| ~~Alert on delist~~ ([#28](https://github.com/Baker/open-deliverability/pull/28), [#32](https://github.com/Baker/open-deliverability/pull/32)) | None | HetrixTools, BlacklistMaster | Missing |
 | Alert on placement drop | None | 250ok, GlockApps, Folderly Pulse, Warmy, Inbox Monster, Unspam scheduled tests | Missing |
 | Alert on DNS change | None | GlockApps, Sender Audit, Validity | Missing |
 | Alert on rDNS change or missing PTR | None | 250ok, Validity | Missing |
 | Alert on DMARC policy or failure | None | 250ok, SendForensics, Validity | Missing |
 | Alert on spam-trap threshold | None | 250ok, Inbox Monster | Missing |
 | Alert on Postmaster spam-rate spike | None | GlockApps, SpamSpike, Inbox Monster | Missing |
-| Email as a channel | None | Almost every paid monitor | Missing |
+| ~~Email as a channel~~ ([#32](https://github.com/Baker/open-deliverability/pull/32)) | None | Almost every paid monitor | Missing |
 | Webhook | Inbound Parse only, inbound | 250ok, SendForensics, GlockApps, MailReach, Roundtrip | Missing |
 | Slack, Teams, PagerDuty, SMS | None | 250ok, Inbox Monster, Folderly, GlockApps, Roundtrip | Missing |
 | Alert builder: category, objects, destination | None | 250ok notes | Missing |
@@ -303,7 +303,7 @@ What each product has that we do not. A blank is not a claim that they lack it. 
 
 ## Gaps we should close, in order
 
-1. Listing and delist alerts. (partly: [#28](https://github.com/Baker/open-deliverability/pull/28))
+1. ~~Listing and delist alerts.~~ ([#28](https://github.com/Baker/open-deliverability/pull/28), [#32](https://github.com/Baker/open-deliverability/pull/32))
 2. Seed test diagnosis: sending path, alignment, unsubscribe, size, links. (partly: [#33](https://github.com/Baker/open-deliverability/pull/33), [#40](https://github.com/Baker/open-deliverability/pull/40), [#41](https://github.com/Baker/open-deliverability/pull/41), [#43](https://github.com/Baker/open-deliverability/pull/43), [#47](https://github.com/Baker/open-deliverability/pull/47))
 3. ~~Body-link blocklist pass.~~ ([#41](https://github.com/Baker/open-deliverability/pull/41))
 4. Domain DNS health and PTR. (partly: [#39](https://github.com/Baker/open-deliverability/pull/39), [#42](https://github.com/Baker/open-deliverability/pull/42), [#44](https://github.com/Baker/open-deliverability/pull/44))
