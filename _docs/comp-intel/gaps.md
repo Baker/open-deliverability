@@ -126,7 +126,7 @@ This is the widest gap. The seed page answers where the copy landed. The testers
 | SPF / DKIM / DMARC pass or fail on the copy | Yes | Everyone who receives a message | Partial |
 | ~~SPF include chain, lookup count, syntax~~ ([#44](https://github.com/Baker/open-deliverability/pull/44)) | None | SPF-Lookup, Mailook, Unspam, Sender Audit | Missing |
 | ~~DKIM selector, domain, alignment with From~~ ([#33](https://github.com/Baker/open-deliverability/pull/33)) | Pass/fail only | GlockApps, MailGenius, Unspam, AboutMy.email | Missing |
-| DMARC policy tag, not only pass/fail | Pass/fail only | Unspam, Mailook, Sender Audit | Missing |
+| DMARC policy tag, not only pass/fail (partly: [#48](https://github.com/Baker/open-deliverability/pull/48)) | Pass/fail only | Unspam, Mailook, Sender Audit | Missing |
 | ~~DMARC alignment~~ ([#33](https://github.com/Baker/open-deliverability/pull/33)) | None | MailGenius, Unspam, Sender Audit | Missing |
 | BIMI record, certificate, image | None | MailGenius, Unspam, AboutMy.email, Sender Audit | Missing |
 | ~~Sending IP~~ ([#43](https://github.com/Baker/open-deliverability/pull/43)) | None | AboutMy.email, Warmy, GlockApps | Missing |
@@ -174,7 +174,7 @@ We watch blocklists on a domain. We do not watch the DNS that mailbox providers 
 | ~~SPF standing check, no message required~~ ([#44](https://github.com/Baker/open-deliverability/pull/44)) | None | SPF-Lookup, MXToolbox, EmailGuard, Sender Audit | Missing |
 | SPF: is this sending IP authorized (partly: [#44](https://github.com/Baker/open-deliverability/pull/44)) | None | SPF-Lookup | Missing |
 | DKIM selector lookup | None | MXToolbox, EmailGuard, Sender Audit | Missing |
-| DMARC record and policy | None | MXToolbox, EmailGuard, Sender Audit, GlockApps | Missing |
+| ~~DMARC record and policy~~ ([#48](https://github.com/Baker/open-deliverability/pull/48)) | None | MXToolbox, EmailGuard, Sender Audit, GlockApps | Missing |
 | BIMI standing check | None | MXToolbox, Sender Audit | Missing |
 | MTA-STS | None | SPF-Lookup sidebar, Sender Audit | Missing |
 | TLS-RPT | None | Sender Audit, Roundtrip | Missing |
@@ -306,7 +306,7 @@ What each product has that we do not. A blank is not a claim that they lack it. 
 1. ~~Listing and delist alerts.~~ ([#28](https://github.com/Baker/open-deliverability/pull/28), [#32](https://github.com/Baker/open-deliverability/pull/32))
 2. Seed test diagnosis: sending path, alignment, unsubscribe, size, links. (partly: [#33](https://github.com/Baker/open-deliverability/pull/33), [#40](https://github.com/Baker/open-deliverability/pull/40), [#41](https://github.com/Baker/open-deliverability/pull/41), [#43](https://github.com/Baker/open-deliverability/pull/43), [#47](https://github.com/Baker/open-deliverability/pull/47))
 3. ~~Body-link blocklist pass.~~ ([#41](https://github.com/Baker/open-deliverability/pull/41))
-4. Domain DNS health and PTR. (partly: [#39](https://github.com/Baker/open-deliverability/pull/39), [#42](https://github.com/Baker/open-deliverability/pull/42), [#44](https://github.com/Baker/open-deliverability/pull/44))
+4. Domain DNS health and PTR. (partly: [#39](https://github.com/Baker/open-deliverability/pull/39), [#42](https://github.com/Baker/open-deliverability/pull/42), [#44](https://github.com/Baker/open-deliverability/pull/44), [#48](https://github.com/Baker/open-deliverability/pull/48))
 5. Placement rates, provider split, and a short trend. (partly: [#29](https://github.com/Baker/open-deliverability/pull/29))
 6. Postmaster and SNDS.
 7. Share links and a read-only API.

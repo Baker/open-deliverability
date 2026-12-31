@@ -38,7 +38,7 @@ Keep dropping attachments. Keep dropping the stored full body if we still want t
 
 ### Domain DNS health
 
-SPF-Lookup, MXToolbox, Folderly Lens, EmailGuard, and Sender Audit start here. A listed IP is often a symptom. On each monitored domain, check MX, SPF (including the 10-lookup limit), DMARC policy, and BIMI. Optional DKIM if the operator supplies a selector. Recheck on the same 30-minute sweep as the blocklists. (partly: [#39](https://github.com/Baker/open-deliverability/pull/39), [#44](https://github.com/Baker/open-deliverability/pull/44))
+SPF-Lookup, MXToolbox, Folderly Lens, EmailGuard, and Sender Audit start here. A listed IP is often a symptom. On each monitored domain, check MX, SPF (including the 10-lookup limit), DMARC policy, and BIMI. Optional DKIM if the operator supplies a selector. Recheck on the same 30-minute sweep as the blocklists. (partly: [#39](https://github.com/Baker/open-deliverability/pull/39), [#44](https://github.com/Baker/open-deliverability/pull/44), [#48](https://github.com/Baker/open-deliverability/pull/48))
 
 SPF-Lookup's useful trick is testing a specific sending IP against the record, including the include chain. Attach that to a domain monitor when the operator also has the IP.
 
@@ -136,7 +136,7 @@ SpamSpike's idea without the Klaviyo lock-in: store Feedback-IDs from Postmaster
 
 1. ~~Listing alerts.~~ ([#28](https://github.com/Baker/open-deliverability/pull/28), [#32](https://github.com/Baker/open-deliverability/pull/32))
 2. Make a seed test explain itself, including link checks. (partly: [#33](https://github.com/Baker/open-deliverability/pull/33), [#40](https://github.com/Baker/open-deliverability/pull/40), [#41](https://github.com/Baker/open-deliverability/pull/41), [#43](https://github.com/Baker/open-deliverability/pull/43), [#47](https://github.com/Baker/open-deliverability/pull/47))
-3. Watch DNS on monitored domains and PTR on IPs. (partly: [#39](https://github.com/Baker/open-deliverability/pull/39), [#42](https://github.com/Baker/open-deliverability/pull/42), [#44](https://github.com/Baker/open-deliverability/pull/44))
+3. Watch DNS on monitored domains and PTR on IPs. (partly: [#39](https://github.com/Baker/open-deliverability/pull/39), [#42](https://github.com/Baker/open-deliverability/pull/42), [#44](https://github.com/Baker/open-deliverability/pull/44), [#48](https://github.com/Baker/open-deliverability/pull/48))
 4. Postmaster and SNDS.
 5. Share links, API, optional SpamAssassin.
 
