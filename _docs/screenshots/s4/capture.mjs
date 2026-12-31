@@ -9,7 +9,6 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const repo = path.resolve(__dirname, '../../..');
 const control = path.join(repo, '.cursor/skills/verify-open-deliverability/bin/control-open-deliverability');
 const outDir = __dirname;
-const defaultViewport = { width: 1280, height: 900 };
 
 function run(cmd, args, opts = {}) {
     const result = spawnSync(cmd, args, {
@@ -76,12 +75,11 @@ async function login(page, baseUrl) {
     await page.getByRole('heading', { name: 'Dashboard' }).waitFor();
 }
 
-async function shotBlocklists(page, baseUrl, testId, file) {
-    await page.setViewportSize(defaultViewport);
+async function shotFullPage(page, baseUrl, testId, file, width) {
+    await page.setViewportSize({ width, height: 900 });
     await page.goto(`${baseUrl}/seed-tests/${testId}`, { waitUntil: 'networkidle' });
-    const section = page.locator('section').filter({ hasText: 'Link blocklists' }).first();
-    await section.waitFor();
-    await section.screenshot({ path: path.join(outDir, file) });
+    await page.locator('section').filter({ hasText: 'Link blocklists' }).first().waitFor();
+    await page.screenshot({ path: path.join(outDir, file), fullPage: true });
 }
 
 run(control, ['cleanup'], {});
@@ -108,10 +106,10 @@ for (const [key, file] of [
     ['incomplete', 'incomplete.png'],
     ['error', 'scan-error.png'],
     ['no_links', 'no-links.png'],
-    ['pending', 'pending.png'],
 ]) {
-    await shotBlocklists(page, launch.url, ids[key], file);
+    await shotFullPage(page, launch.url, ids[key], file, 1280);
 }
+await shotFullPage(page, launch.url, ids.listed, 'listed-mobile.png', 390);
 await browser.close();
 run(control, ['cleanup'], {});
 console.log('Screenshots written to', outDir);
