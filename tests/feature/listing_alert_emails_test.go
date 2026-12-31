@@ -276,7 +276,7 @@ func TestListingAlertDelistWording(t *testing.T) {
 		t.Fatalf("unnotified delist: %v", err)
 	}
 	if delistEvent.Source != models.ListingEventSourceLive {
-		t.Skipf("delist source = %q, want live after #28 source-classification fix is merged into the PR base", delistEvent.Source)
+		t.Fatalf("delist source = %q, want live", delistEvent.Source)
 	}
 
 	client.Attempt(jobs.NotifyListingEvents{}).AssertSucceeded()
