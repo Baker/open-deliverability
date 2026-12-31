@@ -94,7 +94,7 @@ async function prepareFullMainCapture(page) {
     });
 }
 
-async function shotSeedTest(page, baseUrl, testId, file, width, wait) {
+async function shotSeedTest(page, baseUrl, testId, file, width, wait, { requireSendingIp = true } = {}) {
     await page.setViewportSize({ width, height: 900 });
     await page.goto(`${baseUrl}/seed-tests/${testId}`, { waitUntil: 'networkidle' });
     if (typeof wait === 'string') {
@@ -102,16 +102,11 @@ async function shotSeedTest(page, baseUrl, testId, file, width, wait) {
     } else if (wait?.locator) {
         await wait.locator.waitFor({ timeout: 30_000 });
     }
-    const main = page.locator('main');
-    await prepareFullMainCapture(page);
-    const box = await main.boundingBox();
-    if (!box || box.height < 400) {
-        throw new Error(`seed-tests/${testId}: main bounding box too small (${JSON.stringify(box)})`);
+    if (requireSendingIp) {
+        await page.locator('section').filter({ hasText: 'Sending IP' }).first().waitFor({ timeout: 30_000 });
     }
-    const viewportHeight = Math.min(Math.ceil(box.height) + 80, 16384);
-    await page.setViewportSize({ width, height: viewportHeight });
     await prepareFullMainCapture(page);
-    await main.screenshot({ path: path.join(outDir, file) });
+    await page.screenshot({ path: path.join(outDir, file), fullPage: true });
 }
 
 function pngSize(file) {
@@ -122,8 +117,11 @@ function pngSize(file) {
     return { width: buf.readUInt32BE(16), height: buf.readUInt32BE(20) };
 }
 
-function assertShot(file, { minHeight }) {
+function assertShot(file, { minHeight, expectWidth }) {
     const { width, height } = pngSize(file);
+    if (expectWidth && width !== expectWidth) {
+        throw new Error(`${file}: width ${width}px expected ${expectWidth}px`);
+    }
     if (minHeight && height < minHeight) {
         throw new Error(`${file}: height ${height}px < min ${minHeight}px (likely viewport crop)`);
     }
@@ -158,9 +156,29 @@ async function captureBeforeFromS4Base(worktree) {
         const browser = await chromium.launch({ headless: true });
         const page = await browser.newPage();
         await login(page, launch.url);
-        await shotSeedTest(page, launch.url, beforeId, 'before.png', 1280, {
-            locator: page.getByRole('heading', { name: 'Received at the seed MX' }),
-        });
+        const receivedMx = page.getByRole('heading', { name: 'Received at the seed MX' });
+        await shotSeedTest(
+            page,
+            launch.url,
+            beforeId,
+            'before.png',
+            1280,
+            { locator: receivedMx },
+            {
+                requireSendingIp: false,
+            },
+        );
+        await shotSeedTest(
+            page,
+            launch.url,
+            beforeId,
+            'before-mobile.png',
+            390,
+            { locator: receivedMx },
+            {
+                requireSendingIp: false,
+            },
+        );
         await browser.close();
         run(wtControl, ['cleanup'], { cwd: worktree });
     } finally {
@@ -203,21 +221,20 @@ for (const [key, file, wait] of shots) {
     await shotSeedTest(page, launch.url, ids[key], file, 1280, wait);
 }
 
-for (const [key, file, wait] of [
-    ['confirmed', 'confirmed-mobile.png', 'Reverse DNS confirmed'],
-    ['truncated', 'truncated-ptr-mobile.png', 'not checked'],
-]) {
-    await shotSeedTest(page, launch.url, ids[key], file, 390, wait);
+for (const [key, file, wait] of shots) {
+    const mobile = file.replace(/\.png$/, '-mobile.png');
+    await shotSeedTest(page, launch.url, ids[key], mobile, 390, wait);
 }
 
 await browser.close();
 run(control, ['cleanup'], {});
 
 console.log('Screenshot checks:');
-assertShot('before.png', { minHeight: 800 });
+assertShot('before.png', { minHeight: 800, expectWidth: 1280 });
+assertShot('before-mobile.png', { minHeight: 800, expectWidth: 390 });
 for (const [, file] of shots) {
-    assertShot(file, { minHeight: 800 });
+    assertShot(file, { minHeight: 800, expectWidth: 1280 });
+    const mobile = file.replace(/\.png$/, '-mobile.png');
+    assertShot(mobile, { minHeight: 800, expectWidth: 390 });
 }
-assertShot('confirmed-mobile.png', { minHeight: 800 });
-assertShot('truncated-ptr-mobile.png', { minHeight: 800 });
 console.log('Screenshots written to', outDir);
