@@ -14,17 +14,21 @@ import (
 func CheckMX(ctx context.Context, lookup dnsbl.RecordLookup, domain string) models.DNSHealthMX {
 	answer := lookup.LookupMX(ctx, domain)
 	switch answer.Outcome {
-	case dnsbl.OutcomeTimeout, dnsbl.OutcomeError: // includes invalid DNS names from RecordLookup
+	case dnsbl.OutcomeTimeout, dnsbl.OutcomeError:
 		logMXLookupFailure(ctx, domain, answer)
 		return models.DNSHealthMX{Status: models.MXStatusError}
-	case dnsbl.OutcomeNXDomain, dnsbl.OutcomeNoData:
-		return models.DNSHealthMX{Status: models.MXStatusNone}
-	case dnsbl.OutcomeOK:
-		if nullMX(answer.Records) {
-			return models.DNSHealthMX{Status: models.MXStatusNullMX}
+	case dnsbl.OutcomeNXDomain:
+		return models.DNSHealthMX{Status: models.MXStatusNone, Reason: models.MXNoneReasonNXDomain}
+	case dnsbl.OutcomeNoData:
+		kind, addr := mailFallback(ctx, lookup, domain)
+		return models.DNSHealthMX{
+			Status:       models.MXStatusNone,
+			Reason:       models.MXNoneReasonNoData,
+			FallbackKind: kind,
+			FallbackAddr: addr,
 		}
-		records := mxHosts(answer.Records)
-		return models.DNSHealthMX{Status: models.MXStatusOK, Records: records}
+	case dnsbl.OutcomeOK:
+		return classifyMXRecords(answer.Records)
 	default:
 		logMXLookupFailure(ctx, domain, answer)
 		return models.DNSHealthMX{Status: models.MXStatusError}
@@ -35,12 +39,52 @@ func logMXLookupFailure(ctx context.Context, domain string, answer dnsbl.MXAnswe
 	slog.InfoContext(ctx, "MX DNS health check failed.", "domain", domain, "outcome", answer.Outcome, "reason", answer.ErrReason)
 }
 
-func nullMX(records []*net.MX) bool {
-	if len(records) != 1 {
-		return false
+func classifyMXRecords(records []*net.MX) models.DNSHealthMX {
+	var nullish, real int
+	invalidNull := false
+	for _, mx := range records {
+		if isNullMXHost(mx.Host) {
+			nullish++
+			if mx.Pref != 0 {
+				invalidNull = true
+			}
+		} else {
+			real++
+		}
 	}
-	host := strings.TrimSuffix(strings.TrimSpace(records[0].Host), ".")
+	if nullish > 0 && real > 0 {
+		return models.DNSHealthMX{Status: models.MXStatusError, Reason: models.MXErrorReasonMixedNullMX}
+	}
+	if invalidNull || nullish > 1 {
+		return models.DNSHealthMX{Status: models.MXStatusError, Reason: models.MXErrorReasonInvalidNullMX}
+	}
+	if nullish == 1 {
+		return models.DNSHealthMX{Status: models.MXStatusNullMX}
+	}
+	hosts := mxHosts(records)
+	for _, h := range hosts {
+		if h.Host == "" {
+			return models.DNSHealthMX{Status: models.MXStatusError, Reason: models.MXErrorReasonInvalidNullMX}
+		}
+	}
+	return models.DNSHealthMX{Status: models.MXStatusOK, Records: hosts}
+}
+
+func isNullMXHost(host string) bool {
+	host = strings.TrimSuffix(strings.TrimSpace(host), ".")
 	return host == "" || host == "."
+}
+
+func mailFallback(ctx context.Context, lookup dnsbl.RecordLookup, domain string) (kind, addr string) {
+	a := lookup.LookupA(ctx, domain)
+	if a.IsOK() && len(a.Addrs) > 0 {
+		return models.MXFallbackA, a.Addrs[0].String()
+	}
+	aaaa := lookup.LookupAAAA(ctx, domain)
+	if aaaa.IsOK() && len(aaaa.Addrs) > 0 {
+		return models.MXFallbackAAAA, aaaa.Addrs[0].String()
+	}
+	return models.MXFallbackNone, ""
 }
 
 func mxHosts(records []*net.MX) []models.DNSHealthMXHost {

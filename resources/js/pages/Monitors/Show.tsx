@@ -40,14 +40,26 @@ type Listing = {
 
 type DNSHealthMXHost = { host: string; priority: number };
 
+type DNSHealthMX = {
+    status: string;
+    reason?: string;
+    records?: DNSHealthMXHost[];
+    fallback_kind?: string;
+    fallback_addr?: string;
+};
+
 type DNSHealth = {
     checked_at: string;
     checks: {
-        mx: {
-            status: string;
-            records?: DNSHealthMXHost[];
-        };
+        mx: DNSHealthMX;
     };
+};
+
+const mxStatusBadgeLabels: Record<string, string> = {
+    ok: 'Mail servers found',
+    none: 'No MX records',
+    null_mx: "Doesn't accept mail",
+    error: "Couldn't check",
 };
 
 type Props = {
@@ -390,14 +402,48 @@ export default function Show({ kind, monitor, groups = [], checks, listings = []
 
 Show.layout = (page: ReactNode) => pageLayout(page);
 
+function mxExplanation(mx: DNSHealthMX): string | null {
+    if (mx.status === 'ok') {
+        return 'Mail to this domain goes to the lowest priority number first.';
+    }
+    if (mx.status === 'null_mx') {
+        return "This domain says it accepts no mail. If that's intentional, nothing to do. If you send from it or expect replies or bounces, replace it with your provider's MX records.";
+    }
+    if (mx.status === 'none' && mx.reason === 'nxdomain') {
+        return "This domain doesn't exist in DNS. Check the spelling and registration.";
+    }
+    if (mx.status === 'none' && mx.reason === 'nodata') {
+        if (mx.fallback_kind === 'a' && mx.fallback_addr) {
+            return `No MX records. Mail falls back to this domain's A record (${mx.fallback_addr}). Add MX records for your mail provider, or a null MX if this domain should not receive mail.`;
+        }
+        if (mx.fallback_kind === 'aaaa' && mx.fallback_addr) {
+            return `No MX records. Mail falls back to this domain's AAAA record (${mx.fallback_addr}). Add MX records for your mail provider, or a null MX if this domain should not receive mail.`;
+        }
+        return "No MX records and there's no A or AAAA record either, so mail can't be delivered. Add MX records for your mail provider, or a null MX if this domain should not receive mail.";
+    }
+    if (mx.status === 'error') {
+        if (mx.reason === 'mixed_null_mx') {
+            return 'Invalid MX setup: a null MX record is mixed with regular MX records.';
+        }
+        if (mx.reason === 'invalid_null_mx') {
+            return 'Invalid MX setup: a null MX must use priority 0 and be the only MX record.';
+        }
+        return "Couldn't check MX records (DNS lookup failed or timed out). We'll retry on the next check.";
+    }
+    return null;
+}
+
 function DNSHealthSection({ dnsHealth }: { dnsHealth: DNSHealth | null }) {
+    const intro =
+        'Checked automatically every 30 minutes and when you choose Check now.';
+
     if (!dnsHealth) {
         return (
             <section className="flex flex-col gap-4">
                 <div className="flex flex-col gap-2">
                     <h2 className="font-serif text-2xl tracking-tight text-balance">DNS health</h2>
                     <p className="max-w-[56ch] text-base/7 text-pretty text-stone-600 sm:text-sm/6 dark:text-stone-400">
-                        Mail DNS for this domain. MX is checked on each sweep and when you choose Check now.
+                        {intro}
                     </p>
                 </div>
                 <p className="text-base/7 text-pretty text-stone-500 sm:text-sm/6 dark:text-stone-400">
@@ -408,34 +454,31 @@ function DNSHealthSection({ dnsHealth }: { dnsHealth: DNSHealth | null }) {
     }
 
     const mx = dnsHealth.checks.mx;
-    const mxDetail: Record<string, string> = {
-        none: 'No MX records found',
-        null_mx: 'Domain declares it accepts no mail (null MX)',
-        error: "Couldn't check MX records (DNS lookup failed or timed out). We'll retry on the next check.",
-    };
-    const mxDetailText = mx.status === 'ok' ? null : (mxDetail[mx.status] ?? 'MX status is unknown.');
+    const detailText = mxExplanation(mx);
 
     return (
         <section className="flex flex-col gap-4">
             <div className="flex flex-col gap-2">
                 <h2 className="font-serif text-2xl tracking-tight text-balance">DNS health</h2>
                 <p className="max-w-[56ch] text-base/7 text-pretty text-stone-600 sm:text-sm/6 dark:text-stone-400">
-                    Mail DNS for this domain. MX is checked on each sweep and when you choose Check now.
+                    {intro}
                 </p>
             </div>
             <div className="flex flex-col gap-3">
                 <div className="flex flex-wrap items-center justify-between gap-3">
                     <div className="flex flex-wrap items-center gap-2">
-                        <h3 className="text-base font-medium text-stone-900 sm:text-sm dark:text-stone-100">MX</h3>
-                        <Status value={mx.status} />
+                        <h3 className="text-base font-medium text-stone-900 sm:text-sm dark:text-stone-100">
+                            Mail servers (MX)
+                        </h3>
+                        <Status value={mx.status} label={mxStatusBadgeLabels[mx.status] ?? mx.status} />
                     </div>
                     <p className="text-base text-stone-500 sm:text-sm dark:text-stone-400">
                         Checked <Time value={dnsHealth.checked_at} />
                     </p>
                 </div>
-                {mxDetailText && (
-                    <p className="text-base/7 text-pretty text-stone-600 sm:text-sm/6 dark:text-stone-400">
-                        {mxDetailText}
+                {detailText && (
+                    <p className="max-w-[56ch] text-base/7 text-pretty text-stone-600 sm:text-sm/6 dark:text-stone-400">
+                        {detailText}
                     </p>
                 )}
                 {mx.status === 'ok' && mx.records && mx.records.length > 0 && (
@@ -449,10 +492,14 @@ function DNSHealthSection({ dnsHealth }: { dnsHealth: DNSHealth | null }) {
                         <tbody>
                             {mx.records.map((row) => (
                                 <tr key={`${row.priority}-${row.host}`}>
-                                    <td className={`${cellClass} font-medium text-stone-900 dark:text-stone-100`}>
+                                    <td
+                                        className={`${cellClass} font-medium break-all whitespace-normal text-stone-900 dark:text-stone-100`}
+                                    >
                                         {row.host}
                                     </td>
-                                    <td className={`${cellClass} text-stone-600 tabular-nums dark:text-stone-400`}>
+                                    <td
+                                        className={`${cellClass} text-stone-600 tabular-nums dark:text-stone-400`}
+                                    >
                                         {row.priority}
                                     </td>
                                 </tr>

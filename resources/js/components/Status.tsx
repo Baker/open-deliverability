@@ -17,10 +17,10 @@ const tones: Record<string, string> = {
     complete: 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-200',
 };
 
-export default function Status({ value }: { value: string }) {
+export default function Status({ value, label }: { value: string; label?: string }) {
     return (
         <span className={`inline-flex rounded-full px-2 py-0.5 text-xs font-medium ${tones[value] ?? tones.unknown}`}>
-            {value}
+            {label ?? value}
         </span>
     );
 }

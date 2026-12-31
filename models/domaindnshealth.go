@@ -11,6 +11,16 @@ const (
 	MXStatusNone   = "none"
 	MXStatusNullMX = "null_mx"
 	MXStatusError  = "error"
+
+	MXNoneReasonNXDomain = "nxdomain"
+	MXNoneReasonNoData   = "nodata"
+
+	MXErrorReasonMixedNullMX   = "mixed_null_mx"
+	MXErrorReasonInvalidNullMX = "invalid_null_mx"
+
+	MXFallbackA    = "a"
+	MXFallbackAAAA = "aaaa"
+	MXFallbackNone = "none"
 )
 
 type DNSHealthChecks struct {
@@ -18,8 +28,11 @@ type DNSHealthChecks struct {
 }
 
 type DNSHealthMX struct {
-	Status  string            `json:"status"`
-	Records []DNSHealthMXHost `json:"records,omitempty"`
+	Status       string            `json:"status"`
+	Reason       string            `json:"reason,omitempty"`
+	Records      []DNSHealthMXHost `json:"records,omitempty"`
+	FallbackKind string            `json:"fallback_kind,omitempty"`
+	FallbackAddr string            `json:"fallback_addr,omitempty"`
 }
 
 type DNSHealthMXHost struct {
@@ -50,7 +63,12 @@ func DNSHealthViewFrom(row *DomainDNSHealth) *DNSHealthView {
 		return nil
 	}
 	mx := row.Checks.V.MX
-	safe := DNSHealthMX{Status: mx.Status}
+	safe := DNSHealthMX{
+		Status:       mx.Status,
+		Reason:       mx.Reason,
+		FallbackKind: mx.FallbackKind,
+		FallbackAddr: mx.FallbackAddr,
+	}
 	if mx.Status == MXStatusOK && len(mx.Records) > 0 {
 		safe.Records = mx.Records
 	}

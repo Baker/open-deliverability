@@ -17,10 +17,11 @@ import (
 )
 
 type recordDNSStub struct {
-	mu           sync.Mutex
-	replies      map[string]dnsReply
-	delay        time.Duration
-	truncateKeys map[string]bool
+	mu              sync.Mutex
+	replies         map[string]dnsReply
+	delay           time.Duration
+	truncateUDPKeys map[string]bool
+	truncateTCPKeys map[string]bool
 }
 
 type dnsReply struct {
@@ -45,10 +46,19 @@ func (s *recordDNSStub) set(qname string, qtype uint16, reply dnsReply) {
 func (s *recordDNSStub) setTruncateUDP(qname string, qtype uint16) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if s.truncateKeys == nil {
-		s.truncateKeys = map[string]bool{}
+	if s.truncateUDPKeys == nil {
+		s.truncateUDPKeys = map[string]bool{}
 	}
-	s.truncateKeys[s.key(qname, qtype)] = true
+	s.truncateUDPKeys[s.key(qname, qtype)] = true
+}
+
+func (s *recordDNSStub) setTruncateTCP(qname string, qtype uint16) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.truncateTCPKeys == nil {
+		s.truncateTCPKeys = map[string]bool{}
+	}
+	s.truncateTCPKeys[s.key(qname, qtype)] = true
 }
 
 func (s *recordDNSStub) serveDNS(w dns.ResponseWriter, req *dns.Msg) {
@@ -58,7 +68,8 @@ func (s *recordDNSStub) serveDNS(w dns.ResponseWriter, req *dns.Msg) {
 	s.mu.Lock()
 	key := s.key(req.Question[0].Name, req.Question[0].Qtype)
 	reply, ok := s.replies[key]
-	truncate := s.truncateKeys != nil && s.truncateKeys[key]
+	truncateUDP := s.truncateUDPKeys != nil && s.truncateUDPKeys[key]
+	truncateTCP := s.truncateTCPKeys != nil && s.truncateTCPKeys[key]
 	s.mu.Unlock()
 
 	m := new(dns.Msg)
@@ -68,8 +79,13 @@ func (s *recordDNSStub) serveDNS(w dns.ResponseWriter, req *dns.Msg) {
 	}
 	m.Rcode = reply.rcode
 	m.Answer = reply.answers
-	if truncate && w.RemoteAddr().Network() == "udp" {
+	net := w.RemoteAddr().Network()
+	if truncateUDP && net == "udp" {
+		m.Truncated = true
 		m.Truncate(512)
+	}
+	if truncateTCP && net == "tcp" {
+		m.Truncated = true
 	}
 	_ = w.WriteMsg(m)
 }
@@ -771,5 +787,29 @@ func TestValidateDNSReplyRejectsMismatch(t *testing.T) {
 	bad.Question = nil
 	if err := validateDNSReply(query, bad); err == nil {
 		t.Fatal("expected missing reply question error")
+	}
+}
+
+func TestRecordNetMXTruncatedOverTCPIsError(t *testing.T) {
+	stub := &recordDNSStub{}
+	server := startRecordDNSStubDual(t, stub)
+	t.Setenv("DNSBL_NAMESERVER", server)
+
+	zone := "manymx.example."
+	var answers []dns.RR
+	for i := range 24 {
+		answers = append(answers, &dns.MX{
+			Hdr:        dns.RR_Header{Name: zone, Rrtype: dns.TypeMX, Class: dns.ClassINET, Ttl: 60},
+			Preference: uint16(i),
+			Mx:         fmt.Sprintf("mx%02d.really-long-mail-hostname-label.example.", i),
+		})
+	}
+	stub.set(zone, dns.TypeMX, dnsReply{rcode: dns.RcodeSuccess, answers: answers})
+	stub.setTruncateUDP(zone, dns.TypeMX)
+	stub.setTruncateTCP(zone, dns.TypeMX)
+
+	got := (RecordNet{}).LookupMX(context.Background(), "manymx.example")
+	if got.IsOK() {
+		t.Fatalf("truncated tcp reply must not succeed, got %+v hosts=%d", got, len(got.Records))
 	}
 }
