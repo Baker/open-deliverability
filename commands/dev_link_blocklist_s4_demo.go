@@ -87,8 +87,49 @@ func (*DevLinkBlocklistS4Demo) Run(ctx context.Context, c *console.Console) erro
 	if err != nil {
 		return err
 	}
+	dmarcInvalid, err := upsertS4Followup(
+		ctx, teamID, "S4 demo — DMARC invalid record",
+		"ada@news.example.co.uk",
+		map[string]any{"dmarc": map[string]any{"error": "record is missing a 'p' parameter"}},
+		[]models.SeedLinkHost{{Host: "listed-bad.example", Count: 1}},
+	)
+	if err != nil {
+		return err
+	}
+	dmarcLookupFailed, err := upsertS4Followup(
+		ctx, teamID, "S4 demo — DMARC lookup failed",
+		"ada@news.example.co.uk",
+		map[string]any{
+			"dmarc": map[string]any{
+				"result": "none",
+				"error":  "lookup _dmarc.news.example.co.uk: i/o timeout",
+			},
+		},
+		[]models.SeedLinkHost{{Host: "listed-bad.example", Count: 1}},
+	)
+	if err != nil {
+		return err
+	}
+	idnSummary, err := upsertS4Followup(
+		ctx, teamID, "S4 demo — IDN link hosts summary",
+		"ada@bücher.example",
+		map[string]any{
+			"dmarc": map[string]any{"error": "dmarc: no policy found for domain"},
+			"spf":   map[string]any{"result": "pass", "sender": "bounce@bücher.example"},
+		},
+		[]models.SeedLinkHost{
+			{Host: "xn--bcher-kva.example", Count: 2, SameOrgAsFrom: true},
+			{Host: "vendor.example", Count: 1},
+		},
+	)
+	if err != nil {
+		return err
+	}
 
-	for _, id := range []int64{listed.ID, clean.ID, incomplete.ID, scanError.ID, noLinks.ID} {
+	for _, id := range []int64{
+		listed.ID, clean.ID, incomplete.ID, scanError.ID, noLinks.ID,
+		dmarcInvalid.ID, dmarcLookupFailed.ID, idnSummary.ID,
+	} {
 		test, err := model.Find[models.SeedTest](ctx, id)
 		if err != nil {
 			return err
@@ -106,7 +147,49 @@ func (*DevLinkBlocklistS4Demo) Run(ctx context.Context, c *console.Console) erro
 	c.Line(fmt.Sprintf("  no_links=%d", noLinks.ID))
 	c.Line(fmt.Sprintf("  pending=%d", pending.ID))
 	c.Line(fmt.Sprintf("  before=%d", before.ID))
+	c.Line(fmt.Sprintf("  dmarc_invalid=%d", dmarcInvalid.ID))
+	c.Line(fmt.Sprintf("  dmarc_lookup_failed=%d", dmarcLookupFailed.ID))
+	c.Line(fmt.Sprintf("  idn_summary=%d", idnSummary.ID))
 	return nil
+}
+
+func upsertS4Followup(
+	ctx context.Context,
+	teamID int64,
+	subject, fromAddress string,
+	auth map[string]any,
+	hosts []models.SeedLinkHost,
+) (models.SeedTest, error) {
+	diag := db.NewJSON(models.SeedTestDiagnostics{Version: 1, LinkHosts: &models.SeedLinkHosts{Hosts: hosts}})
+	existing, err := model.Query[models.SeedTest]().WhereEq("team_id", teamID).WhereEq("subject", subject).First(ctx)
+	if err == nil {
+		existing.FromAddress = fromAddress
+		existing.AuthenticationResults = db.NewJSON(auth)
+		existing.Diagnostics = &diag
+		existing.LinkBlocklistScannedAt = nil
+		if err := model.Save(ctx, &existing); err != nil {
+			return models.SeedTest{}, err
+		}
+		_, _ = model.Query[models.SeedLinkListing]().WhereEq("seed_test_id", existing.ID).Delete(ctx)
+		return existing, nil
+	}
+	if !db.IsNotFound(err) {
+		return models.SeedTest{}, err
+	}
+	address := models.SeedAddress{TeamID: teamID, Address: "s4-fu-" + slugAddress(subject), Active: true}
+	if err := model.Create(ctx, &address); err != nil {
+		return models.SeedTest{}, err
+	}
+	test := models.SeedTest{
+		TeamID: teamID, SeedAddressID: address.ID, MessageID: "<s4-fu-" + slugAddress(subject) + ">",
+		FromAddress: fromAddress, Subject: subject, ReceivedAt: date.Now(ctx),
+		Headers: db.NewJSON(map[string][]string{}), AuthenticationResults: db.NewJSON(auth),
+		Diagnostics: &diag, Status: "complete",
+	}
+	if err := model.Create(ctx, &test); err != nil {
+		return models.SeedTest{}, err
+	}
+	return test, nil
 }
 
 type demoLinkBlocklistDNS struct {

@@ -265,15 +265,18 @@ func TestAuthAlignmentDMARCContextDeadlineLookupFailed(t *testing.T) {
 	}
 }
 
-func TestAuthAlignmentDMARCMissingPolicyParameterLookupFailed(t *testing.T) {
+func TestAuthAlignmentDMARCMissingPolicyParameterInvalidRecord(t *testing.T) {
 	auth := map[string]any{
 		"dmarc": map[string]any{
 			"error": "record is missing a 'p' parameter",
 		},
 	}
 	out := DiagnoseSeedAuthAlignment("ada@example.com", auth, nil)
-	if out.ComparisonBasis != dmarcLookupFailedLabel() {
+	if out.ComparisonBasis != dmarcRecordInvalidLabel() {
 		t.Fatalf("basis = %q", out.ComparisonBasis)
+	}
+	if out.AuthDMARCDisplay != "invalid" {
+		t.Fatalf("auth_dmarc_display = %q", out.AuthDMARCDisplay)
 	}
 }
 
@@ -532,6 +535,9 @@ func TestAuthAlignmentDMARCLookupFailedTemperror(t *testing.T) {
 	out := DiagnoseSeedAuthAlignment("ada@example.com", auth, nil)
 	if out.ComparisonBasis != dmarcLookupFailedLabel() {
 		t.Fatalf("basis = %q", out.ComparisonBasis)
+	}
+	if out.AuthDMARCDisplay != "lookup failed" {
+		t.Fatalf("auth_dmarc_display = %q", out.AuthDMARCDisplay)
 	}
 }
 

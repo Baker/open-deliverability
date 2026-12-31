@@ -53,7 +53,7 @@ function readVerifyState(home) {
 
 function parseS4Ids(stdout) {
     const ids = {};
-    const keys = 'listed|clean|incomplete|error|no_links|pending|before';
+    const keys = 'listed|clean|incomplete|error|no_links|pending|before|dmarc_invalid|dmarc_lookup_failed|idn_summary';
     for (const line of stdout.split('\n')) {
         const match = line.trim().match(new RegExp(`^(${keys})=(\\d+)`));
         if (match) ids[match[1]] = Number(match[2]);
@@ -110,6 +110,14 @@ for (const [key, file] of [
     await shotFullPage(page, launch.url, ids[key], file, 1280);
 }
 await shotFullPage(page, launch.url, ids.listed, 'listed-mobile.png', 390);
+for (const [key, file] of [
+    ['dmarc_invalid', 'followup-dmarc-invalid.png'],
+    ['dmarc_lookup_failed', 'followup-dmarc-lookup-failed.png'],
+    ['idn_summary', 'followup-idn-summary.png'],
+]) {
+    await shotFullPage(page, launch.url, ids[key], file, 1280);
+}
+await shotFullPage(page, launch.url, ids.idn_summary, 'followup-idn-summary-mobile.png', 390);
 await browser.close();
 run(control, ['cleanup'], {});
 console.log('Screenshots written to', outDir);

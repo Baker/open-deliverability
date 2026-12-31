@@ -29,6 +29,18 @@ describe('LinkHostsPanel', () => {
         expect(listed).toContain('Third-party');
         expect(listed).toContain('8.8.8.8');
         expect(listed).toContain('3 more unique hosts were not listed');
+
+        const oneOmitted = renderToStaticMarkup(
+            <LinkHostsPanel
+                linkHosts={{
+                    recorded: true,
+                    hosts: [{ host: 'a.example', count: 1, is_ip: false, same_org_as_from: false }],
+                    omitted: 1,
+                }}
+            />,
+        );
+        expect(oneOmitted).toContain('1 more unique host was not listed.');
+        expect(oneOmitted).not.toContain('1 more unique hosts were not listed');
     });
 
     it('summarizes same-org hosts with backend From domain', () => {
@@ -47,6 +59,31 @@ describe('LinkHostsPanel', () => {
         );
         expect(markup).toContain('2 link hosts: 1 same organization as From news.example.co.uk, 1 third-party');
         expect(markup).toContain('Same organizational domain as From');
+    });
+
+    it('summarizes same-org hosts with IDN From domain in unicode and punycode', () => {
+        const markup = renderToStaticMarkup(
+            <LinkHostsPanel
+                fromDomain="xn--bcher-kva.example"
+                fromDomainUnicode="bücher.example"
+                linkHosts={{
+                    recorded: true,
+                    hosts: [{ host: 'shop.example', count: 1, is_ip: false, same_org_as_from: false }],
+                    omitted: 0,
+                }}
+            />,
+        );
+        expect(markup).toContain('1 third-party');
+        const summary = linkHostsSummary(
+            {
+                recorded: true,
+                hosts: [{ host: 'xn--bcher-kva.example', count: 1, is_ip: false, same_org_as_from: true }],
+                omitted: 0,
+            },
+            'xn--bcher-kva.example',
+            'bücher.example',
+        );
+        expect(summary).toBe('1 link host: 1 same organization as From bücher.example (xn--bcher-kva.example).');
     });
 
     it('falls back to same organization as From when domain prop is empty', () => {

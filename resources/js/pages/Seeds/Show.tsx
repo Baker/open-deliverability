@@ -101,10 +101,14 @@ export default function Show({
                     <Auth label="SPF" value={authValue(auth.spf)} />
                     <Auth label="DKIM" value={authValue(auth.dkim)} />
                     <Auth label="DKIM2" value={authValue(auth.dkim2)} />
-                    <Auth label="DMARC" value={authValue(auth.dmarc)} />
+                    <Auth label="DMARC" value={auth_alignment.auth_dmarc_display || authValue(auth.dmarc)} />
                 </dl>
                 <AuthAlignmentPanel alignment={auth_alignment} />
-                <LinkHostsPanel linkHosts={link_hosts} fromDomain={link_hosts_from_domain} />
+                <LinkHostsPanel
+                    linkHosts={link_hosts}
+                    fromDomain={link_hosts_from_domain}
+                    fromDomainUnicode={auth_alignment.from_domain_unicode}
+                />
                 <LinkBlocklistsPanel linkBlocklists={link_blocklists} />
                 {test.text_preview && (
                     <p className="mt-4 text-sm whitespace-pre-wrap text-stone-700 dark:text-stone-300">

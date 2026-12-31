@@ -13,11 +13,23 @@ export type SeedLinkHostsData =
           omitted: number;
       };
 
-type Props = { linkHosts: SeedLinkHostsData; fromDomain?: string };
+type Props = {
+    linkHosts: SeedLinkHostsData;
+    fromDomain?: string;
+    fromDomainUnicode?: string;
+};
+
+function fromDomainSummaryLabel(fromDomain?: string, fromDomainUnicode?: string): string | undefined {
+    if (fromDomainUnicode && fromDomain) {
+        return `${fromDomainUnicode} (${fromDomain})`;
+    }
+    return fromDomain;
+}
 
 export function linkHostsSummary(
     linkHosts: Extract<SeedLinkHostsData, { recorded: true }>,
     fromDomain?: string,
+    fromDomainUnicode?: string,
 ): string {
     const total = linkHosts.hosts.length;
     if (total === 0) {
@@ -36,7 +48,8 @@ export function linkHostsSummary(
     const prefix = linkHosts.omitted > 0 ? `Showing ${total} link hosts` : `${total} ${noun}`;
     const parts: string[] = [];
     if (sameOrg > 0) {
-        const label = fromDomain ? `same organization as From ${fromDomain}` : 'same organization as From';
+        const fromLabel = fromDomainSummaryLabel(fromDomain, fromDomainUnicode);
+        const label = fromLabel ? `same organization as From ${fromLabel}` : 'same organization as From';
         parts.push(`${sameOrg} ${label}`);
     }
     if (thirdParty > 0) {
@@ -52,7 +65,7 @@ function linkHostAlignmentLabel(row: SeedLinkHostRow): string {
     return row.same_org_as_from ? 'Same organizational domain as From' : 'Third-party';
 }
 
-export function LinkHostsPanel({ linkHosts, fromDomain }: Props) {
+export function LinkHostsPanel({ linkHosts, fromDomain, fromDomainUnicode }: Props) {
     if (!linkHosts.recorded) {
         return (
             <section className="mt-6 w-full min-w-0 rounded-lg border border-stone-200 bg-stone-50/80 p-5 dark:border-stone-700 dark:bg-stone-950/40">
@@ -73,7 +86,7 @@ export function LinkHostsPanel({ linkHosts, fromDomain }: Props) {
         );
     }
 
-    const summary = linkHostsSummary(linkHosts, fromDomain);
+    const summary = linkHostsSummary(linkHosts, fromDomain, fromDomainUnicode);
 
     return (
         <section className="mt-6 w-full min-w-0 rounded-lg border border-stone-200 bg-stone-50/80 p-5 dark:border-stone-700 dark:bg-stone-950/40">
@@ -86,7 +99,9 @@ export function LinkHostsPanel({ linkHosts, fromDomain }: Props) {
             </p>
             {linkHosts.omitted > 0 && (
                 <p className="mt-2 text-xs text-amber-700 dark:text-amber-400">
-                    {linkHosts.omitted} more unique hosts were not listed.
+                    {linkHosts.omitted === 1
+                        ? '1 more unique host was not listed.'
+                        : `${linkHosts.omitted} more unique hosts were not listed.`}
                 </p>
             )}
             <ul className="mt-4 divide-y divide-stone-200 sm:hidden dark:divide-stone-700">
