@@ -134,6 +134,37 @@ func TestReverseDNSViewFromStatusBranches(t *testing.T) {
 	})
 }
 
+func TestReverseDNSViewRootPTRMismatch(t *testing.T) {
+	addr := netip.MustParseAddr("198.18.0.10")
+	stored := models.IPReverseDNSResultFrom(addr, dnsbl.FCrDNSResult{
+		Status:    dnsbl.FCrDNSMismatch,
+		Names:     []string{"."},
+		ErrReason: "root_ptr",
+		Forwards: []dnsbl.FCrDNSForwardLookup{{
+			Name: ".",
+		}},
+	})
+	view := models.ReverseDNSViewFrom(&models.IPReverseDNS{Result: db.NewJSON(stored)})
+	if !strings.Contains(view.Detail, `DNS root`) {
+		t.Fatalf("detail = %q", view.Detail)
+	}
+	if len(view.PtrLines) != 1 || view.PtrLines[0].Name != `"."` {
+		t.Fatalf("ptr_lines = %#v", view.PtrLines)
+	}
+}
+
+func TestReverseDNSViewSkipKindDefault(t *testing.T) {
+	addr := netip.MustParseAddr("198.18.0.1")
+	stored := models.IPReverseDNSResultFrom(addr, dnsbl.FCrDNSResult{
+		Status:   dnsbl.FCrDNSSkipped,
+		SkipKind: "other",
+	})
+	view := models.ReverseDNSViewFrom(&models.IPReverseDNS{Result: db.NewJSON(stored)})
+	if !strings.Contains(view.Detail, "not checked on the public internet") {
+		t.Fatalf("detail = %q", view.Detail)
+	}
+}
+
 func TestDisplayIPAddrUnmapsIPv4Mapped(t *testing.T) {
 	mapped := netip.MustParseAddr("::ffff:198.18.0.10")
 	stored := models.IPReverseDNSResultFrom(mapped, dnsbl.FCrDNSResult{Status: dnsbl.FCrDNSMissing})

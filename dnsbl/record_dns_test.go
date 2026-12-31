@@ -343,6 +343,18 @@ func TestOutcomeFromExchange(t *testing.T) {
 	}
 }
 
+func TestForwardConfirmedReverseDNSRootPTRMismatch(t *testing.T) {
+	ctx := context.Background()
+	ip := netip.MustParseAddr("198.18.0.10")
+	script := &scriptedRecordLookup{
+		ptr: map[string]PTRAnswer{ip.String(): {lookupMeta: lookupMeta{Outcome: OutcomeOK}, Names: []string{"."}}},
+	}
+	got := ForwardConfirmedReverseDNS(ctx, script, ip)
+	if got.Status != FCrDNSMismatch || got.ErrReason != "root_ptr" {
+		t.Fatalf("root ptr = %+v", got)
+	}
+}
+
 func TestForwardConfirmedContinuesAfterForwardError(t *testing.T) {
 	ctx := context.Background()
 	ip := netip.MustParseAddr("198.18.0.10")

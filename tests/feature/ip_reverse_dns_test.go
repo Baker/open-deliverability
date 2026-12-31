@@ -300,6 +300,12 @@ func TestIPReverseDNSRefusedDoesNotLeakResolverDetail(t *testing.T) {
 		AssertProp("reverse_dns.detail", "DNS lookup failed. We'll retry on the next check, or choose Check now.")
 }
 
+func TestIPReverseDNSJobMissingMonitoredIP(t *testing.T) {
+	client := tests.New(t)
+	missing := int64(999999)
+	client.Attempt(jobs.CheckIPReverseDNS{MonitoredIPID: &missing}).AssertFailed()
+}
+
 func TestIPReverseDNSCrossTeamCannotViewOtherTeamsRow(t *testing.T) {
 	client := tests.New(t)
 	userA, _ := member(client, false)
