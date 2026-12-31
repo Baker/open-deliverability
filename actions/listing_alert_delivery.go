@@ -51,42 +51,66 @@ func upsertListingAlertDelivery(ctx context.Context, key listingEventKey, state 
 }
 
 func currentListState(ctx context.Context, key listingEventKey) (string, error) {
-	check, err := model.Query[models.BlocklistCheck]().
+	latest, err := model.Query[models.BlocklistCheck]().
 		WhereEq("target_type", key.targetType).
 		WhereEq("target_id", key.targetID).
 		WhereEq("blocklist_id", key.blocklistID).
-		Where("status", "!=", "error").
 		Latest("checked_at").
 		First(ctx)
 	if err != nil {
 		if db.IsNotFound(err) {
-			open, err := model.Query[models.BlocklistCheck]().
-				WhereEq("target_type", key.targetType).
-				WhereEq("target_id", key.targetID).
-				WhereEq("blocklist_id", key.blocklistID).
-				WhereEq("status", "listed").
-				Latest("checked_at").
-				First(ctx)
-			if err != nil {
-				if db.IsNotFound(err) {
-					return models.ListingAlertStateUnknown, nil
-				}
-				return "", err
+			return listingOpenListState(ctx, key)
+		}
+		return "", err
+	}
+	check := latest
+	if check.Status == "error" {
+		check, err = model.Query[models.BlocklistCheck]().
+			WhereEq("target_type", key.targetType).
+			WhereEq("target_id", key.targetID).
+			WhereEq("blocklist_id", key.blocklistID).
+			Where("status", "!=", "error").
+			WhereLt("checked_at", latest.CheckedAt).
+			Latest("checked_at").
+			First(ctx)
+		if err != nil {
+			if db.IsNotFound(err) {
+				return listingOpenListState(ctx, key)
 			}
-			if open.Status == "listed" {
-				return models.ListingAlertStateListed, nil
-			}
+			return "", err
+		}
+	}
+	return blocklistCheckListState(check.Status), nil
+}
+
+func listingOpenListState(ctx context.Context, key listingEventKey) (string, error) {
+	open, err := model.Query[models.BlocklistCheck]().
+		WhereEq("target_type", key.targetType).
+		WhereEq("target_id", key.targetID).
+		WhereEq("blocklist_id", key.blocklistID).
+		WhereEq("status", "listed").
+		Latest("checked_at").
+		First(ctx)
+	if err != nil {
+		if db.IsNotFound(err) {
 			return models.ListingAlertStateUnknown, nil
 		}
 		return "", err
 	}
-	switch check.Status {
-	case "listed":
+	if open.Status == "listed" {
 		return models.ListingAlertStateListed, nil
+	}
+	return models.ListingAlertStateUnknown, nil
+}
+
+func blocklistCheckListState(status string) string {
+	switch status {
+	case "listed":
+		return models.ListingAlertStateListed
 	case "clean":
-		return models.ListingAlertStateClear, nil
+		return models.ListingAlertStateClear
 	default:
-		return models.ListingAlertStateUnknown, nil
+		return models.ListingAlertStateUnknown
 	}
 }
 

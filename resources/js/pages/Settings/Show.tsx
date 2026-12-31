@@ -29,7 +29,8 @@ export default function Show({ listing_alert_emails, can_manage }: Props) {
             <section className="max-w-xl rounded-lg border border-stone-200 bg-white p-6 dark:border-stone-800 dark:bg-stone-900">
                 <h2 className="font-medium text-stone-900 dark:text-stone-100">Listing alerts</h2>
                 <p className="mt-2 text-sm leading-6 text-stone-600 dark:text-stone-400">
-                    Every 30 minutes, one digest email summarizes new listings and confirmed delists for this team.
+                    When something changes on one of this team&apos;s monitored targets, we send a digest of new
+                    listings and confirmed delists for this team.
                 </p>
 
                 {can_manage ? (
