@@ -543,6 +543,7 @@ describe('dns health display blocks', () => {
                         record: 'v=DMARC1; p=reject',
                         parsed: {
                             p: 'reject',
+                            pct: 100,
                             sp_default: true,
                             pct_default: true,
                             adkim: 's',
