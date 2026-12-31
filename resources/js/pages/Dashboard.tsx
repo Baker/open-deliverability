@@ -5,6 +5,8 @@ import { pageLayout } from '../components/Layout';
 import Status from '../components/Status';
 import TimeCell, { Time } from '../components/TimeCell';
 import { displayName } from '../displayName';
+import { ProvisionalBadge } from '../components/ProvisionalBadge';
+import { placementEmptyMessage, placementSummaryText, type PlacementSummaryData } from '../components/PlacementSummary';
 
 type SeedTest = {
     id: number;
@@ -14,6 +16,7 @@ type SeedTest = {
     received_at: string;
     placements_count?: number;
     placements?: Record<string, number>;
+    placement_summary?: PlacementSummaryData;
 };
 
 type Listed = { kind: string; id: number; label: string; target: string };
@@ -185,7 +188,8 @@ export default function Dashboard({ counts, listed, checks, tests }: Props) {
                         </Link>
                     </div>
                     <p className="max-w-[56ch] text-base/7 text-pretty text-stone-600 sm:text-sm/6 dark:text-stone-400">
-                        Mail that reached a trigger address. Counts show inbox, spam, missing, and the other folders.
+                        Mail that reached a trigger address. Each row shows inbox, spam, missing, and the other folders
+                        as counts and shares of every seed inbox on that test.
                     </p>
                 </div>
                 {tests.length === 0 ? (
@@ -196,26 +200,52 @@ export default function Dashboard({ counts, listed, checks, tests }: Props) {
                     <ul role="list" className="divide-y divide-stone-950/10 dark:divide-white/10">
                         {tests.map((test) => {
                             const meta = seedMeta(test);
+                            const emptyPlacement = placementEmptyMessage(test.placement_summary);
+                            const showStatus = !(test.placement_summary?.provisional && test.status === 'complete');
                             return (
-                                <li key={test.id} className="flex items-center justify-between gap-4 py-3">
-                                    <div className="min-w-0">
-                                        <p className="truncate text-base font-medium sm:text-sm">
+                                <li
+                                    key={test.id}
+                                    className="flex flex-col gap-2 py-3 sm:flex-row sm:items-center sm:justify-between sm:gap-4 sm:py-2.5"
+                                >
+                                    <div className="min-w-0 flex-1">
+                                        <p className="text-base font-medium sm:text-sm">
                                             <Link href={`/seed-tests/${test.id}`} className={linkClass}>
                                                 {test.subject || '(no subject)'}
                                             </Link>
                                         </p>
-                                        <p className="truncate text-base text-stone-500 sm:text-sm dark:text-stone-400">
-                                            {meta}
+                                        <div className="mt-1 flex flex-col gap-1 text-base sm:flex-row sm:flex-wrap sm:items-baseline sm:gap-x-2 sm:text-sm">
+                                            <span className="text-pretty text-stone-500 dark:text-stone-400">
+                                                {test.from_address}
+                                            </span>
                                             {test.received_at && (
                                                 <>
-                                                    {meta ? ' · ' : ''}
-                                                    <Time value={test.received_at} />
+                                                    <span
+                                                        aria-hidden
+                                                        className="hidden text-stone-400 sm:inline dark:text-stone-500"
+                                                    >
+                                                        ·
+                                                    </span>
+                                                    <span className="text-stone-500 dark:text-stone-400">
+                                                        <Time value={test.received_at} />
+                                                    </span>
                                                 </>
                                             )}
-                                        </p>
+                                        </div>
+                                        {(meta || emptyPlacement) && (
+                                            <p className="mt-1 text-base text-pretty text-stone-600 sm:text-sm dark:text-stone-300">
+                                                {emptyPlacement || meta}
+                                            </p>
+                                        )}
                                     </div>
-                                    <span className="shrink-0">
-                                        <Status value={test.status} />
+                                    <span className="flex shrink-0 flex-wrap items-center gap-2 sm:justify-end">
+                                        {test.placement_summary?.provisional && (
+                                            <ProvisionalBadge
+                                                compact
+                                                pending={test.placement_summary.counts.pending ?? 0}
+                                                total={test.placement_summary.total}
+                                            />
+                                        )}
+                                        {showStatus && <Status value={test.status} />}
                                     </span>
                                 </li>
                             );
@@ -285,24 +315,16 @@ function listedDetail(count: number): string {
     return `${count.toLocaleString('en-US')} listed.`;
 }
 
-const placementOrder = ['inbox', 'spam', 'promotions', 'social', 'updates', 'missing', 'pending', 'error'];
-
 function seedMeta(test: SeedTest): string {
-    const parts = [test.from_address];
-    const summary = placementSummary(test.placements);
-    if (summary) {
-        parts.push(summary);
-    } else if (typeof test.placements_count === 'number') {
-        parts.push(test.placements_count === 1 ? '1 seed inbox' : `${test.placements_count} seed inboxes`);
+    if (placementEmptyMessage(test.placement_summary)) {
+        return '';
     }
-    return parts.filter(Boolean).join(' · ');
-}
-
-function placementSummary(placements: Record<string, number> | undefined): string {
-    if (!placements) return '';
-    const known = placementOrder.filter((status) => placements[status]);
-    const rest = Object.keys(placements)
-        .filter((status) => placements[status] && !placementOrder.includes(status))
-        .sort();
-    return [...known, ...rest].map((status) => `${placements[status]} ${status}`).join(', ');
+    const summary = placementSummaryText(test.placement_summary);
+    if (summary) {
+        return summary;
+    }
+    if (typeof test.placements_count === 'number' && test.placements_count > 0) {
+        return test.placements_count === 1 ? '1 seed inbox' : `${test.placements_count} seed inboxes`;
+    }
+    return '';
 }

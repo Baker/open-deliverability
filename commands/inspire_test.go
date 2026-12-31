@@ -9,6 +9,9 @@ func TestCommandsDescribeThemselves(t *testing.T) {
 	if (&DevUsers{}).Description() != "Create the local admin and a regular user" {
 		t.Fatal("dev users description")
 	}
+	if (&DevPlacementS1Demo{}).Description() == "" {
+		t.Fatal("dev placement s1 demo description")
+	}
 }
 
 func TestInspireDescribesItself(t *testing.T) {

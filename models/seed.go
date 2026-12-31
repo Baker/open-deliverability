@@ -76,3 +76,22 @@ type SeedPlacement struct {
 	SeedTest  *SeedTest  `json:"seed_test,omitzero" model:"belongs_to"`
 	SeedInbox *SeedInbox `json:"seed_inbox,omitzero" model:"belongs_to"`
 }
+
+// PlacementStatuses are the folder outcomes shown on seed test pages.
+var PlacementStatuses = []string{
+	"inbox", "promotions", "social", "updates", "spam", "missing", "pending", "error",
+}
+
+// PlacementSummary is inbox-folder counts and share-of-all-placements rates.
+type PlacementSummary struct {
+	Total       int                `json:"total"`
+	Provisional bool               `json:"provisional"`
+	Counts      map[string]int     `json:"counts"`
+	Rates       map[string]float64 `json:"rates,omitempty"`
+}
+
+// SeedTestPlacementSummary is the overall tally plus per-provider splits.
+type SeedTestPlacementSummary struct {
+	Overall    PlacementSummary            `json:"overall"`
+	ByProvider map[string]PlacementSummary `json:"by_provider"`
+}

@@ -2,6 +2,11 @@ import { Link } from '@inertiajs/react';
 import type { ReactNode } from 'react';
 
 import { pageLayout } from '../../components/Layout';
+import {
+    PlacementSummaryPanel,
+    ProviderPlacementTable,
+    type PlacementSummaryData,
+} from '../../components/PlacementSummary';
 import Status from '../../components/Status';
 import { Time } from '../../components/TimeCell';
 
@@ -35,10 +40,16 @@ type Placement = {
     checked_at: string | null;
 };
 
-type Props = { test: SeedTest; placements: Placement[] };
+type SeedTestPlacementSummary = {
+    overall: PlacementSummaryData;
+    by_provider: Record<string, PlacementSummaryData>;
+};
 
-export default function Show({ test, placements }: Props) {
+type Props = { test: SeedTest; placements: Placement[]; placement_summary: SeedTestPlacementSummary };
+
+export default function Show({ test, placements, placement_summary }: Props) {
     const auth = test.authentication_results ?? {};
+    const showTestStatus = !(placement_summary.overall.provisional && test.status === 'complete');
 
     return (
         <div>
@@ -55,7 +66,14 @@ export default function Show({ test, placements }: Props) {
                         {test.from_address} · <span className="font-mono">{test.message_id}</span>
                     </p>
                 </div>
-                <Status value={test.status} />
+                <span className="flex flex-wrap items-center gap-2">
+                    {showTestStatus && <Status value={test.status} />}
+                </span>
+            </div>
+
+            <div className="mt-8 flex flex-col gap-4">
+                <PlacementSummaryPanel summary={placement_summary.overall} title="Placement overall" />
+                <ProviderPlacementTable byProvider={placement_summary.by_provider} />
             </div>
 
             <article className="mt-8 rounded-lg border border-stone-200 bg-white p-5 dark:border-stone-800 dark:bg-stone-900 dark:inset-ring dark:inset-ring-white/5">

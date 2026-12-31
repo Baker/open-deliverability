@@ -196,6 +196,9 @@ func TestDashboardCountsWhereSeedMailLanded(t *testing.T) {
 		AssertProp("tests.0.placements_count", 2).
 		AssertProp("tests.0.placements.inbox", 1).
 		AssertProp("tests.0.placements.spam", 1).
+		AssertProp("tests.0.placement_summary.total", 2).
+		AssertProp("tests.0.placement_summary.rates.inbox", 50.0).
+		AssertProp("tests.0.placement_summary.rates.spam", 50.0).
 		AssertPropMissing("tests.0.headers").
 		AssertPropMissing("tests.0.authentication_results").
 		AssertPropMissing("tests.1")

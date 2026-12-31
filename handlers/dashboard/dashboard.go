@@ -35,13 +35,14 @@ type recentScan struct {
 }
 
 type recentTest struct {
-	ID              int64          `json:"id"`
-	Subject         string         `json:"subject"`
-	FromAddress     string         `json:"from_address"`
-	Status          string         `json:"status"`
-	ReceivedAt      time.Time      `json:"received_at"`
-	PlacementsCount int            `json:"placements_count"`
-	Placements      map[string]int `json:"placements"`
+	ID               int64                   `json:"id"`
+	Subject          string                  `json:"subject"`
+	FromAddress      string                  `json:"from_address"`
+	Status           string                  `json:"status"`
+	ReceivedAt       time.Time               `json:"received_at"`
+	PlacementsCount  int                     `json:"placements_count"`
+	Placements       map[string]int          `json:"placements"`
+	PlacementSummary models.PlacementSummary `json:"placement_summary"`
 }
 
 func Show(r *web.Request) *web.Response {
@@ -117,13 +118,14 @@ func recentTests(ctx context.Context, tests []models.SeedTest) ([]recentTest, er
 			placements = map[string]int{}
 		}
 		out = append(out, recentTest{
-			ID:              test.ID,
-			Subject:         test.Subject,
-			FromAddress:     test.FromAddress,
-			Status:          test.Status,
-			ReceivedAt:      test.ReceivedAt,
-			PlacementsCount: test.PlacementsCount,
-			Placements:      placements,
+			ID:               test.ID,
+			Subject:          test.Subject,
+			FromAddress:      test.FromAddress,
+			Status:           test.Status,
+			ReceivedAt:       test.ReceivedAt,
+			PlacementsCount:  test.PlacementsCount,
+			Placements:       placements,
+			PlacementSummary: actions.SummarizeCounts(placements),
 		})
 	}
 	return out, nil
