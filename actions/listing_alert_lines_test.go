@@ -5,6 +5,8 @@ import (
 	"testing"
 	"time"
 
+	"context"
+
 	"app/models"
 )
 
@@ -88,9 +90,11 @@ func TestHumanDuration(t *testing.T) {
 }
 
 func TestListedHeadlineForLiveSource(t *testing.T) {
+	ctx := context.Background()
 	when := time.Date(2026, 6, 1, 12, 0, 0, 0, time.UTC)
-	event := models.ListingEvent{Source: models.ListingEventSourceLive, OccurredAt: when, DetectedAt: when.Add(time.Hour)}
-	headline, duration := listedHeadlineAndDuration(event, event.DetectedAt)
+	asOf := when.Add(time.Hour)
+	event := models.ListingEvent{Source: models.ListingEventSourceLive, OccurredAt: when, DetectedAt: asOf}
+	headline, duration := listedHeadlineAndDuration(ctx, event, asOf)
 	if !strings.Contains(headline, "First seen listed:") {
 		t.Fatalf("headline=%q", headline)
 	}

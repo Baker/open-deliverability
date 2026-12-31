@@ -47,10 +47,20 @@ func PlanListingAlertBucketSnapshot(
 		return BucketPlanSnapshot{}, err
 	}
 	snap := BucketPlanSnapshot{ShouldSend: plan.shouldSend, SendCount: len(plan.send)}
-	if len(plan.listed) > 0 {
+	if len(plan.changes) > 0 {
+		snap.ListedHeadline = plan.changes[0].Headline
+	} else if len(plan.listed) > 0 {
 		snap.ListedHeadline = plan.listed[0].Headline
 	}
 	return snap, nil
+}
+
+func ReclaimStaleListingClaimsForTest(ctx context.Context, now time.Time) error {
+	return reclaimStaleListingClaims(ctx, now)
+}
+
+func ClaimListingEventsForTest(ctx context.Context, ids []int64, now time.Time) ([]int64, error) {
+	return claimListingEvents(ctx, ids, now)
 }
 
 func ReleaseListingEventClaimsForTest(ctx context.Context, ids []int64) error {

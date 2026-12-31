@@ -8,10 +8,12 @@ import (
 	"go.laravel.com/mailtest"
 	"go.laravel.com/model"
 
+	"app/actions"
 	"app/database/factories"
 	"app/jobs"
 	"app/mails"
 	"app/models"
+	"app/services"
 	"app/tests"
 )
 
@@ -42,9 +44,38 @@ func TestListingAlertCooldownSuppresses(t *testing.T) {
 	client.Attempt(jobs.NotifyListingEvents{}).AssertSucceeded()
 	emails.AssertSentTimes[mails.ListingAlertDigest](1)
 	reloaded, err := model.Find[models.ListingEvent](client.Context(), delist.ID)
-	if err != nil || reloaded.NotifiedAt == nil {
-		t.Fatal("cooldown should mark pending events notified without sending")
+	if err != nil || reloaded.NotifiedAt != nil {
+		t.Fatal("cooldown should hold events without marking notified")
 	}
+}
+
+func TestListingAlertCooldownClearsAfterSixHours(t *testing.T) {
+	client := tests.New(t)
+	emails := mailtest.New(client)
+	user, team := member(client, false)
+	withEmail(t, client, user, "cooldown-clear@example.com")
+	ip, _ := listingListed(t, client, team, "203.0.113.72")
+
+	client.Attempt(jobs.NotifyListingEvents{}).AssertSucceeded()
+	emails.AssertSentTimes[mails.ListingAlertDigest](1)
+
+	dns := &scriptedDNS{}
+	services.From(client.Context()).DNS = dns
+	dns.hosts = nil
+	if err := actions.CheckIP(client.Context(), &ip); err != nil {
+		t.Fatal(err)
+	}
+	client.Travel(31 * time.Minute)
+	if err := actions.CheckIP(client.Context(), &ip); err != nil {
+		t.Fatal(err)
+	}
+
+	client.Attempt(jobs.NotifyListingEvents{}).AssertSucceeded()
+	emails.AssertSentTimes[mails.ListingAlertDigest](1)
+
+	client.Travel(6 * time.Hour)
+	client.Attempt(jobs.NotifyListingEvents{}).AssertSucceeded()
+	emails.AssertSentTimes[mails.ListingAlertDigest](2)
 }
 
 func TestListingAlertSuppressesUnchangedListedState(t *testing.T) {

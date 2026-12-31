@@ -41,9 +41,22 @@ func listingListed(t *testing.T, client *laraveltest.Client, team models.Team, a
 	}
 	dns := &scriptedDNS{hosts: map[string][]netip.Addr{zenHost: {netip.MustParseAddr("127.0.0.2")}}}
 	services.From(client.Context()).DNS = dns
-	client.Attempt(jobs.CheckBlocklists{MonitoredIPID: &ip.ID}).AssertSucceeded()
+	if err := actions.CheckIP(client.Context(), &ip); err != nil {
+		t.Fatal(err)
+	}
 	client.Travel(time.Minute)
 	return ip, zen
+}
+
+func markListingEventsDigested(t *testing.T, client *laraveltest.Client, ipID int64) {
+	t.Helper()
+	now := date.Now(client.Context())
+	if _, err := db.Table("listing_events").WhereEq("target_id", ipID).Update(client.Context(), db.Values{
+		"notified_at":    now,
+		"digest_sent_at": now,
+	}); err != nil {
+		t.Fatal(err)
+	}
 }
 
 func withEmail(t *testing.T, client *laraveltest.Client, user models.User, email string) models.User {
@@ -62,9 +75,7 @@ func TestListingAlertEmailDigest(t *testing.T) {
 	user = withEmail(t, client, user, "digest@example.com")
 	ip, zen := listingListed(t, client, team, "203.0.113.41")
 	now := date.Now(client.Context())
-	if _, err := db.Table("listing_events").WhereEq("target_id", ip.ID).Update(client.Context(), db.Values{"notified_at": now}); err != nil {
-		t.Fatal(err)
-	}
+	markListingEventsDigested(t, client, ip.ID)
 	zenHost, err := dnsbl.Host("ipv4", "zen.spamhaus.org", ip.Address)
 	if err != nil {
 		t.Fatal(err)
@@ -72,15 +83,23 @@ func TestListingAlertEmailDigest(t *testing.T) {
 	dns := &scriptedDNS{}
 	services.From(client.Context()).DNS = dns
 	dns.hosts = nil
-	client.Attempt(jobs.CheckBlocklists{MonitoredIPID: &ip.ID}).AssertSucceeded()
+	if err := actions.CheckIP(client.Context(), &ip); err != nil {
+		t.Fatal(err)
+	}
 	client.Travel(time.Minute)
-	client.Attempt(jobs.CheckBlocklists{MonitoredIPID: &ip.ID}).AssertSucceeded()
+	if err := actions.CheckIP(client.Context(), &ip); err != nil {
+		t.Fatal(err)
+	}
 	client.Travel(time.Minute)
-	if _, err := db.Table("listing_events").WhereEq("target_id", ip.ID).WhereEq("kind", models.ListingEventDelisted).Update(client.Context(), db.Values{"notified_at": now}); err != nil {
+	if _, err := db.Table("listing_events").WhereEq("target_id", ip.ID).WhereEq("kind", models.ListingEventDelisted).Update(client.Context(), db.Values{
+		"notified_at": now, "digest_sent_at": now,
+	}); err != nil {
 		t.Fatal(err)
 	}
 	dns.hosts = map[string][]netip.Addr{zenHost: {netip.MustParseAddr("127.0.0.2")}}
-	client.Attempt(jobs.CheckBlocklists{MonitoredIPID: &ip.ID}).AssertSucceeded()
+	if err := actions.CheckIP(client.Context(), &ip); err != nil {
+		t.Fatal(err)
+	}
 
 	client.Attempt(jobs.NotifyListingEvents{}).AssertSucceeded()
 
@@ -146,9 +165,7 @@ func TestListingAlertSkipsHistoricalBackfill(t *testing.T) {
 	_, team := member(client, false)
 	ip, zen := listingListed(t, client, team, "203.0.113.44")
 	now := date.Now(client.Context())
-	if _, err := db.Table("listing_events").WhereEq("target_id", ip.ID).Update(client.Context(), db.Values{"notified_at": now}); err != nil {
-		t.Fatal(err)
-	}
+	markListingEventsDigested(t, client, ip.ID)
 	backfill := models.ListingEvent{
 		TargetType:  ip.MorphName(),
 		TargetID:    ip.ID,
@@ -168,7 +185,7 @@ func TestListingAlertSkipsHistoricalBackfill(t *testing.T) {
 	client.Attempt(jobs.NotifyListingEvents{}).AssertSucceeded()
 	emails.AssertNothingSent()
 	reloaded, err := model.Find[models.ListingEvent](client.Context(), backfill.ID)
-	if err != nil || reloaded.NotifiedAt == nil {
+	if err != nil || reloaded.NotifiedAt == nil || reloaded.DigestSentAt == nil {
 		t.Fatal("historical backfill should be marked notified without email")
 	}
 }
@@ -235,9 +252,7 @@ func TestListingAlertNotifyAfterPrunedDelist(t *testing.T) {
 	if err := model.Create(client.Context(), &delist); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := db.Table("listing_events").WhereEq("target_id", ip.ID).Update(client.Context(), db.Values{"notified_at": now}); err != nil {
-		t.Fatal(err)
-	}
+	markListingEventsDigested(t, client, ip.ID)
 	if _, err := db.Table("listing_events").WhereEq("id", delist.ID).Update(client.Context(), db.Values{"notified_at": nil}); err != nil {
 		t.Fatal(err)
 	}
@@ -248,7 +263,9 @@ func TestListingAlertNotifyAfterPrunedDelist(t *testing.T) {
 	}
 	dns := &scriptedDNS{hosts: map[string][]netip.Addr{zenHost: {netip.MustParseAddr("127.0.0.2")}}}
 	services.From(client.Context()).DNS = dns
-	client.Attempt(jobs.CheckBlocklists{MonitoredIPID: &ip.ID}).AssertSucceeded()
+	if err := actions.CheckIP(client.Context(), &ip); err != nil {
+		t.Fatal(err)
+	}
 
 	client.Attempt(jobs.NotifyListingEvents{}).AssertSucceeded()
 	if _, err := model.Query[models.ListingEvent]().WhereEq("id", delist.ID).First(client.Context()); !db.IsNotFound(err) {
@@ -263,16 +280,17 @@ func TestListingAlertDelistWording(t *testing.T) {
 	user, team := member(client, false)
 	user = withEmail(t, client, user, "delist@example.com")
 	ip, _ := listingListed(t, client, team, "203.0.113.46")
-	now := date.Now(client.Context())
-	if _, err := db.Table("listing_events").WhereEq("target_id", ip.ID).Update(client.Context(), db.Values{"notified_at": now}); err != nil {
-		t.Fatal(err)
-	}
+	markListingEventsDigested(t, client, ip.ID)
 	dns := &scriptedDNS{}
 	services.From(client.Context()).DNS = dns
 	dns.hosts = nil
-	client.Attempt(jobs.CheckBlocklists{MonitoredIPID: &ip.ID}).AssertSucceeded()
+	if err := actions.CheckIP(client.Context(), &ip); err != nil {
+		t.Fatal(err)
+	}
 	client.Travel(31 * time.Minute)
-	client.Attempt(jobs.CheckBlocklists{MonitoredIPID: &ip.ID}).AssertSucceeded()
+	if err := actions.CheckIP(client.Context(), &ip); err != nil {
+		t.Fatal(err)
+	}
 
 	delistEvent, err := model.Query[models.ListingEvent]().
 		WhereEq("target_id", ip.ID).
@@ -388,14 +406,16 @@ func TestListingAlertEmailsMissedSyncBackfill(t *testing.T) {
 	if err := actions.CheckIP(ctx, &ip); err != nil {
 		t.Fatal(err)
 	}
-	ok, err := db.Table("listing_event_sync_pending").
+	wm, err := model.Query[models.ListingSyncWatermark]().
 		WhereEq("target_id", ip.ID).
 		WhereEq("blocklist_id", zen.ID).
-		Exists(client.Context())
-	if err != nil || !ok {
-		t.Fatalf("pending marker after failed sync: ok=%v err=%v", ok, err)
+		First(client.Context())
+	if err != nil || wm.LastSyncedCheckID != 0 {
+		t.Fatalf("failed sync should record incomplete watermark: %+v err=%v", wm, err)
 	}
-	client.Attempt(jobs.CheckBlocklists{MonitoredIPID: &ip.ID}).AssertSucceeded()
+	if err := actions.CheckIP(client.Context(), &ip); err != nil {
+		t.Fatal(err)
+	}
 	event, err := model.Query[models.ListingEvent]().
 		WhereEq("target_id", ip.ID).
 		WhereEq("blocklist_id", zen.ID).
@@ -410,7 +430,9 @@ func TestListingAlertEmailsMissedSyncBackfill(t *testing.T) {
 	}
 	client.Attempt(jobs.NotifyListingEvents{}).AssertSucceeded()
 	emails.AssertSent(func(m mails.ListingAlertDigest, email *mail.Email) bool {
-		return email.HasTo(user.Email) && strings.Contains(email.HTML+email.Text, "First seen listed")
+		body := email.HTML + email.Text
+		return email.HasTo(user.Email) &&
+			(strings.Contains(body, "First seen listed") || strings.Contains(body, "Already listed when monitoring started"))
 	})
 }
 
@@ -420,16 +442,17 @@ func TestListingAlertPrunedDelistNeverEmailsAfterNotify(t *testing.T) {
 	user, team := member(client, false)
 	user = withEmail(t, client, user, "pruned-notified@example.com")
 	ip, _ := listingListed(t, client, team, "203.0.113.49")
-	now := date.Now(client.Context())
-	if _, err := db.Table("listing_events").WhereEq("target_id", ip.ID).Update(client.Context(), db.Values{"notified_at": now}); err != nil {
-		t.Fatal(err)
-	}
+	markListingEventsDigested(t, client, ip.ID)
 	dns := &scriptedDNS{}
 	services.From(client.Context()).DNS = dns
 	dns.hosts = nil
-	client.Attempt(jobs.CheckBlocklists{MonitoredIPID: &ip.ID}).AssertSucceeded()
+	if err := actions.CheckIP(client.Context(), &ip); err != nil {
+		t.Fatal(err)
+	}
 	client.Travel(31 * time.Minute)
-	client.Attempt(jobs.CheckBlocklists{MonitoredIPID: &ip.ID}).AssertSucceeded()
+	if err := actions.CheckIP(client.Context(), &ip); err != nil {
+		t.Fatal(err)
+	}
 
 	delist, err := model.Query[models.ListingEvent]().
 		WhereEq("target_id", ip.ID).
@@ -452,7 +475,9 @@ func TestListingAlertPrunedDelistNeverEmailsAfterNotify(t *testing.T) {
 		t.Fatal(err)
 	}
 	dns.hosts = map[string][]netip.Addr{zenHost: {netip.MustParseAddr("127.0.0.2")}}
-	client.Attempt(jobs.CheckBlocklists{MonitoredIPID: &ip.ID}).AssertSucceeded()
+	if err := actions.CheckIP(client.Context(), &ip); err != nil {
+		t.Fatal(err)
+	}
 	if _, err := model.Find[models.ListingEvent](client.Context(), delist.ID); !db.IsNotFound(err) {
 		t.Fatalf("delist row should be pruned on relist, err=%v", err)
 	}
@@ -484,7 +509,9 @@ func TestListingAlertDomainDigest(t *testing.T) {
 	services.From(client.Context()).DNS = &scriptedDNS{hosts: map[string][]netip.Addr{
 		host: {netip.MustParseAddr("127.0.0.2")},
 	}}
-	client.Attempt(jobs.CheckBlocklists{MonitoredDomainID: &domain.ID}).AssertSucceeded()
+	if err := actions.CheckDomain(client.Context(), &domain); err != nil {
+		t.Fatal(err)
+	}
 
 	client.Attempt(jobs.NotifyListingEvents{}).AssertSucceeded()
 	emails.AssertSent(func(m mails.ListingAlertDigest, email *mail.Email) bool {

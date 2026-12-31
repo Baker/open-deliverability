@@ -38,7 +38,7 @@ func TestGroupedBucketSummary(t *testing.T) {
 	}
 
 	got = groupedBucketSummary(2, 0, models.ListingAlertStateListed, "")
-	if got != "listed 2 times; currently listed on " {
+	if got != "listed 2 times; currently listed" {
 		t.Fatalf("listed without blocklist name: %q", got)
 	}
 }

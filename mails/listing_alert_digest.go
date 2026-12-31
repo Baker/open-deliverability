@@ -6,20 +6,25 @@ import (
 	"time"
 
 	"go.laravel.com/mail"
+
+	"app/models"
 )
 
 // ListingAlertLine is one row in a listing alert digest email.
 type ListingAlertLine struct {
-	Headline     string
-	MonitorLabel string
-	Address      string
-	Blocklist    string
-	ReturnCode   string
-	Note         string
-	DelistURL    string
-	MonitorURL   string
-	Duration     string
-	ConfirmedAt  time.Time
+	Headline       string
+	MonitorLabel   string
+	Address        string
+	Blocklist      string
+	ReturnCode     string
+	Note           string
+	DelistURL      string
+	MonitorURL     string
+	Duration       string
+	FirstSeenClear string
+	ConfirmedAt    time.Time
+	Grouped        bool
+	CurrentState   string
 }
 
 type ListingAlertDigest struct {
@@ -29,20 +34,17 @@ type ListingAlertDigest struct {
 	Listed        []ListingAlertLine
 	Initial       []ListingAlertLine
 	Delisted      []ListingAlertLine
+	Changes       []ListingAlertLine
 	DashboardURL  string
 	SettingsURL   string
 }
 
 func (m ListingAlertDigest) Build() mail.Message {
-	subject := m.subject()
-	headers := map[string]string{
-		"List-Unsubscribe": fmt.Sprintf("<%s>", m.SettingsURL),
-	}
 	return mail.Message{
-		Subject: subject,
+		Subject: m.subject(),
 		View:    "mails.listing-alert-digest",
 		Data:    m,
-		Headers: headers,
+		Headers: map[string]string{},
 	}
 }
 
@@ -65,6 +67,8 @@ func (m ListingAlertDigest) subject() string {
 
 func (m ListingAlertDigest) singleLine() (ListingAlertLine, bool) {
 	switch {
+	case len(m.Changes) == 1 && m.ListedCount+m.DelistedCount <= 1:
+		return m.Changes[0], true
 	case len(m.Listed) == 1 && m.ListedCount == 1 && m.DelistedCount == 0:
 		return m.Listed[0], true
 	case len(m.Initial) == 1 && m.ListedCount == 1 && m.DelistedCount == 0:
@@ -83,11 +87,21 @@ func (line ListingAlertLine) subject() string {
 	} else {
 		label = fmt.Sprintf("%s (%s)", label, line.Address)
 	}
+	if line.Grouped {
+		switch line.CurrentState {
+		case models.ListingAlertStateClear:
+			return fmt.Sprintf("Now clear: %s on %s", label, line.Blocklist)
+		case models.ListingAlertStateListed:
+			return fmt.Sprintf("Still listed: %s on %s", label, line.Blocklist)
+		default:
+			return fmt.Sprintf("Listing changes: %s on %s", label, line.Blocklist)
+		}
+	}
 	if strings.Contains(line.Headline, "Already listed") {
 		return fmt.Sprintf("Already listed: %s on %s", label, line.Blocklist)
 	}
 	if strings.Contains(line.Headline, "Confirmed delist") {
-		return fmt.Sprintf("Delisted: %s on %s", label, line.Blocklist)
+		return fmt.Sprintf("Now clear: %s on %s", label, line.Blocklist)
 	}
 	return fmt.Sprintf("Listed: %s on %s", label, line.Blocklist)
 }

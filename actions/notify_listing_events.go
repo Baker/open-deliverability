@@ -17,8 +17,15 @@ import (
 	"app/models"
 )
 
+const listingAlertStaleClaim = 15 * time.Minute
+
 // NotifyListingEvents sends digest emails for unnotified listing events.
 func NotifyListingEvents(ctx context.Context) error {
+	now := date.Now(ctx)
+	if err := reclaimStaleListingClaims(ctx, now); err != nil {
+		return err
+	}
+
 	events, err := model.Query[models.ListingEvent]().
 		WhereNull("notified_at").
 		With("blocklist").
@@ -48,7 +55,6 @@ func NotifyListingEvents(ctx context.Context) error {
 		byTeam[monitor.teamID] = append(byTeam[monitor.teamID], event)
 	}
 
-	now := date.Now(ctx)
 	if len(orphan) > 0 {
 		if err := markSuppressed(ctx, orphan, now); err != nil {
 			return err
@@ -84,7 +90,7 @@ func NotifyListingEvents(ctx context.Context) error {
 }
 
 func notifyTeam(ctx context.Context, team models.Team, events []models.ListingEvent, monitors monitorLookup, now time.Time) error {
-	listed, initial, delisted, send, suppress, deliveries, err := prepareTeamListingAlerts(ctx, events, monitors, now)
+	listed, initial, delisted, changes, send, suppress, deliveries, err := prepareTeamListingAlerts(ctx, events, monitors, now)
 	if err != nil {
 		return err
 	}
@@ -114,23 +120,31 @@ func notifyTeam(ctx context.Context, team models.Team, events []models.ListingEv
 		return err
 	}
 
-	// Teams with no members still clear the queue: there is nobody to email but stale
-	// unnotified rows would otherwise retry forever.
-	if len(users) == 0 {
-		return nil
-	}
+	listedCount, delistedCount := digestCounts(listed, initial, delisted, changes, deliveries)
 
 	baseURL := strings.TrimRight(config.From(ctx).App.URL, "/")
 	digest := mails.ListingAlertDigest{
-		TeamName:     team.Name,
-		Listed:       listed,
-		Initial:      initial,
-		Delisted:     delisted,
-		DashboardURL: baseURL + "/dashboard",
-		SettingsURL:  baseURL + "/settings",
+		TeamName:      team.Name,
+		Listed:        listed,
+		Initial:       initial,
+		Delisted:      delisted,
+		Changes:       changes,
+		ListedCount:   listedCount,
+		DelistedCount: delistedCount,
+		DashboardURL:  baseURL + "/dashboard",
+		SettingsURL:   baseURL + "/settings",
 	}
-	digest.ListedCount = len(listed) + len(initial)
-	digest.DelistedCount = len(delisted)
+
+	if len(users) == 0 {
+		return markDigestCompleted(ctx, claimed, now)
+	}
+
+	if listingAlertSendShouldFail(ctx) {
+		if relErr := releaseListingEventClaims(ctx, claimed); relErr != nil {
+			return relErr
+		}
+		return listingAlertSendFailErr()
+	}
 
 	for _, user := range users {
 		if err := mail.To(user).Send(ctx, digest); err != nil {
@@ -141,7 +155,7 @@ func notifyTeam(ctx context.Context, team models.Team, events []models.ListingEv
 		}
 	}
 
-	if err := markDigestSent(ctx, claimed, now); err != nil {
+	if err := markDigestCompleted(ctx, claimed, now); err != nil {
 		return err
 	}
 	for _, plan := range deliveries {
@@ -152,6 +166,41 @@ func notifyTeam(ctx context.Context, team models.Team, events []models.ListingEv
 		}
 	}
 	return nil
+}
+
+func digestCounts(listed, initial, delisted, changes []mails.ListingAlertLine, deliveries []bucketPlan) (listedCount, delistedCount int) {
+	listedCount = len(listed) + len(initial)
+	delistedCount = len(delisted)
+	for _, plan := range deliveries {
+		if len(plan.changes) == 0 {
+			continue
+		}
+		listedCount += plan.listedN
+		delistedCount += plan.delistedN
+		if plan.lastState == models.ListingAlertStateClear && plan.delistedN == 0 && plan.listedN == 0 {
+			delistedCount++
+		}
+	}
+	if len(changes) > 0 && listedCount == len(listed)+len(initial) && delistedCount == len(delisted) {
+		for _, line := range changes {
+			switch line.CurrentState {
+			case models.ListingAlertStateClear:
+				delistedCount++
+			case models.ListingAlertStateListed:
+				listedCount++
+			}
+		}
+	}
+	return listedCount, delistedCount
+}
+
+func reclaimStaleListingClaims(ctx context.Context, now time.Time) error {
+	_, err := db.Table("listing_events").
+		WhereNull("digest_sent_at").
+		WhereNotNull("notified_at").
+		WhereLt("notified_at", now.Add(-listingAlertStaleClaim)).
+		Update(ctx, db.Values{"notified_at": nil})
+	return err
 }
 
 func claimListingEvents(ctx context.Context, ids []int64, now time.Time) ([]int64, error) {
@@ -177,7 +226,18 @@ func releaseListingEventClaims(ctx context.Context, ids []int64) error {
 	}
 	_, err := db.Table("listing_events").
 		WhereIn("id", ids).
-		Update(ctx, db.Values{"notified_at": nil, "digest_sent_at": nil})
+		WhereNull("digest_sent_at").
+		Update(ctx, db.Values{"notified_at": nil})
+	return err
+}
+
+func markDigestCompleted(ctx context.Context, ids []int64, now time.Time) error {
+	if len(ids) == 0 {
+		return nil
+	}
+	_, err := db.Table("listing_events").
+		WhereIn("id", ids).
+		Update(ctx, db.Values{"digest_sent_at": now})
 	return err
 }
 
@@ -188,17 +248,10 @@ func markSuppressed(ctx context.Context, events []models.ListingEvent, now time.
 	_, err := db.Table("listing_events").
 		WhereIn("id", eventIDs(events)).
 		WhereNull("notified_at").
-		Update(ctx, db.Values{"notified_at": now})
-	return err
-}
-
-func markDigestSent(ctx context.Context, ids []int64, now time.Time) error {
-	if len(ids) == 0 {
-		return nil
-	}
-	_, err := db.Table("listing_events").
-		WhereIn("id", ids).
-		Update(ctx, db.Values{"digest_sent_at": now})
+		Update(ctx, db.Values{
+			"notified_at":    now,
+			"digest_sent_at": now,
+		})
 	return err
 }
 

@@ -67,8 +67,9 @@ func TestListingAlertFirstSyncReplaySilent(t *testing.T) {
 	emails := mailtest.New(client)
 	_, team := member(client, false)
 	ip, zen := listingListed(t, client, team, "203.0.113.62")
+	now := date.Now(client.Context())
 	if _, err := db.Table("listing_events").WhereEq("target_id", ip.ID).Update(client.Context(), db.Values{
-		"notified_at": date.Now(client.Context()),
+		"notified_at": now, "digest_sent_at": now,
 	}); err != nil {
 		t.Fatal(err)
 	}
@@ -127,9 +128,13 @@ func TestListingAlertInitialThenConfirmedDelist(t *testing.T) {
 	services.From(client.Context()).DNS = dns
 	dns.hosts = nil
 	client.Travel(31 * time.Minute)
-	client.Attempt(jobs.CheckBlocklists{MonitoredIPID: &ip.ID}).AssertSucceeded()
+	if err := actions.CheckIP(client.Context(), &ip); err != nil {
+		t.Fatal(err)
+	}
 	client.Travel(31 * time.Minute)
-	client.Attempt(jobs.CheckBlocklists{MonitoredIPID: &ip.ID}).AssertSucceeded()
+	if err := actions.CheckIP(client.Context(), &ip); err != nil {
+		t.Fatal(err)
+	}
 
 	client.Attempt(jobs.NotifyListingEvents{}).AssertSucceeded()
 	emails.AssertSent(func(_ mails.ListingAlertDigest, email *mail.Email) bool {

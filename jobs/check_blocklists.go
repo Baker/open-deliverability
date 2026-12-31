@@ -27,14 +27,20 @@ func (j CheckBlocklists) Handle(ctx context.Context) error {
 		if err != nil {
 			return err
 		}
-		return actions.CheckIP(ctx, &ip)
+		if err := actions.CheckIP(ctx, &ip); err != nil {
+			return err
+		}
+		return actions.NotifyListingEvents(ctx)
 	}
 	if j.MonitoredDomainID != nil {
 		domain, err := model.Find[models.MonitoredDomain](ctx, *j.MonitoredDomainID)
 		if err != nil {
 			return err
 		}
-		return actions.CheckDomain(ctx, &domain)
+		if err := actions.CheckDomain(ctx, &domain); err != nil {
+			return err
+		}
+		return actions.NotifyListingEvents(ctx)
 	}
 
 	ips, err := model.Query[models.MonitoredIP]().Get(ctx)
@@ -58,5 +64,5 @@ func (j CheckBlocklists) Handle(ctx context.Context) error {
 			slog.ErrorContext(ctx, "Blocklist check failed.", "monitored_domain", domain.ID, "error", err)
 		}
 	}
-	return nil
+	return actions.NotifyListingEvents(ctx)
 }
