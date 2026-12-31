@@ -41,13 +41,14 @@ describe('UnsubscribeCheckPanel', () => {
             <UnsubscribeCheckPanel
                 check={{
                     status: 'warning',
-                    label: 'List-Unsubscribe',
+                    label: 'Needs attention',
                     warning_code: 'absent',
                     message: 'List-Unsubscribe is missing.',
                     next_step: 'RFC 8058: add headers.',
                 }}
             />,
         );
+        expect(html).toContain('Needs attention');
         expect(html).toContain('List-Unsubscribe is missing.');
         expect(html).toContain('RFC 8058: add headers.');
     });

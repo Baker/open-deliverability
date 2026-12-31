@@ -12,7 +12,7 @@ const (
 	UnsubscribeStatusNotRecorded = "not_recorded"
 	UnsubscribeStatusUnknown     = "unknown"
 	UnsubscribeOneClickPostValue = "List-Unsubscribe=One-Click"
-	unsubscribeBulkSenderNote    = "Gmail and Yahoo require a one-click unsubscribe (RFC 8058) for bulk senders who deliver 5,000 or more messages per day."
+	unsubscribeBulkSenderNote    = "Gmail requires RFC 8058 one-click unsubscribe for bulk senders (5,000+ messages a day). Yahoo recommends it and also accepts mailto."
 	unsubscribeRFC8058Next       = "RFC 8058: add a List-Unsubscribe header with an HTTPS URL in angle brackets, and List-Unsubscribe-Post: List-Unsubscribe=One-Click, with both headers included in a passing DKIM signature."
 
 	// Mirror actions/seeds.go clip limits without importing clip behavior.
@@ -143,7 +143,7 @@ func neutralUnsubscribe(label, message string) SeedUnsubscribeCheck {
 func warnUnsubscribe(code, message, next string) SeedUnsubscribeCheck {
 	return SeedUnsubscribeCheck{
 		Status:      UnsubscribeStatusWarning,
-		Label:       "List-Unsubscribe",
+		Label:       "Needs attention",
 		WarningCode: code,
 		Message:     message,
 		NextStep:    next,
@@ -159,7 +159,7 @@ func malformedNextStep() string {
 }
 
 func mailtoOnlyNextStep() string {
-	return "RFC 8058: add an HTTPS URL in angle brackets for one-click unsubscribe; mailto alone does not meet the Gmail/Yahoo bulk-sender requirement. " + unsubscribeBulkSenderNote
+	return "RFC 8058: add an HTTPS URL in angle brackets for one-click unsubscribe; mailto alone does not meet Gmail's RFC 8058 bulk-sender requirement. " + unsubscribeBulkSenderNote
 }
 
 func httpOnlyNextStep() string {
@@ -258,7 +258,7 @@ func classifyListUnsubscribeURIs(uris []string) (hasHTTPS, hasHTTP, hasMailto bo
 
 func listUnsubscribePostOneClick(values []string) bool {
 	for _, value := range values {
-		if strings.TrimSpace(value) == UnsubscribeOneClickPostValue {
+		if strings.EqualFold(strings.TrimSpace(value), UnsubscribeOneClickPostValue) {
 			return true
 		}
 	}

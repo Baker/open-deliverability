@@ -16,6 +16,9 @@ const viewports = [
     { suffix: '390', width: 390, height: 844 },
 ];
 
+const s6Keys =
+    'pass|absent|malformed|mailto_only|http_only|no_one_click|dkim_headers_unknown|dkim_unsigned|dkim_no_passing|dkim_split|header_cap|clipped_value|not_recorded';
+
 function run(cmd, args, opts = {}) {
     const result = spawnSync(cmd, args, {
         cwd: opts.cwd ?? repo,
@@ -58,14 +61,12 @@ function readVerifyState(home) {
 }
 
 function parseS6Ids(stdout) {
-    const keys =
-        'pass|absent|malformed|mailto_only|http_only|no_one_click|dkim_headers_unknown|dkim_unsigned|not_recorded';
     const ids = {};
     for (const line of stdout.split('\n')) {
-        const match = line.trim().match(new RegExp(`^(${keys})=(\\d+)`));
+        const match = line.trim().match(new RegExp(`^(${s6Keys})=(\\d+)`));
         if (match) ids[match[1]] = Number(match[2]);
     }
-    for (const key of keys.split('|')) {
+    for (const key of s6Keys.split('|')) {
         if (!ids[key]) {
             throw new Error(`dev:unsubscribe-s6-demo missing ${key}:\n${stdout}`);
         }
@@ -81,18 +82,24 @@ async function login(page, baseUrl) {
     await page.waitForURL('**/dashboard');
 }
 
-async function shotUnsubscribePanel(page, baseUrl, testId, baseName) {
+async function prepareSeedMxArticle(page, baseUrl, testId) {
     await page.goto(`${baseUrl}/seed-tests/${testId}`, { waitUntil: 'networkidle' });
-    const panel = page
-        .locator('section')
-        .filter({ has: page.getByRole('heading', { name: 'List-Unsubscribe' }) })
+    const article = page
+        .locator('article')
+        .filter({ has: page.getByRole('heading', { name: 'Received at the seed MX' }) })
         .first();
-    await panel.waitFor();
-    await panel.scrollIntoViewIfNeeded();
+    await article.waitFor();
+    const details = article.locator('details').filter({ hasText: 'Headers' });
+    if ((await details.count()) > 0) {
+        await details.evaluate((el) => el.setAttribute('open', ''));
+    }
+    await page.locator('#unsubscribe-check-heading').scrollIntoViewIfNeeded();
+}
+
+async function shotFullPage(page, baseName) {
     for (const vp of viewports) {
         await page.setViewportSize({ width: vp.width, height: vp.height });
-        await panel.scrollIntoViewIfNeeded();
-        await panel.screenshot({ path: path.join(outDir, `${baseName}-${vp.suffix}.png`) });
+        await page.screenshot({ path: path.join(outDir, `${baseName}-${vp.suffix}.png`), fullPage: true });
     }
 }
 
@@ -102,18 +109,6 @@ function parseS2AlignedId(stdout) {
         if (match) return Number(match[1]);
     }
     throw new Error(`dev:auth-alignment-s2-demo missing aligned=:\n${stdout}`);
-}
-
-async function shotMxWithoutUnsubscribe(page, baseUrl, testId) {
-    await page.goto(`${baseUrl}/seed-tests/${testId}`, { waitUntil: 'networkidle' });
-    const article = page.locator('article').filter({ hasText: 'Received at the seed MX' }).first();
-    await article.waitFor();
-    await article.scrollIntoViewIfNeeded();
-    for (const vp of viewports) {
-        await page.setViewportSize({ width: vp.width, height: vp.height });
-        await article.scrollIntoViewIfNeeded();
-        await article.screenshot({ path: path.join(outDir, `before-${vp.suffix}.png`) });
-    }
 }
 
 async function captureBeforeOnBaseBranch() {
@@ -142,7 +137,11 @@ async function captureBeforeOnBaseBranch() {
         const browser = await chromium.launch({ headless: true });
         const page = await browser.newPage();
         await login(page, launch.url);
-        await shotMxWithoutUnsubscribe(page, launch.url, alignedId);
+        await page.goto(`${launch.url}/seed-tests/${alignedId}`, { waitUntil: 'networkidle' });
+        for (const vp of viewports) {
+            await page.setViewportSize({ width: vp.width, height: vp.height });
+            await page.screenshot({ path: path.join(outDir, `before-${vp.suffix}.png`), fullPage: true });
+        }
         await browser.close();
         run(wtControl, ['cleanup'], { cwd: worktree });
     } finally {
@@ -171,6 +170,10 @@ const shots = [
     ['no_one_click', 'no-one-click'],
     ['dkim_headers_unknown', 'dkim-headers-unknown'],
     ['dkim_unsigned', 'dkim-not-signed'],
+    ['dkim_no_passing', 'dkim-no-passing'],
+    ['dkim_split', 'dkim-split'],
+    ['header_cap', 'header-cap'],
+    ['clipped_value', 'clipped-value'],
     ['not_recorded', 'not-recorded'],
 ];
 
@@ -179,7 +182,8 @@ const page = await browser.newPage();
 await login(page, launch.url);
 
 for (const [key, file] of shots) {
-    await shotUnsubscribePanel(page, launch.url, s6Ids[key], file);
+    await prepareSeedMxArticle(page, launch.url, s6Ids[key]);
+    await shotFullPage(page, file);
 }
 
 await browser.close();

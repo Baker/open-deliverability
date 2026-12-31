@@ -41,7 +41,8 @@ export function UnsubscribeCheckPanel({ check }: Props) {
 
             {check.status === 'warning' && (
                 <div className="mt-3 rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-950 dark:border-amber-900 dark:bg-amber-950/30 dark:text-amber-100">
-                    <p className="font-medium">{check.message}</p>
+                    <p className="font-medium">{check.label}</p>
+                    {check.message && <p className="mt-1 text-amber-900/90 dark:text-amber-200/90">{check.message}</p>}
                     {check.next_step && (
                         <p className="mt-2 text-amber-900/90 dark:text-amber-200/90">{check.next_step}</p>
                     )}

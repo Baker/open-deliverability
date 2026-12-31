@@ -65,8 +65,11 @@ func TestDiagnoseSeedUnsubscribeAbsent(t *testing.T) {
 	if out.WarningCode != "absent" {
 		t.Fatalf("code = %q", out.WarningCode)
 	}
-	if !strings.Contains(out.NextStep, "RFC 8058") || !strings.Contains(out.NextStep, "5,000") {
+	if !strings.Contains(out.NextStep, "RFC 8058") || !strings.Contains(out.NextStep, unsubscribeBulkSenderNote) {
 		t.Fatal("next step should cite RFC 8058 and bulk senders")
+	}
+	if out.Label != "Needs attention" {
+		t.Fatalf("label = %q", out.Label)
 	}
 }
 
@@ -84,6 +87,12 @@ func TestDiagnoseSeedUnsubscribeMailtoOnly(t *testing.T) {
 	if out.WarningCode != "mailto_only" {
 		t.Fatalf("code = %q", out)
 	}
+	if strings.Contains(out.NextStep, "Yahoo require") || strings.Contains(out.NextStep, "Yahoo bulk") {
+		t.Fatal("mailto next step must not claim Yahoo rejects mailto")
+	}
+	if !strings.Contains(out.NextStep, unsubscribeBulkSenderNote) {
+		t.Fatal("missing bulk sender note")
+	}
 }
 
 func TestDiagnoseSeedUnsubscribeHTTPOOnly(t *testing.T) {
@@ -99,6 +108,20 @@ func TestDiagnoseSeedUnsubscribeMissingOneClick(t *testing.T) {
 	out := DiagnoseSeedUnsubscribe(headers, nil, true)
 	if out.WarningCode != "missing_one_click" {
 		t.Fatalf("code = %q", out)
+	}
+}
+
+func TestDiagnoseSeedUnsubscribePostOneClickCaseInsensitive(t *testing.T) {
+	for _, post := range []string{"list-unsubscribe=one-click", "LIST-UNSUBSCRIBE=ONE-CLICK"} {
+		headers := map[string][]string{
+			"List-Unsubscribe":      {"<https://example.com/unsub>"},
+			"List-Unsubscribe-Post": {post},
+		}
+		auth := passAuthDKIM([]any{"list-unsubscribe", "list-unsubscribe-post"})
+		out := DiagnoseSeedUnsubscribe(headers, auth, true)
+		if out.Status != UnsubscribeStatusPass {
+			t.Fatalf("post %q: got %+v", post, out)
+		}
 	}
 }
 
@@ -295,8 +318,9 @@ func TestDiagnoseSeedUnsubscribeSplitDKIMSignaturesWarn(t *testing.T) {
 	if out.WarningCode != "dkim_unsigned" {
 		t.Fatalf("got %+v", out)
 	}
-	if !strings.Contains(out.Message, "List-Unsubscribe") && !strings.Contains(out.Message, "List-Unsubscribe-Post") {
-		t.Fatal(out.Message)
+	want := "One-click headers are present, but a passing DKIM signature does not cover List-Unsubscribe-Post."
+	if out.Message != want {
+		t.Fatalf("message = %q want %q", out.Message, want)
 	}
 }
 

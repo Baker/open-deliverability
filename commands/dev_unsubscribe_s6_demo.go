@@ -3,6 +3,8 @@ package commands
 import (
 	"context"
 	"fmt"
+	"strings"
+	"unicode/utf8"
 
 	"go.laravel.com/config"
 	"go.laravel.com/console"
@@ -77,6 +79,35 @@ func (*DevUnsubscribeS6Demo) Run(ctx context.Context, c *console.Console) error 
 			auth: demoUnsubDKIMUnsignedAuth(),
 		},
 		{
+			key: "dkim_no_passing", subject: demoUnsubDKIMNoPassingSubject,
+			headers: map[string][]string{
+				"List-Unsubscribe":      {"<https://example.com/unsub>"},
+				"List-Unsubscribe-Post": {"List-Unsubscribe=One-Click"},
+			},
+			auth: demoUnsubDKIMNoPassingAuth(),
+		},
+		{
+			key: "dkim_split", subject: demoUnsubDKIMSplitSubject,
+			headers: map[string][]string{
+				"List-Unsubscribe":      {"<https://example.com/unsub>"},
+				"List-Unsubscribe-Post": {"List-Unsubscribe=One-Click"},
+			},
+			auth: demoUnsubDKIMSplitAuth(),
+		},
+		{
+			key: "header_cap", subject: demoUnsubHeaderCapSubject,
+			headers: demoUnsubHeaderCapHeaders(),
+			auth:    map[string]any{},
+		},
+		{
+			key: "clipped_value", subject: demoUnsubClippedSubject,
+			headers: map[string][]string{
+				"List-Unsubscribe":      {demoUnsubClippedListValue()},
+				"List-Unsubscribe-Post": {"List-Unsubscribe=One-Click"},
+			},
+			auth: map[string]any{},
+		},
+		{
 			key: "not_recorded", subject: demoUnsubNotRecordedSubject, omitHdr: true,
 			auth: map[string]any{"headers_recorded": false},
 		},
@@ -100,15 +131,22 @@ func (*DevUnsubscribeS6Demo) Run(ctx context.Context, c *console.Console) error 
 }
 
 const (
-	demoUnsubPassSubject         = "S6 demo — one-click pass"
-	demoUnsubAbsentSubject       = "S6 demo — absent"
-	demoUnsubMalformedSubject    = "S6 demo — malformed"
-	demoUnsubMailtoSubject       = "S6 demo — mailto only"
-	demoUnsubHTTPSubject         = "S6 demo — http only"
-	demoUnsubNoPostSubject       = "S6 demo — no one-click post"
-	demoUnsubDKIMUnknownSubject  = "S6 demo — dkim headers unknown"
-	demoUnsubDKIMUnsignedSubject = "S6 demo — dkim unsigned"
-	demoUnsubNotRecordedSubject  = "S6 demo — not recorded"
+	demoUnsubPassSubject          = "S6 demo — one-click pass"
+	demoUnsubAbsentSubject        = "S6 demo — absent"
+	demoUnsubMalformedSubject     = "S6 demo — malformed"
+	demoUnsubMailtoSubject        = "S6 demo — mailto only"
+	demoUnsubHTTPSubject          = "S6 demo — http only"
+	demoUnsubNoPostSubject        = "S6 demo — no one-click post"
+	demoUnsubDKIMUnknownSubject   = "S6 demo — dkim headers unknown"
+	demoUnsubDKIMUnsignedSubject  = "S6 demo — dkim unsigned"
+	demoUnsubDKIMNoPassingSubject = "S6 demo — dkim no passing"
+	demoUnsubDKIMSplitSubject     = "S6 demo — dkim split"
+	demoUnsubHeaderCapSubject     = "S6 demo — header cap"
+	demoUnsubClippedSubject       = "S6 demo — clipped value"
+	demoUnsubNotRecordedSubject   = "S6 demo — not recorded"
+
+	demoUnsubStoredHeaderNamesCap      = 100
+	demoUnsubStoredHeaderValueRunesCap = 2000
 )
 
 func demoUnsubPassAuth() map[string]any {
@@ -147,6 +185,52 @@ func demoUnsubDKIMUnsignedAuth() map[string]any {
 			},
 		},
 	}
+}
+
+func demoUnsubDKIMNoPassingAuth() map[string]any {
+	return map[string]any{
+		"dkim": map[string]any{
+			"details": []any{
+				map[string]any{
+					"valid":          false,
+					"error":          "signature verification failed",
+					"headers_signed": []any{"list-unsubscribe", "list-unsubscribe-post"},
+				},
+			},
+		},
+	}
+}
+
+func demoUnsubDKIMSplitAuth() map[string]any {
+	return map[string]any{
+		"dkim": map[string]any{
+			"details": []any{
+				map[string]any{"valid": true, "domain": "example.com", "headers_signed": []any{"list-unsubscribe"}},
+				map[string]any{"valid": true, "domain": "example.org", "headers_signed": []any{"list-unsubscribe-post"}},
+			},
+		},
+	}
+}
+
+func demoUnsubHeaderCapHeaders() map[string][]string {
+	headers := map[string][]string{"Subject": {"S6 header cap"}}
+	for i := 0; i < demoUnsubStoredHeaderNamesCap-1; i++ {
+		headers[fmt.Sprintf("X-Cap-%d", i)] = []string{"1"}
+	}
+	return headers
+}
+
+func demoUnsubClippedListValue() string {
+	prefix := "<mailto:unsub@example.com>, "
+	suffix := "<https://example.com/" + strings.Repeat("x", 80)
+	for utf8.RuneCountInString(prefix+suffix) > demoUnsubStoredHeaderValueRunesCap {
+		suffix = strings.TrimSuffix(suffix, "x")
+	}
+	value := prefix + suffix
+	for utf8.RuneCountInString(value) < demoUnsubStoredHeaderValueRunesCap {
+		value += "y"
+	}
+	return value
 }
 
 func upsertS6DemoTest(

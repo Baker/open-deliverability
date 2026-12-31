@@ -73,7 +73,8 @@ func TestSeedShowUnsubscribeAbsent(t *testing.T) {
 	user, team := member(client, false)
 	test := seedUnsubscribeTest(t, client, user, team, "Unsub absent", map[string][]string{"Subject": {"Hi"}}, map[string]any{})
 	client.ActingAs(&user).Get("/seed-tests/"+itoa(test.ID)).AssertOK().
-		AssertProp("unsubscribe_check.warning_code", "absent")
+		AssertProp("unsubscribe_check.warning_code", "absent").
+		AssertProp("unsubscribe_check.label", "Needs attention")
 }
 
 func TestSeedShowUnsubscribeMalformed(t *testing.T) {
@@ -104,6 +105,17 @@ func TestSeedShowUnsubscribeHTTPOOnly(t *testing.T) {
 	}, map[string]any{})
 	client.ActingAs(&user).Get("/seed-tests/"+itoa(test.ID)).AssertOK().
 		AssertProp("unsubscribe_check.warning_code", "http_only")
+}
+
+func TestSeedShowUnsubscribePostOneClickCaseInsensitive(t *testing.T) {
+	client := tests.New(t)
+	user, team := member(client, false)
+	test := seedUnsubscribeTest(t, client, user, team, "Unsub post case", map[string][]string{
+		"List-Unsubscribe":      {"<https://example.com/unsub>"},
+		"List-Unsubscribe-Post": {"list-unsubscribe=one-click"},
+	}, dkimPassAuthSigned([]any{"list-unsubscribe", "list-unsubscribe-post"}))
+	client.ActingAs(&user).Get("/seed-tests/"+itoa(test.ID)).AssertOK().
+		AssertProp("unsubscribe_check.status", "pass")
 }
 
 func TestSeedShowUnsubscribeMissingOneClick(t *testing.T) {
@@ -177,7 +189,8 @@ func TestSeedShowUnsubscribeSplitDKIMSignaturesWarn(t *testing.T) {
 		"List-Unsubscribe-Post": {"List-Unsubscribe=One-Click"},
 	}, auth)
 	client.ActingAs(&user).Get("/seed-tests/"+itoa(test.ID)).AssertOK().
-		AssertProp("unsubscribe_check.warning_code", "dkim_unsigned")
+		AssertProp("unsubscribe_check.warning_code", "dkim_unsigned").
+		AssertProp("unsubscribe_check.message", "One-click headers are present, but a passing DKIM signature does not cover List-Unsubscribe-Post.")
 }
 
 func TestSeedShowUnsubscribeDKIMHeadersSignedUnknownNeutral(t *testing.T) {
