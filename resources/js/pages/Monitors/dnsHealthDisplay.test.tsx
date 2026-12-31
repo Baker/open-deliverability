@@ -121,7 +121,7 @@ describe('dns health display blocks', () => {
 
     it('covers mx nxdomain, aaaa-only fallback, and spf warning lines', () => {
         const nx = renderToStaticMarkup(<MxCheckBlock mx={{ status: 'none', reason: 'nxdomain' }} />);
-        expect(nx).toContain("doesn&#x27;t exist in DNS");
+        expect(nx).toContain('doesn&#x27;t exist in DNS');
 
         const aaaaOnly = renderToStaticMarkup(
             <MxCheckBlock

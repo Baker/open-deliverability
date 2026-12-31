@@ -117,7 +117,7 @@ async function shot(page, baseUrl, domainId, domainName, outPath, sceneFile) {
     for (const needle of needles) {
         try {
             await page.waitForFunction((n) => document.body.innerText.includes(n), needle, { timeout: 15000 });
-        } catch (err) {
+        } catch {
             const body = await page.locator('main').innerText();
             throw new Error(`scene ${sceneFile} missing ${JSON.stringify(needle)} in:\n${body.slice(0, 1200)}`);
         }
