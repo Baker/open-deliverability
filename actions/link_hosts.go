@@ -247,6 +247,9 @@ func linkHostFromURL(raw string) (host string, isIP bool, ok bool) {
 	if ip, ok := hostAsIPv4Literal(host); ok {
 		return ipStringOK(ip)
 	}
+	if hostLooksLikeDottedNumericIPv4(host) {
+		return "", false, false
+	}
 	if ip := net.ParseIP(host); ip != nil {
 		return ipStringOK(ip)
 	}
@@ -348,6 +351,19 @@ func parseIPv4Octet(part string) (uint64, error) {
 		return strconv.ParseUint(part, 8, 32)
 	}
 	return strconv.ParseUint(part, 10, 32)
+}
+
+func hostLooksLikeDottedNumericIPv4(host string) bool {
+	parts := strings.Split(host, ".")
+	if len(parts) < 2 || len(parts) > 4 {
+		return false
+	}
+	for _, part := range parts {
+		if !isIPv4OctetLabel(part) {
+			return false
+		}
+	}
+	return true
 }
 
 func looksLikeHostname(host string) bool {

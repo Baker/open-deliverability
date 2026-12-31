@@ -232,6 +232,40 @@ func TestAuthAlignmentDMARCDetailErrorLookupFailed(t *testing.T) {
 	}
 }
 
+func TestAuthAlignmentDMARCFailIgnoresDetailLookupErrors(t *testing.T) {
+	auth := map[string]any{
+		"spf": map[string]any{"result": "pass", "sender": "bounce@news.example.co.uk"},
+		"dmarc": map[string]any{
+			"result":        "fail",
+			"spf_alignment": "s",
+			"details": []any{
+				map[string]any{"error": "SERVFAIL"},
+			},
+		},
+	}
+	out := DiagnoseSeedAuthAlignment("ada@news.example.co.uk", auth, nil)
+	if out.ComparisonBasis == dmarcLookupFailedLabel() {
+		t.Fatalf("basis = %q", out.ComparisonBasis)
+	}
+}
+
+func TestAuthAlignmentDMARCDetailNonMapAndBenignErrorsIgnored(t *testing.T) {
+	auth := map[string]any{
+		"spf": map[string]any{"result": "pass", "sender": "x@example.com"},
+		"dmarc": map[string]any{
+			"details": []any{
+				"not-a-map",
+				map[string]any{"error": "no dmarc record"},
+				map[string]any{"error": "unexpected typo"},
+			},
+		},
+	}
+	out := DiagnoseSeedAuthAlignment("ada@example.com", auth, nil)
+	if out.ComparisonBasis == dmarcLookupFailedLabel() {
+		t.Fatalf("basis = %q", out.ComparisonBasis)
+	}
+}
+
 func TestAuthAlignmentDMARCInheritedParentPassIgnoresDetailNotFound(t *testing.T) {
 	auth := map[string]any{
 		"spf": map[string]any{"result": "pass", "sender": "bounce@news.example.co.uk"},
@@ -568,6 +602,21 @@ func TestAuthAlignmentDKIMHeaderCountMismatchUnknownSelector(t *testing.T) {
 	}
 	if !out.DKIM[0].DomainFromHeader || !out.DKIM[0].SelectorFromHeader {
 		t.Fatal("expected single unused header on failed row without domain")
+	}
+}
+
+func TestAuthAlignmentDKIMSkipsNonMapDetail(t *testing.T) {
+	auth := map[string]any{
+		"dkim": map[string]any{
+			"details": []any{
+				"skip-me",
+				map[string]any{"domain": "example.com", "valid": true},
+			},
+		},
+	}
+	out := DiagnoseSeedAuthAlignment("ada@example.com", auth, nil)
+	if len(out.DKIM) != 1 || out.DKIM[0].Domain != "example.com" {
+		t.Fatalf("dkim = %+v", out.DKIM)
 	}
 }
 
