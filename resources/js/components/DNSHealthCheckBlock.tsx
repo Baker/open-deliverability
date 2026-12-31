@@ -13,6 +13,7 @@ type Props = {
     unrecognized?: boolean;
     detail: ReactNode;
     stale?: boolean;
+    lastGoodStale?: boolean;
     lastGoodAt?: string | null;
     lastGood?: ReactNode;
     children?: ReactNode;
@@ -26,6 +27,7 @@ export default function DNSHealthCheckBlock({
     unrecognized,
     detail,
     stale,
+    lastGoodStale,
     lastGoodAt,
     lastGood,
     children,
@@ -52,9 +54,16 @@ export default function DNSHealthCheckBlock({
             )}
             {lastGoodAt && lastGood && (
                 <div className="flex min-w-0 flex-col gap-2 rounded-lg border border-stone-950/10 bg-stone-50/80 px-4 py-3 dark:border-white/10 dark:bg-stone-900/40">
-                    <p className="text-sm text-stone-600 dark:text-stone-400">
-                        Last successful check <Time value={lastGoodAt} />
-                    </p>
+                    <div className="flex flex-wrap items-center gap-2">
+                        <p className="text-sm text-stone-600 dark:text-stone-400">
+                            Last successful check <Time value={lastGoodAt} />
+                        </p>
+                        {lastGoodStale && (
+                            <span className="rounded-full bg-amber-100 px-2 py-0.5 text-sm font-medium text-amber-900 dark:bg-amber-950 dark:text-amber-200">
+                                Stale
+                            </span>
+                        )}
+                    </div>
                     {lastGood}
                 </div>
             )}

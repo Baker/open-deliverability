@@ -253,10 +253,39 @@ func main() {
 			file:   "spf-void-lookups",
 			domain: "spf-void.example.com",
 			setup: func(stub *seedDNSStub) {
-				stub.set(zone("spf-void.example.com"), dns.TypeTXT, txt("spf-void.example.com", "v=spf1 include:missing1.example include:missing2.example include:missing3.example -all"))
-				for _, d := range []string{"missing1.example", "missing2.example", "missing3.example"} {
+				stub.set(zone("spf-void.example.com"), dns.TypeTXT, txt("spf-void.example.com", "v=spf1 exists:gone1.example exists:gone2.example exists:gone3.example -all"))
+				for _, d := range []string{"gone1.example", "gone2.example", "gone3.example"} {
 					stub.set(zone(d), dns.TypeTXT, dnsReply{rcode: dns.RcodeNameError})
 				}
+			},
+		},
+		{
+			file:   "spf-include-no-spf",
+			domain: "spf-noinc.example.com",
+			setup: func(stub *seedDNSStub) {
+				stub.set(zone("spf-noinc.example.com"), dns.TypeTXT, txt("spf-noinc.example.com", "v=spf1 include:nosp.example -all"))
+				stub.set(zone("nosp.example"), dns.TypeTXT, dnsReply{
+					rcode: dns.RcodeSuccess,
+					answers: []dns.RR{&dns.TXT{
+						Hdr: dns.RR_Header{Name: zone("nosp.example"), Rrtype: dns.TypeTXT, Class: dns.ClassINET},
+						Txt: []string{"not an spf record"},
+					}},
+				})
+			},
+		},
+		{
+			file:   "spf-include-loop",
+			domain: "spf-loop.example.com",
+			setup: func(stub *seedDNSStub) {
+				stub.set(zone("spf-loop.example.com"), dns.TypeTXT, txt("spf-loop.example.com", "v=spf1 include:child.spf-loop.example.com -all"))
+				stub.set(zone("child.spf-loop.example.com"), dns.TypeTXT, txt("child.spf-loop.example.com", "v=spf1 include:spf-loop.example.com -all"))
+			},
+		},
+		{
+			file:   "spf-macro",
+			domain: "spf-macro.example.com",
+			setup: func(stub *seedDNSStub) {
+				stub.set(zone("spf-macro.example.com"), dns.TypeTXT, txt("spf-macro.example.com", "v=spf1 include:%{d}._spf.example.com exists:%{i}._check.example -all"))
 			},
 		},
 		{

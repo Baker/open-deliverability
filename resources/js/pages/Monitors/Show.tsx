@@ -618,7 +618,7 @@ export function DNSHealthSection({ dnsHealth, loading }: { dnsHealth: DNSHealth 
     }
 
     const mx = dnsHealth.checks.mx;
-    const spf = dnsHealth.checks.spf ?? { status: 'none' };
+    const spf = dnsHealth.checks.spf?.status ? dnsHealth.checks.spf : { status: 'unchecked' as const };
 
     return (
         <section className="flex flex-col gap-6">

@@ -96,20 +96,31 @@ const expects = {
     'spf-missing': ['No SPF record', 'Mail servers found'],
     'spf-multiple': ['More than one SPF record', 'Merge them into one'],
     'spf-syntax-error': ['SPF syntax error', 'notreal'],
-    'spf-too-many-lookups': ['needs', 'receivers may reject', '1 lookup here'],
-    'spf-void-lookups': ['void lookups'],
+    'spf-too-many-lookups': ['needs', 'receivers may reject', 'total'],
+    'spf-void-lookups': ['3 void DNS lookup'],
+    'spf-include-no-spf': ['Included domain has no SPF', 'has no SPF record'],
+    'spf-include-loop': ['include loop', 'includes itself'],
+    'spf-macro': ['Not evaluated without a sender IP'],
     'spf-plus-all': ['Allows any sender (+all)', '+all lets any server'],
-    'spf-question-all': ['?all is unusually permissive'],
+    'spf-question-all': ['Permissive ?all', '?all is unusually permissive'],
     'spf-nested-include': ['inner.spf-nested.example.com', 'uses 1 of 10', 'Mail servers found'],
     'spf-redirect': ['targets.spf-redirect.example.com', 'Mail servers found'],
-    'spf-error-last-good': ["Couldn't check SPF. DNS lookup failed", 'Last successful check'],
+    'spf-error-last-good': ["Couldn't check SPF. DNS lookup failed", 'Last successful check', 'Stale'],
     'spf-stale': ['Stale', 'SPF record found'],
     'mx-invalid-mixed-null': ['null MX record is mixed'],
     'mx-invalid-null-priority': ['null MX must use priority 0'],
     'dns-unrecognized-status': ["This DNS check result isn't recognized"],
-    'before-parent': ['Mail servers found', 'mx.before.example.com'],
+    'before-parent': ['Mail servers found', 'mx.before.example.com', 'Not checked yet'],
     'dns-check-loading': ['Updating DNS health', 'Checking', 'Sender policy (SPF)'],
 };
+
+const longChainScenes = new Set([
+    'spf-too-many-lookups',
+    'spf-void-lookups',
+    'spf-error-last-good',
+    'spf-nested-include',
+    'spf-include-loop',
+]);
 
 async function shot(page, baseUrl, domainId, domainName, outPath, sceneFile) {
     await page.goto(`${baseUrl}/monitored-domains/${domainId}`, { waitUntil: 'networkidle' });
@@ -123,6 +134,24 @@ async function shot(page, baseUrl, domainId, domainName, outPath, sceneFile) {
             const body = await page.locator('main').innerText();
             throw new Error(`scene ${sceneFile} missing ${JSON.stringify(needle)} in:\n${body.slice(0, 1200)}`);
         }
+    }
+    if (longChainScenes.has(sceneFile)) {
+        await page.evaluate(() => {
+            const root = document.querySelector('main');
+            if (!(root instanceof HTMLElement)) {
+                return;
+            }
+            for (const el of root.querySelectorAll('*')) {
+                if (!(el instanceof HTMLElement)) {
+                    continue;
+                }
+                const oy = getComputedStyle(el).overflowY;
+                if (oy === 'auto' || oy === 'scroll') {
+                    el.style.overflow = 'visible';
+                    el.style.maxHeight = 'none';
+                }
+            }
+        });
     }
     await page.screenshot({ path: outPath, fullPage: true });
     return page.locator('main').innerText();
@@ -206,10 +235,6 @@ async function main() {
         await browser.close();
     }
 
-    fs.copyFileSync(
-        path.join(repo, '_docs/pr-assets/m5a/before-domain-monitor.png'),
-        path.join(outDir, 'before-parent-desktop.png'),
-    );
     fs.writeFileSync(path.join(outDir, 'manifest.json'), JSON.stringify(manifest, null, 2));
     process.stdout.write(`wrote screenshots to ${outDir}\n`);
 }

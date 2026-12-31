@@ -45,13 +45,16 @@ type spfEvalCtx struct {
 	voidLookups int
 	permError   string
 	tempError   bool
+	failDomain  string
+	failOutcome dnsbl.Outcome
+	failReason  string
 }
 
 func CheckSPF(ctx context.Context, lookup dnsbl.RecordLookup, domain string) models.DNSHealthSPF {
 	domain = strings.TrimSuffix(strings.TrimSpace(domain), ".")
 	txt := lookup.LookupTXT(ctx, domain)
 	if txt.Outcome == dnsbl.OutcomeTimeout || txt.Outcome == dnsbl.OutcomeError {
-		logSPFLookupFailure(ctx, domain, txt)
+		logSPFLookupFailure(ctx, domain, txt.Outcome, txt.ErrReason)
 		return models.DNSHealthSPF{Status: models.SPFStatusError}
 	}
 	if txt.Outcome == dnsbl.OutcomeNXDomain || txt.Outcome == dnsbl.OutcomeNoData {
@@ -64,9 +67,10 @@ func CheckSPF(ctx context.Context, lookup dnsbl.RecordLookup, domain string) mod
 	}
 	if len(records) > 1 {
 		return models.DNSHealthSPF{
-			Status: models.SPFStatusPermError,
-			Reason: models.SPFPermReasonMultiple,
-			Record: records[0],
+			Status:  models.SPFStatusPermError,
+			Reason:  models.SPFPermReasonMultiple,
+			Record:  records[0],
+			Records: append([]string(nil), records...),
 		}
 	}
 
@@ -80,12 +84,13 @@ func CheckSPF(ctx context.Context, lookup dnsbl.RecordLookup, domain string) mod
 		}
 	}
 
-	warnings := spfWarnings(terms)
 	eval := &spfEvalCtx{lookup: lookup}
 	root := eval.buildChain(ctx, domain, record, terms, map[string]bool{strings.ToLower(domain): true}, 0)
 
+	warnings := effectiveSPFWarnings(eval, ctx, domain, record, terms, root)
+
 	if eval.tempError {
-		logSPFLookupFailure(ctx, domain, txt)
+		logSPFLookupFailure(ctx, eval.failDomain, eval.failOutcome, eval.failReason)
 		return models.DNSHealthSPF{
 			Status:      models.SPFStatusError,
 			Record:      record,
@@ -117,19 +122,37 @@ func CheckSPF(ctx context.Context, lookup dnsbl.RecordLookup, domain string) mod
 	}
 }
 
-func logSPFLookupFailure(ctx context.Context, domain string, answer dnsbl.TXTAnswer) {
-	slog.InfoContext(ctx, "SPF DNS health check failed.", "domain", domain, "outcome", answer.Outcome, "reason", answer.ErrReason)
+func logSPFLookupFailure(ctx context.Context, domain string, outcome dnsbl.Outcome, reason string) {
+	slog.InfoContext(ctx, "SPF DNS health check failed.", "domain", domain, "outcome", outcome, "reason", reason)
+}
+
+func (e *spfEvalCtx) markLookupFailure(domain string, outcome dnsbl.Outcome, reason string) {
+	e.tempError = true
+	e.failDomain = domain
+	e.failOutcome = outcome
+	e.failReason = reason
 }
 
 func spfRecordsFromTXT(txts []string) []string {
 	var out []string
 	for _, chunk := range txts {
-		s := strings.TrimSpace(chunk)
-		if len(s) >= len(spfVersionPrefix) && strings.EqualFold(s[:len(spfVersionPrefix)], spfVersionPrefix) {
-			out = append(out, s)
+		if isSPFTXTRecord(chunk) {
+			out = append(out, strings.TrimSpace(chunk))
 		}
 	}
 	return out
+}
+
+func isSPFTXTRecord(s string) bool {
+	s = strings.TrimSpace(s)
+	if len(s) < len(spfVersionPrefix) {
+		return false
+	}
+	if !strings.EqualFold(s[:len(spfVersionPrefix)], spfVersionPrefix) {
+		return false
+	}
+	rest := s[len(spfVersionPrefix):]
+	return rest == "" || rest[0] == ' '
 }
 
 type spfTerm struct {
@@ -265,27 +288,98 @@ func validSPFAMechValue(val string) bool {
 	return err == nil
 }
 
+func spfDomainSpecHasMacro(spec string) bool {
+	return strings.Contains(spec, "%{")
+}
+
 func validSPFDomainSpec(spec string) bool {
 	if spec == "" || len(spec) > 253 {
 		return false
 	}
-	if strings.Contains(spec, "%") {
-		// Macro-heavy specs are allowed but must not be empty labels.
-		spec = strings.ReplaceAll(spec, "%{", "x")
-		spec = strings.ReplaceAll(spec, "%", "x")
+	if spfDomainSpecHasMacro(spec) {
+		return validSPFMacroDomainSpec(spec)
 	}
 	labels := strings.Split(strings.TrimSuffix(spec, "."), ".")
 	for _, label := range labels {
-		if label == "" || len(label) > 63 {
+		if !validSPFPlainLabel(label) {
 			return false
-		}
-		for _, r := range label {
-			if !unicode.IsLetter(r) && !unicode.IsDigit(r) && r != '-' && r != '_' {
-				return false
-			}
 		}
 	}
 	return true
+}
+
+func validSPFPlainLabel(label string) bool {
+	if label == "" || len(label) > 63 {
+		return false
+	}
+	for _, r := range label {
+		if !unicode.IsLetter(r) && !unicode.IsDigit(r) && r != '-' && r != '_' {
+			return false
+		}
+	}
+	return true
+}
+
+func validSPFMacroDomainSpec(spec string) bool {
+	labels := strings.Split(strings.TrimSuffix(spec, "."), ".")
+	for _, label := range labels {
+		if !validSPFMacroLabel(label) {
+			return false
+		}
+	}
+	return true
+}
+
+func validSPFMacroLabel(label string) bool {
+	if label == "" || len(label) > 63 {
+		return false
+	}
+	i := 0
+	for i < len(label) {
+		if strings.HasPrefix(label[i:], "%{") {
+			end := strings.Index(label[i:], "}")
+			if end < 0 {
+				return false
+			}
+			macro := label[i : i+end+1]
+			if !validSPFMacroDelimiter(macro) {
+				return false
+			}
+			i += end + 1
+			continue
+		}
+		r := rune(label[i])
+		if !unicode.IsLetter(r) && !unicode.IsDigit(r) && r != '-' && r != '_' {
+			return false
+		}
+		i++
+	}
+	return true
+}
+
+func validSPFMacroDelimiter(m string) bool {
+	if len(m) < 4 || !strings.HasPrefix(m, "%{") || !strings.HasSuffix(m, "}") {
+		return false
+	}
+	inner := m[2 : len(m)-1]
+	if inner == "" || len(inner) > 40 {
+		return false
+	}
+	for _, r := range inner {
+		if !unicode.IsLetter(r) && !unicode.IsDigit(r) {
+			return false
+		}
+	}
+	return true
+}
+
+func termsHaveAll(terms []spfTerm) bool {
+	for _, t := range terms {
+		if t.mech == spfMechanismAll {
+			return true
+		}
+	}
+	return false
 }
 
 func spfWarnings(terms []spfTerm) []string {
@@ -312,11 +406,50 @@ func spfWarnings(terms []spfTerm) []string {
 	return warnings
 }
 
+func effectiveSPFWarnings(eval *spfEvalCtx, ctx context.Context, domain, record string, terms []spfTerm, chain *models.DNSHealthSPFNode) []string {
+	if termsHaveAll(terms) {
+		return spfWarnings(terms)
+	}
+	for _, t := range terms {
+		if t.modifier != spfModifierRedirect || spfDomainSpecHasMacro(t.value) {
+			continue
+		}
+		if chain != nil && len(chain.Children) > 0 && chain.Children[0].Record != "" {
+			childTerms, reason := parseSPFTerms(chain.Children[0].Record)
+			if reason == "" {
+				return spfWarnings(childTerms)
+			}
+		}
+		childDomain := strings.TrimSuffix(t.value, ".")
+		txt := eval.lookup.LookupTXT(ctx, childDomain)
+		if txt.Outcome == dnsbl.OutcomeTimeout || txt.Outcome == dnsbl.OutcomeError {
+			return spfWarnings(terms)
+		}
+		records := spfRecordsFromTXT(txt.Records)
+		if len(records) == 1 {
+			childTerms, reason := parseSPFTerms(records[0])
+			if reason == "" {
+				return spfWarnings(childTerms)
+			}
+		}
+	}
+	return spfWarnings(terms)
+}
+
 func (e *spfEvalCtx) noteLookup() {
 	e.dnsLookups++
 	if e.permError == "" && e.dnsLookups > spfMaxDNSLookups {
 		e.permError = models.SPFPermReasonTooManyLookups
 	}
+	e.checkVoidLimit()
+}
+
+func (e *spfEvalCtx) noteVoid() {
+	e.voidLookups++
+	e.checkVoidLimit()
+}
+
+func (e *spfEvalCtx) checkVoidLimit() {
 	if e.permError == "" && e.voidLookups > spfMaxVoidLookups {
 		e.permError = models.SPFPermReasonTooManyVoid
 	}
@@ -335,6 +468,7 @@ func (e *spfEvalCtx) buildChain(ctx context.Context, domain, record string, term
 		return node
 	}
 
+	hasAll := termsHaveAll(terms)
 	redirected := false
 	for _, t := range terms {
 		if e.permError != "" || e.tempError {
@@ -344,21 +478,69 @@ func (e *spfEvalCtx) buildChain(ctx context.Context, domain, record string, term
 		direct := 0
 		switch {
 		case t.modifier == spfModifierRedirect:
-			childDomain := strings.TrimSuffix(t.value, ".")
-			child := e.expandInclude(ctx, childDomain, seen, depth+1)
-			if child != nil {
-				node.Children = append(node.Children, *child)
+			if hasAll {
+				continue
 			}
-			direct = 1
+			if spfDomainSpecHasMacro(t.value) {
+				node.Children = append(node.Children, models.DNSHealthSPFNode{
+					Domain:           t.value,
+					Term:             t.raw,
+					MacroUnevaluated: true,
+				})
+				continue
+			}
+			childDomain := strings.TrimSuffix(t.value, ".")
+			child := e.expandInclude(ctx, childDomain, domain, seen, depth+1)
+			if child != nil {
+				direct = e.dnsLookups - before
+				if direct < 1 {
+					direct = 1
+				}
+				child.LookupContribution = direct
+				child.CumulativeLookups = e.dnsLookups
+				if e.dnsLookups > spfMaxDNSLookups {
+					child.ExceedsLookupLimit = true
+				}
+				node.Children = append(node.Children, *child)
+			} else {
+				direct = e.dnsLookups - before
+			}
 			redirected = true
 		case t.mech == spfMechanismInclude:
-			childDomain := strings.TrimSuffix(t.value, ".")
-			child := e.expandInclude(ctx, childDomain, seen, depth+1)
-			if child != nil {
-				node.Children = append(node.Children, *child)
+			if spfDomainSpecHasMacro(t.value) {
+				node.Children = append(node.Children, models.DNSHealthSPFNode{
+					Domain:           t.value,
+					Term:             t.raw,
+					IncludedFrom:     domain,
+					MacroUnevaluated: true,
+				})
+				continue
 			}
-			direct = 1
+			childDomain := strings.TrimSuffix(t.value, ".")
+			child := e.expandInclude(ctx, childDomain, domain, seen, depth+1)
+			if child != nil {
+				direct = e.dnsLookups - before
+				if direct < 1 {
+					direct = 1
+				}
+				child.LookupContribution = direct
+				child.CumulativeLookups = e.dnsLookups
+				if e.dnsLookups > spfMaxDNSLookups {
+					child.ExceedsLookupLimit = true
+				}
+				node.Children = append(node.Children, *child)
+			} else {
+				direct = e.dnsLookups - before
+			}
 		case t.mech == spfMechanismA:
+			if t.value != "" && spfDomainSpecHasMacro(strings.SplitN(t.value, "/", 2)[0]) {
+				node.Children = append(node.Children, models.DNSHealthSPFNode{
+					Domain:           t.value,
+					Term:             t.raw,
+					MacroUnevaluated: true,
+				})
+				continue
+			}
 			target := domain
 			if t.value != "" {
 				d, _, _ := strings.Cut(t.value, "/")
@@ -367,6 +549,14 @@ func (e *spfEvalCtx) buildChain(ctx context.Context, domain, record string, term
 			e.countA(ctx, target)
 			direct = e.dnsLookups - before
 		case t.mech == spfMechanismMX:
+			if t.value != "" && spfDomainSpecHasMacro(strings.SplitN(t.value, "/", 2)[0]) {
+				node.Children = append(node.Children, models.DNSHealthSPFNode{
+					Domain:           t.value,
+					Term:             t.raw,
+					MacroUnevaluated: true,
+				})
+				continue
+			}
 			target := domain
 			if t.value != "" {
 				d, _, _ := strings.Cut(t.value, "/")
@@ -378,24 +568,42 @@ func (e *spfEvalCtx) buildChain(ctx context.Context, domain, record string, term
 			e.countPTR()
 			direct = e.dnsLookups - before
 		case t.mech == spfMechanismExists:
+			if spfDomainSpecHasMacro(t.value) {
+				node.Children = append(node.Children, models.DNSHealthSPFNode{
+					Domain:           t.value,
+					Term:             t.raw,
+					MacroUnevaluated: true,
+				})
+				continue
+			}
 			target := strings.TrimSuffix(t.value, ".")
 			e.countExistsTXT(ctx, target)
 			direct = e.dnsLookups - before
 		}
-		node.LookupContribution += direct
+		if direct > 0 {
+			node.LookupContribution += direct
+		}
 		if redirected {
 			break
 		}
 	}
+	node.CumulativeLookups = e.dnsLookups
+	if e.dnsLookups > spfMaxDNSLookups {
+		node.ExceedsLookupLimit = true
+	}
 	return node
 }
 
-func (e *spfEvalCtx) expandInclude(ctx context.Context, domain string, seen map[string]bool, depth int) *models.DNSHealthSPFNode {
+func (e *spfEvalCtx) expandInclude(ctx context.Context, domain, parentDomain string, seen map[string]bool, depth int) *models.DNSHealthSPFNode {
 	key := strings.ToLower(domain)
 	if seen[key] {
-		node := &models.DNSHealthSPFNode{Domain: domain, Error: models.SPFPermReasonSyntax}
+		node := &models.DNSHealthSPFNode{
+			Domain:       domain,
+			IncludedFrom: parentDomain,
+			Error:        models.SPFPermReasonIncludeLoop,
+		}
 		if e.permError == "" {
-			e.permError = models.SPFPermReasonSyntax
+			e.permError = models.SPFPermReasonIncludeLoop
 		}
 		return node
 	}
@@ -405,33 +613,53 @@ func (e *spfEvalCtx) expandInclude(ctx context.Context, domain string, seen map[
 	e.noteLookup()
 	txt := e.lookup.LookupTXT(ctx, domain)
 	if txt.Outcome == dnsbl.OutcomeTimeout || txt.Outcome == dnsbl.OutcomeError {
-		e.tempError = true
-		return &models.DNSHealthSPFNode{Domain: domain, LookupContribution: 1}
-	}
-	if txt.Outcome == dnsbl.OutcomeNXDomain || txt.Outcome == dnsbl.OutcomeNoData {
-		e.voidLookups++
-		if e.permError == "" && e.voidLookups > spfMaxVoidLookups {
-			e.permError = models.SPFPermReasonTooManyVoid
-		}
-		return &models.DNSHealthSPFNode{Domain: domain, LookupContribution: 1}
+		e.markLookupFailure(domain, txt.Outcome, txt.ErrReason)
+		return &models.DNSHealthSPFNode{Domain: domain, IncludedFrom: parentDomain, LookupContribution: 1, CumulativeLookups: e.dnsLookups}
 	}
 
 	records := spfRecordsFromTXT(txt.Records)
-	if len(records) != 1 {
+	if len(records) == 0 {
 		node := &models.DNSHealthSPFNode{
 			Domain:             domain,
-			Error:              models.SPFPermReasonSyntax,
+			IncludedFrom:       parentDomain,
+			Error:              models.SPFPermReasonIncludeNoSPF,
 			LookupContribution: 1,
+			CumulativeLookups:  e.dnsLookups,
 		}
 		if e.permError == "" {
-			e.permError = models.SPFPermReasonSyntax
+			e.permError = models.SPFPermReasonIncludeNoSPF
 		}
 		return node
 	}
+	if len(records) > 1 {
+		node := &models.DNSHealthSPFNode{
+			Domain:             domain,
+			IncludedFrom:       parentDomain,
+			Error:              models.SPFPermReasonMultiple,
+			LookupContribution: 1,
+			CumulativeLookups:  e.dnsLookups,
+		}
+		if e.permError == "" {
+			e.permError = models.SPFPermReasonMultiple
+		}
+		return node
+	}
+
 	childRecord := records[0]
 	terms, reason := parseSPFTerms(childRecord)
 	if reason != "" {
-		return &models.DNSHealthSPFNode{Domain: domain, Record: childRecord, Error: reason, LookupContribution: 1}
+		node := &models.DNSHealthSPFNode{
+			Domain:             domain,
+			Record:             childRecord,
+			IncludedFrom:       parentDomain,
+			Error:              reason,
+			LookupContribution: 1,
+			CumulativeLookups:  e.dnsLookups,
+		}
+		if e.permError == "" {
+			e.permError = reason
+		}
+		return node
 	}
 	return e.buildChain(ctx, domain, childRecord, terms, seen, depth)
 }
@@ -440,14 +668,11 @@ func (e *spfEvalCtx) countExistsTXT(ctx context.Context, domain string) {
 	e.noteLookup()
 	txt := e.lookup.LookupTXT(ctx, domain)
 	if txt.Outcome == dnsbl.OutcomeTimeout || txt.Outcome == dnsbl.OutcomeError {
-		e.tempError = true
+		e.markLookupFailure(domain, txt.Outcome, txt.ErrReason)
 		return
 	}
 	if txt.Outcome == dnsbl.OutcomeNXDomain || txt.Outcome == dnsbl.OutcomeNoData {
-		e.voidLookups++
-		if e.permError == "" && e.voidLookups > spfMaxVoidLookups {
-			e.permError = models.SPFPermReasonTooManyVoid
-		}
+		e.noteVoid()
 	}
 }
 
@@ -459,14 +684,11 @@ func (e *spfEvalCtx) countA(ctx context.Context, domain string) {
 	e.noteLookup()
 	a := e.lookup.LookupA(ctx, domain)
 	if a.Outcome == dnsbl.OutcomeTimeout || a.Outcome == dnsbl.OutcomeError {
-		e.tempError = true
+		e.markLookupFailure(domain, a.Outcome, a.ErrReason)
 		return
 	}
 	if a.Outcome == dnsbl.OutcomeNXDomain || a.Outcome == dnsbl.OutcomeNoData {
-		e.voidLookups++
-		if e.permError == "" && e.voidLookups > spfMaxVoidLookups {
-			e.permError = models.SPFPermReasonTooManyVoid
-		}
+		e.noteVoid()
 	}
 }
 
@@ -474,30 +696,48 @@ func (e *spfEvalCtx) countMX(ctx context.Context, domain string) {
 	e.noteLookup()
 	mx := e.lookup.LookupMX(ctx, domain)
 	if mx.Outcome == dnsbl.OutcomeTimeout || mx.Outcome == dnsbl.OutcomeError {
-		e.tempError = true
+		e.markLookupFailure(domain, mx.Outcome, mx.ErrReason)
 		return
 	}
 	if mx.Outcome == dnsbl.OutcomeNXDomain || mx.Outcome == dnsbl.OutcomeNoData {
-		e.voidLookups++
-		if e.permError == "" && e.voidLookups > spfMaxVoidLookups {
-			e.permError = models.SPFPermReasonTooManyVoid
-		}
+		e.noteVoid()
 		return
 	}
 	hosts := 0
+	var hostnames []string
 	for _, r := range mx.Records {
 		if isNullMXHostSPF(r.Host) {
 			continue
 		}
 		hosts++
-		if hosts > spfMaxMXHostLookups {
-			if e.permError == "" {
-				e.permError = models.SPFPermReasonSyntax
-			}
-			return
+		hostnames = append(hostnames, strings.TrimSuffix(strings.TrimSpace(r.Host), "."))
+	}
+	if hosts > spfMaxMXHostLookups {
+		if e.permError == "" {
+			e.permError = models.SPFPermReasonTooManyMXNames
 		}
-		host := strings.TrimSuffix(strings.TrimSpace(r.Host), ".")
-		e.countA(ctx, host)
+		return
+	}
+	for _, host := range hostnames {
+		e.checkMXHostVoid(ctx, host)
+	}
+}
+
+func (e *spfEvalCtx) checkMXHostVoid(ctx context.Context, host string) {
+	a := e.lookup.LookupA(ctx, host)
+	if a.Outcome == dnsbl.OutcomeTimeout || a.Outcome == dnsbl.OutcomeError {
+		e.markLookupFailure(host, a.Outcome, a.ErrReason)
+		return
+	}
+	aaaa := e.lookup.LookupAAAA(ctx, host)
+	if aaaa.Outcome == dnsbl.OutcomeTimeout || aaaa.Outcome == dnsbl.OutcomeError {
+		e.markLookupFailure(host, aaaa.Outcome, aaaa.ErrReason)
+		return
+	}
+	aEmpty := a.Outcome == dnsbl.OutcomeNXDomain || a.Outcome == dnsbl.OutcomeNoData
+	aaaaEmpty := aaaa.Outcome == dnsbl.OutcomeNXDomain || aaaa.Outcome == dnsbl.OutcomeNoData
+	if aEmpty && aaaaEmpty {
+		e.noteVoid()
 	}
 }
 
