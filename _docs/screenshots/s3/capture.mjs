@@ -10,6 +10,8 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const repo = path.resolve(__dirname, '../../..');
 const control = path.join(repo, '.cursor/skills/verify-open-deliverability/bin/control-open-deliverability');
 const outDir = __dirname;
+const defaultViewport = { width: 1280, height: 900 };
+const s2Base = '4a40efa8c04ca631a0623ddf1a847a5acf66412e';
 
 function run(cmd, args, opts = {}) {
     const result = spawnSync(cmd, args, {
@@ -54,11 +56,12 @@ function readVerifyState(home) {
 
 function parseS3Ids(stdout) {
     const ids = {};
+    const keys = 'html_only|mixed|legacy|truncated|no_links';
     for (const line of stdout.split('\n')) {
-        const match = line.trim().match(/^(html_only|mixed|legacy|truncated)=(\d+)/);
+        const match = line.trim().match(new RegExp(`^(${keys})=(\\d+)`));
         if (match) ids[match[1]] = Number(match[2]);
     }
-    for (const key of ['html_only', 'mixed', 'legacy', 'truncated']) {
+    for (const key of keys.split('|')) {
         if (!ids[key]) {
             throw new Error(`dev:link-hosts-s3-demo did not print ${key}:\n${stdout}`);
         }
@@ -75,7 +78,13 @@ async function login(page, baseUrl) {
     await page.getByRole('heading', { name: 'Dashboard' }).waitFor();
 }
 
-async function shotLinkHosts(page, file) {
+async function resetViewport(page) {
+    await page.setViewportSize(defaultViewport);
+}
+
+async function shotLinkHosts(page, baseUrl, testId, file, { tall = false } = {}) {
+    await page.setViewportSize({ width: 1280, height: tall ? 3400 : 900 });
+    await page.goto(`${baseUrl}/seed-tests/${testId}`, { waitUntil: 'networkidle' });
     const section = page.locator('section').filter({ hasText: 'Link hosts' }).first();
     await section.waitFor();
     await section.screenshot({ path: path.join(outDir, file) });
@@ -84,9 +93,7 @@ async function shotLinkHosts(page, file) {
 async function captureBeforeOnS2Base() {
     const worktree = path.join(os.tmpdir(), 'open-deliverability-s3-before');
     run('git', ['worktree', 'remove', '--force', worktree], { cwd: repo, allowFail: true });
-    run('git', ['worktree', 'add', '--detach', worktree, 'cursor/spf-dkim-alignment-s2-a155'], {
-        cwd: repo,
-    });
+    run('git', ['worktree', 'add', '--detach', worktree, s2Base], { cwd: repo });
     try {
         if (!fs.existsSync(path.join(worktree, 'public/build/manifest.json'))) {
             run('pnpm', ['run', 'build'], { cwd: worktree });
@@ -104,11 +111,11 @@ async function captureBeforeOnS2Base() {
             APP_KEY: appKey,
             DATABASE_URL: `sqlite:${launch.home}/database.sqlite`,
         };
-        run('go', ['run', '.', 'dev:auth-alignment-s2-demo'], { cwd: worktree, env: seedEnv });
-        const alignedLine = run('go', ['run', '.', 'dev:auth-alignment-s2-demo'], { cwd: worktree, env: seedEnv });
-        const aligned = Number(alignedLine.match(/aligned=(\d+)/)?.[1]);
+        const stdout = run('go', ['run', '.', 'dev:auth-alignment-s2-demo'], { cwd: worktree, env: seedEnv });
+        const aligned = Number(stdout.match(/aligned=(\d+)/)?.[1]);
         const browser = await chromium.launch({ headless: true });
         const page = await browser.newPage();
+        await resetViewport(page);
         await login(page, launch.url);
         await page.goto(`${launch.url}/seed-tests/${aligned}`, { waitUntil: 'networkidle' });
         await page.getByRole('heading', { name: 'Received at the seed MX' }).waitFor();
@@ -135,16 +142,17 @@ const ids = parseS3Ids(run('go', ['run', '.', 'dev:link-hosts-s3-demo'], { env: 
 
 const browser = await chromium.launch({ headless: true });
 const page = await browser.newPage();
+
 await login(page, launch.url);
 
-for (const [key, file] of [
-    ['html_only', 'html-only.png'],
-    ['mixed', 'mixed-org-third-party.png'],
-    ['legacy', 'legacy-not-recorded.png'],
-    ['truncated', 'truncated-over-50.png'],
+for (const [key, file, tall] of [
+    ['html_only', 'html-only.png', false],
+    ['mixed', 'mixed-org-third-party.png', false],
+    ['legacy', 'legacy-not-recorded.png', false],
+    ['no_links', 'no-links-found.png', false],
+    ['truncated', 'truncated-over-50.png', true],
 ]) {
-    await page.goto(`${launch.url}/seed-tests/${ids[key]}`, { waitUntil: 'networkidle' });
-    await shotLinkHosts(page, file);
+    await shotLinkHosts(page, launch.url, ids[key], file, { tall });
 }
 await browser.close();
 run(control, ['cleanup'], {});

@@ -51,12 +51,17 @@ func (*DevLinkHostsS3Demo) Run(ctx context.Context, c *console.Console) error {
 	if err != nil {
 		return err
 	}
+	noLinks, err := upsertS3DemoTest(ctx, teamID, demoNoLinksSubject, "Plain text with no URLs.", "")
+	if err != nil {
+		return err
+	}
 
 	c.Line("S3 link-hosts demo seed tests (user team):")
 	c.Line(fmt.Sprintf("  html_only=%d", htmlOnly.ID))
 	c.Line(fmt.Sprintf("  mixed=%d", mixed.ID))
 	c.Line(fmt.Sprintf("  legacy=%d", legacy.ID))
 	c.Line(fmt.Sprintf("  truncated=%d", truncated.ID))
+	c.Line(fmt.Sprintf("  no_links=%d", noLinks.ID))
 	return nil
 }
 
@@ -65,6 +70,7 @@ const (
 	demoMixedLinkSubject = "S3 demo — same org and third-party"
 	demoLegacySubject    = "S3 demo — legacy (no diagnostics)"
 	demoTruncatedSubject = "S3 demo — over 50 hosts"
+	demoNoLinksSubject   = "S3 demo — no links"
 )
 
 func demoHTMLOnlyBody() string {

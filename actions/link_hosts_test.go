@@ -5,6 +5,8 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+
+	"app/models"
 )
 
 func TestLinkHostHTMLOnlyLowercasesHost(t *testing.T) {
@@ -119,6 +121,10 @@ func TestPresentSeedLinkHostsStates(t *testing.T) {
 	t.Parallel()
 	if got := PresentSeedLinkHosts(nil); got["recorded"] != false {
 		t.Fatalf("nil: %#v", got)
+	}
+	missing := models.SeedTestDiagnostics{Version: 1}
+	if got := PresentSeedLinkHosts(&missing); got["recorded"] != false {
+		t.Fatalf("missing link_hosts: %#v", got)
 	}
 	empty := BuildSeedDiagnostics("a@b.com", "no urls", "")
 	if got := PresentSeedLinkHosts(&empty); got["recorded"] != true || len(got["hosts"].([]map[string]any)) != 0 {

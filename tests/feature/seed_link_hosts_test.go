@@ -110,8 +110,26 @@ func TestSeedShowLinkHostsPageProps(t *testing.T) {
 		AssertInertia("Seeds/Show").
 		AssertProp("link_hosts.recorded", true).
 		AssertProp("link_hosts.hosts.0.host", "track.example.com").Body
+	empty := models.SeedTest{
+		TeamID: team.ID, SeedAddressID: address.ID, MessageID: "<empty@example.com>",
+		FromAddress: "ada@news.example.co.uk", Subject: "Empty links", ReceivedAt: date.Now(client.Context()),
+		Headers: db.NewJSON(map[string][]string{}), AuthenticationResults: db.NewJSON(map[string]any{}),
+		Diagnostics: func() *db.JSON[models.SeedTestDiagnostics] {
+			d := db.NewJSON(actions.BuildSeedDiagnostics("ada@news.example.co.uk", "hello", ""))
+			return &d
+		}(),
+		Status: "complete",
+	}
+	if err := model.Create(client.Context(), &empty); err != nil {
+		t.Fatal(err)
+	}
+
 	legacyBody := client.ActingAs(&user).Get("/seed-tests/"+itoa(legacy.ID)).AssertOK().
 		AssertProp("link_hosts.recorded", false).Body
+	client.ActingAs(&user).Get("/seed-tests/"+itoa(empty.ID)).AssertOK().
+		AssertProp("link_hosts.recorded", true).
+		AssertPropCount("link_hosts.hosts", 0).
+		AssertProp("link_hosts.omitted", 0)
 	forbidden := []string{"https://", "http://", "token", "?q", "<a", "html_body"}
 	for _, html := range []string{recordedBody, legacyBody} {
 		match := regexp.MustCompile(`data-page="app"[^>]*>(.*?)</script>`).FindStringSubmatch(html)
