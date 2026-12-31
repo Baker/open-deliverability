@@ -267,15 +267,15 @@ func TestProbeZoneHealthIssuesOneLookupWhenPositiveIsNotListed(t *testing.T) {
 	if err := actions.ProbeZoneHealth(client.Context(), &list); err != nil {
 		t.Fatal(err)
 	}
-	if script.lookups != 1 {
-		t.Fatalf("lookups = %d want 1", script.lookups)
+	if script.lookups.Load() != 1 {
+		t.Fatalf("lookups = %d want 1", script.lookups.Load())
 	}
 	host, err := catalog.QueryHost(list.Kind, list.Zone, list.TestTarget)
 	if err != nil {
 		t.Fatal(err)
 	}
 	script.hosts[host] = []netip.Addr{netip.MustParseAddr("127.0.0.2")}
-	script.lookups = 0
+	script.lookups.Store(0)
 	neg, err := catalog.QueryHost(list.Kind, list.Zone, catalog.NegativeTestTarget(list.Zone, list.Kind))
 	if err != nil {
 		t.Fatal(err)
@@ -284,8 +284,8 @@ func TestProbeZoneHealthIssuesOneLookupWhenPositiveIsNotListed(t *testing.T) {
 	if err := actions.ProbeZoneHealth(client.Context(), &list); err != nil {
 		t.Fatal(err)
 	}
-	if script.lookups != 2 {
-		t.Fatalf("listed positive lookups = %d want 2", script.lookups)
+	if script.lookups.Load() != 2 {
+		t.Fatalf("listed positive lookups = %d want 2", script.lookups.Load())
 	}
 }
 

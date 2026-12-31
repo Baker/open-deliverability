@@ -3,6 +3,7 @@ package feature_test
 import (
 	"context"
 	"encoding/base64"
+	"sync/atomic"
 	"net"
 	"net/netip"
 	"net/url"
@@ -1058,11 +1059,11 @@ func TestDomainPageShowsListingHistory(t *testing.T) {
 type scriptedDNS struct {
 	hosts   map[string][]netip.Addr
 	fail    map[string]error
-	lookups int
+	lookups atomic.Int32
 }
 
 func (s *scriptedDNS) Lookup(_ context.Context, host string) ([]netip.Addr, error) {
-	s.lookups++
+	s.lookups.Add(1)
 	if err, ok := s.fail[host]; ok {
 		return nil, err
 	}
