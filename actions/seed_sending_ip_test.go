@@ -70,6 +70,26 @@ func TestSeedFCrDNSErrorMessageAllowlist(t *testing.T) {
 	}); got != "DNS lookup failed." {
 		t.Fatalf("sanitized got %q", got)
 	}
+	if got := seedFCrDNSErrorMessage(dnsbl.FCrDNSResult{
+		Status:      dnsbl.FCrDNSError,
+		FailedStage: "forward",
+		Forwards: []dnsbl.FCrDNSForwardLookup{{
+			Name:      "host.example.com",
+			Outcome:   dnsbl.OutcomeError,
+			ErrReason: "no such host",
+		}},
+	}); got != "DNS lookup failed." {
+		t.Fatalf("forward error got %q", got)
+	}
+	if got := seedFCrDNSErrorMessage(dnsbl.FCrDNSResult{
+		Status:      dnsbl.FCrDNSError,
+		FailedStage: "forward",
+	}); got != "DNS lookup failed." {
+		t.Fatalf("fallback got %q", got)
+	}
+	if got := sanitizeRecordLookupFailure(errors.New("i/o timeout"), ""); got != "timed out" {
+		t.Fatalf("err-only timeout got %q", got)
+	}
 }
 
 func TestPresentSeedSendingIPStates(t *testing.T) {
@@ -199,6 +219,43 @@ func TestSeedFCrDNSExplanationCopy(t *testing.T) {
 	}
 	if seedFCrDNSExplanation(string(dnsbl.FCrDNSMismatch)) == "" {
 		t.Fatal("mismatch explanation empty")
+	}
+}
+
+func TestPresentSeedSendingIPUnknownOmitsFCrDNS(t *testing.T) {
+	test := models.SeedTest{
+		AuthenticationResults: db.NewJSON(map[string]any{}),
+	}
+	got := PresentSeedSendingIP(&test)
+	if got["address"] != seedSendingIPUnknown {
+		t.Fatalf("%#v", got)
+	}
+	if _, ok := got["fcrdns"]; ok {
+		t.Fatal("unknown IP should not show fcrdns")
+	}
+}
+
+func TestPresentSeedSendingIPErrorWithoutMessage(t *testing.T) {
+	when := time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC)
+	test := models.SeedTest{
+		Diagnostics: func() *db.JSON[models.SeedTestDiagnostics] {
+			d := db.NewJSON(models.SeedTestDiagnostics{
+				Version: 1,
+				SendingIP: &models.SeedSendingIP{
+					Address: "192.0.2.1",
+					Family:  "ipv4",
+					FCrDNS:  &models.SeedSendingIPFCrDNS{Status: "error", CheckedAt: when},
+				},
+			})
+			return &d
+		}(),
+	}
+	fc := PresentSeedSendingIP(&test)["fcrdns"].(map[string]any)
+	if _, ok := fc["error_message"]; ok {
+		t.Fatalf("empty error_message omitted: %#v", fc)
+	}
+	if fc["retry_hint"] == "" {
+		t.Fatal("expected retry hint")
 	}
 }
 
