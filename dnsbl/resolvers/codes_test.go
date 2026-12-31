@@ -139,8 +139,8 @@ func TestURIBLDecodesEveryBit(t *testing.T) {
 			t.Fatalf("%s = %q %q", code, status, note)
 		}
 	}
-	if status, note := Apply("dbl.spamhaus.org", "listed", "127.0.0.1"); status != "listed" || note != "" {
-		t.Fatalf("another zone = %q %q", status, note)
+	if status, note := Apply("dbl.spamhaus.org", "listed", "127.0.0.1"); status != "error" || note != "query blocked" {
+		t.Fatalf("dbl blocked = %q %q", status, note)
 	}
 }
 

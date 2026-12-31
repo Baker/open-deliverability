@@ -17,7 +17,11 @@ type CheckSeedLinkBlocklists struct {
 }
 
 func (CheckSeedLinkBlocklists) JobOptions() queue.Options {
-	return queue.Options{Timeout: 10 * time.Minute}
+	return queue.Options{
+		Timeout: 10 * time.Minute,
+		Tries:   3,
+		Backoff: []time.Duration{30 * time.Second, 2 * time.Minute},
+	}
 }
 
 func (j CheckSeedLinkBlocklists) Handle(ctx context.Context) error {

@@ -450,6 +450,7 @@ func isDMARCRecordInvalidError(err string) bool {
 		"invalid dmarc",
 		"could not parse",
 		"malformed dmarc",
+		"malformed params",
 	} {
 		if strings.Contains(err, phrase) {
 			return true
@@ -462,14 +463,14 @@ func seedAuthDMARCDisplay(dmarc map[string]any, invalidRecord, lookupFailed bool
 	if lookupFailed {
 		return "lookup failed"
 	}
+	if invalidRecord {
+		return "invalid"
+	}
 	if dmarc == nil {
 		return ""
 	}
 	if r := strings.TrimSpace(stringField(dmarc, "result")); r != "" {
 		return r
-	}
-	if invalidRecord {
-		return "invalid"
 	}
 	return ""
 }

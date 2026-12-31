@@ -268,7 +268,8 @@ func TestAuthAlignmentDMARCContextDeadlineLookupFailed(t *testing.T) {
 func TestAuthAlignmentDMARCMissingPolicyParameterInvalidRecord(t *testing.T) {
 	auth := map[string]any{
 		"dmarc": map[string]any{
-			"error": "record is missing a 'p' parameter",
+			"result": "none",
+			"error":  "record is missing a 'p' parameter",
 		},
 	}
 	out := DiagnoseSeedAuthAlignment("ada@example.com", auth, nil)

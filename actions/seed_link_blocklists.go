@@ -3,6 +3,10 @@ package actions
 import (
 	"context"
 	"fmt"
+	"net/netip"
+	"sort"
+	"strings"
+	"time"
 
 	"go.laravel.com/date"
 	"go.laravel.com/db"
@@ -15,6 +19,17 @@ import (
 type linkLookup struct {
 	kind   string
 	target string
+}
+
+// ShouldEnqueueSeedLinkBlocklist reports whether the link blocklist job still needs to run.
+func ShouldEnqueueSeedLinkBlocklist(test *models.SeedTest) bool {
+	if test.LinkBlocklistScannedAt != nil {
+		return false
+	}
+	if test.Diagnostics == nil || test.Diagnostics.V.LinkHosts == nil {
+		return false
+	}
+	return len(test.Diagnostics.V.LinkHosts.Hosts) > 0
 }
 
 // CheckSeedLinkBlocklists queries enabled DNSBLs for every link host on a seed test.
@@ -46,26 +61,36 @@ func CheckSeedLinkBlocklists(ctx context.Context, test *models.SeedTest) error {
 	unique := map[string]linkLookup{}
 	for _, row := range hosts {
 		for _, lookup := range linkLookupsForHost(row) {
-			key := lookup.kind + "\x00" + lookup.target
-			if _, ok := unique[key]; ok {
-				continue
-			}
-			unique[key] = lookup
+			key := lookupKey(lookup)
 			plans[row.Host] = append(plans[row.Host], lookup)
+			if _, ok := unique[key]; !ok {
+				unique[key] = lookup
+			}
 		}
 	}
 
 	cache := map[string][]listResult{}
 	for key, lookup := range unique {
 		lists := listsForKind(domainLists, ipv4Lists, ipv6Lists, lookup.kind)
-		cache[key] = QueryLists(ctx, lookup.kind, lookup.target, lists)
+		if len(lists) == 0 {
+			cache[key] = nil
+			continue
+		}
+		raw := QueryLists(ctx, lookup.kind, lookup.target, lists)
+		for i := range raw {
+			raw[i].outcome = normalizeSeedLinkListOutcome(lists[i].Zone, raw[i].outcome)
+		}
+		cache[key] = raw
 	}
 
 	for host, lookups := range plans {
 		for _, lookup := range lookups {
-			key := lookup.kind + "\x00" + lookup.target
+			key := lookupKey(lookup)
 			results := cache[key]
 			lists := listsForKind(domainLists, ipv4Lists, ipv6Lists, lookup.kind)
+			if len(lists) == 0 {
+				continue
+			}
 			if len(lists) != len(results) {
 				return fmt.Errorf("seed link blocklist: result count mismatch for %s", host)
 			}
@@ -77,6 +102,46 @@ func CheckSeedLinkBlocklists(ctx context.Context, test *models.SeedTest) error {
 		}
 	}
 	return model.Update(ctx, test, db.Values{"link_blocklist_scanned_at": now})
+}
+
+func lookupKey(lookup linkLookup) string {
+	return lookup.kind + "\x00" + lookup.target
+}
+
+// normalizeSeedLinkListOutcome reclassifies unknown 127.x listing codes as errors on the seed link path only.
+func normalizeSeedLinkListOutcome(zone string, outcome dnsbl.Result) dnsbl.Result {
+	if outcome.Status != dnsbl.Listed {
+		return outcome
+	}
+	if strings.TrimSpace(dnsbl.ListedNote(zone, outcome.ReturnCode)) != "" {
+		return outcome
+	}
+	if seedLinkUnknownListedCode(outcome.ReturnCode) {
+		outcome.Status = dnsbl.Error
+		outcome.Error = "lookup failed"
+	}
+	return outcome
+}
+
+func seedLinkUnknownListedCode(code string) bool {
+	code = strings.TrimSpace(code)
+	if code == "" {
+		return false
+	}
+	addr, err := netip.ParseAddr(code)
+	if err != nil || !addr.Is4() {
+		return false
+	}
+	return addr.As4()[0] == 127
+}
+
+func hostHadApplicableBlocklists(host models.SeedLinkHost, domain, ipv4, ipv6 []models.Blocklist) bool {
+	for _, lookup := range linkLookupsForHost(host) {
+		if len(listsForKind(domain, ipv4, ipv6, lookup.kind)) > 0 {
+			return true
+		}
+	}
+	return false
 }
 
 func linkLookupsForHost(row models.SeedLinkHost) []linkLookup {
@@ -153,22 +218,32 @@ func upsertSeedLinkListing(ctx context.Context, testID int64, host, lookupTarget
 	})
 }
 
-func hostLinkBlocklistStatus(rows []models.SeedLinkListing) string {
+func hostLinkBlocklistStatus(rows []models.SeedLinkListing, applicableLists bool) string {
 	if len(rows) == 0 {
+		if !applicableLists {
+			return "not_checked"
+		}
 		return "clean"
 	}
-	listed, clean, errors := false, false, false
+	listed, clean, errors, broaderOnly := false, false, false, true
 	for _, row := range rows {
 		switch row.Status {
 		case dnsbl.Listed:
 			listed = true
+			if row.Blocklist == nil || !isBroaderUCEPROTECTList(row.Blocklist.Name) {
+				broaderOnly = false
+			}
 		case dnsbl.Clean:
 			clean = true
+			broaderOnly = false
 		case dnsbl.Error:
 			errors = true
+			broaderOnly = false
 		}
 	}
 	switch {
+	case listed && broaderOnly:
+		return "listed_broader"
 	case listed:
 		return "listed"
 	case errors && clean:
@@ -178,6 +253,10 @@ func hostLinkBlocklistStatus(rows []models.SeedLinkListing) string {
 	default:
 		return "clean"
 	}
+}
+
+func isBroaderUCEPROTECTList(name string) bool {
+	return strings.Contains(name, "UCEPROTECT Level 2") || strings.Contains(name, "UCEPROTECT Level 3")
 }
 
 func listScopeHint(name string) string {
@@ -192,11 +271,13 @@ func listScopeHint(name string) string {
 }
 
 // PresentSeedLinkBlocklists shapes link blocklist scan results for the seed test page.
-func PresentSeedLinkBlocklists(test *models.SeedTest, listings []models.SeedLinkListing) map[string]any {
+func PresentSeedLinkBlocklists(ctx context.Context, test *models.SeedTest, listings []models.SeedLinkListing) map[string]any {
 	if test.Diagnostics == nil || test.Diagnostics.V.LinkHosts == nil {
 		return map[string]any{"recorded": false}
 	}
 	linkHosts := test.Diagnostics.V.LinkHosts
+	domainLists, ipv4Lists, ipv6Lists, _ := enabledBlocklistsByKind(ctx)
+
 	if test.LinkBlocklistScannedAt == nil {
 		if len(linkHosts.Hosts) == 0 {
 			return map[string]any{
@@ -205,11 +286,20 @@ func PresentSeedLinkBlocklists(test *models.SeedTest, listings []models.SeedLink
 				"hosts":    []any{},
 			}
 		}
-		return map[string]any{
-			"recorded": true,
-			"state":    "pending",
-			"hosts":    presentLinkBlocklistHosts(linkHosts.Hosts, listings),
+		state := "pending"
+		if seedLinkBlocklistPendingStale(test, date.Now(ctx)) {
+			state = "pending_stale"
 		}
+		out := map[string]any{
+			"recorded":    true,
+			"state":       state,
+			"reload_hint": true,
+			"hosts":       presentLinkBlocklistHosts(linkHosts.Hosts, listings, domainLists, ipv4Lists, ipv6Lists),
+		}
+		if state == "pending_stale" {
+			out["section_next_steps"] = []string{"Send a new test to check link blocklists again."}
+		}
+		return out
 	}
 	if len(linkHosts.Hosts) == 0 {
 		return map[string]any{
@@ -222,11 +312,28 @@ func PresentSeedLinkBlocklists(test *models.SeedTest, listings []models.SeedLink
 		"recorded":   true,
 		"state":      "ready",
 		"scanned_at": test.LinkBlocklistScannedAt,
-		"hosts":      presentLinkBlocklistHosts(linkHosts.Hosts, listings),
+		"hosts":      presentLinkBlocklistHosts(linkHosts.Hosts, listings, domainLists, ipv4Lists, ipv6Lists),
 	}
 }
 
-func presentLinkBlocklistHosts(hosts []models.SeedLinkHost, listings []models.SeedLinkListing) []map[string]any {
+func seedLinkBlocklistPendingStale(test *models.SeedTest, now time.Time) bool {
+	return test.ReceivedAt.Add(10 * time.Minute).Before(now)
+}
+
+func enabledBlocklistsByKind(ctx context.Context) (domain, ipv4, ipv6 []models.Blocklist, err error) {
+	domain, err = model.Query[models.Blocklist]().WhereEq("kind", "domain").WhereEq("enabled", true).Get(ctx)
+	if err != nil {
+		return nil, nil, nil, err
+	}
+	ipv4, err = model.Query[models.Blocklist]().WhereEq("kind", "ipv4").WhereEq("enabled", true).Get(ctx)
+	if err != nil {
+		return nil, nil, nil, err
+	}
+	ipv6, err = model.Query[models.Blocklist]().WhereEq("kind", "ipv6").WhereEq("enabled", true).Get(ctx)
+	return domain, ipv4, ipv6, err
+}
+
+func presentLinkBlocklistHosts(hosts []models.SeedLinkHost, listings []models.SeedLinkListing, domain, ipv4, ipv6 []models.Blocklist) []map[string]any {
 	byHost := map[string][]models.SeedLinkListing{}
 	for _, row := range listings {
 		byHost[row.Host] = append(byHost[row.Host], row)
@@ -234,9 +341,13 @@ func presentLinkBlocklistHosts(hosts []models.SeedLinkHost, listings []models.Se
 	out := make([]map[string]any, 0, len(hosts))
 	for _, host := range hosts {
 		rows := byHost[host.Host]
+		applicable := hostHadApplicableBlocklists(host, domain, ipv4, ipv6)
+		status := hostLinkBlocklistStatus(rows, applicable)
 		item := map[string]any{
-			"host":   host.Host,
-			"status": hostLinkBlocklistStatus(rows),
+			"host":        host.Host,
+			"status":      status,
+			"next_steps":  linkBlocklistHostNextSteps(status, rows),
+			"clean_count": linkBlocklistCleanCount(rows),
 		}
 		if len(rows) > 0 {
 			item["listings"] = presentLinkBlocklistListings(rows)
@@ -244,33 +355,84 @@ func presentLinkBlocklistHosts(hosts []models.SeedLinkHost, listings []models.Se
 				item["issues"] = issues
 			}
 		}
+		if status == "not_checked" {
+			item["not_checked_message"] = "No blocklists that apply to this host are enabled. Ask an admin to enable some."
+		}
 		out = append(out, item)
 	}
 	return out
 }
 
-func presentLinkBlocklistListings(rows []models.SeedLinkListing) []map[string]any {
-	var hits []map[string]any
+func linkBlocklistCleanCount(rows []models.SeedLinkListing) int {
+	n := 0
 	for _, row := range rows {
-		if row.Status != dnsbl.Listed {
-			continue
+		if row.Status == dnsbl.Clean {
+			n++
 		}
+	}
+	return n
+}
+
+func linkBlocklistHostNextSteps(status string, rows []models.SeedLinkListing) []string {
+	switch status {
+	case "listed", "listed_broader":
+		return []string{
+			"If you control this link, remove or replace it. For a third-party or click-tracking domain, contact the site owner or your ESP.",
+		}
+	case "incomplete", "error":
+		steps := []string{"This host may still be listed. Send a new test to check again."}
+		for _, row := range rows {
+			if row.Status == dnsbl.Error && row.ErrorCategory != nil && *row.ErrorCategory == "refused_or_blocked" {
+				steps = append(steps, "The DNS resolver refused this list query. Public resolvers are often blocked.")
+				break
+			}
+		}
+		return steps
+	case "clean":
+		if n := linkBlocklistCleanCount(rows); n > 0 {
+			return []string{fmt.Sprintf("Clean on %d lists.", n)}
+		}
+		return nil
+	default:
+		return nil
+	}
+}
+
+func presentLinkBlocklistListings(rows []models.SeedLinkListing) []map[string]any {
+	var listed []models.SeedLinkListing
+	for _, row := range rows {
+		if row.Status == dnsbl.Listed {
+			listed = append(listed, row)
+		}
+	}
+	sort.Slice(listed, func(i, j int) bool {
+		return linkBlocklistListRank(listed[i]) < linkBlocklistListRank(listed[j])
+	})
+
+	hits := make([]map[string]any, 0, len(listed))
+	for _, row := range listed {
 		name := ""
 		zone := ""
+		delistURL := ""
 		if row.Blocklist != nil {
 			name = row.Blocklist.Name
 			zone = row.Blocklist.Zone
+			if row.Blocklist.DelistURL != nil {
+				delistURL = *row.Blocklist.DelistURL
+			}
 		}
-		entry := map[string]any{
-			"list_name":  name,
-			"zone":       zone,
-			"scope_hint": listScopeHint(name),
-		}
+		code := ""
 		if row.ReturnCode != nil {
-			entry["return_code"] = *row.ReturnCode
+			code = *row.ReturnCode
 		}
-		if row.Note != nil && *row.Note != "" {
-			entry["meaning"] = *row.Note
+		meaning := linkBlocklistListingMeaning(zone, code, row.Note)
+		entry := map[string]any{
+			"list_name":   name,
+			"zone":        zone,
+			"scope_hint":  listScopeHint(name),
+			"return_code": code,
+			"meaning":     meaning,
+			"delist_url":  delistURL,
 		}
 		if row.LookupTarget != row.Host {
 			entry["lookup_target"] = row.LookupTarget
@@ -278,6 +440,50 @@ func presentLinkBlocklistListings(rows []models.SeedLinkListing) []map[string]an
 		hits = append(hits, entry)
 	}
 	return hits
+}
+
+func linkBlocklistListRank(row models.SeedLinkListing) int {
+	name := ""
+	if row.Blocklist != nil {
+		name = row.Blocklist.Name
+	}
+	if isBroaderUCEPROTECTList(name) {
+		return 100
+	}
+	return 0
+}
+
+func linkBlocklistListingMeaning(zone, code string, stored *string) string {
+	if stored != nil && strings.TrimSpace(*stored) != "" {
+		return displayListingNote(zone, *stored)
+	}
+	note := strings.TrimSpace(dnsbl.ListedNote(zone, code))
+	if note != "" {
+		return displayListingNote(zone, note)
+	}
+	if strings.TrimSpace(code) != "" {
+		return code
+	}
+	return ""
+}
+
+func displayListingNote(zone, note string) string {
+	zone = strings.ToLower(strings.Trim(strings.TrimSpace(zone), "."))
+	switch zone {
+	case "multi.uribl.com", "black.uribl.com":
+		return strings.NewReplacer("black", "blacklist", "grey", "greylist", "red", "redlist").Replace(note)
+	case "multi.surbl.org":
+		return strings.NewReplacer(
+			"DM", "domain",
+			"PH", "phishing site",
+			"MW", "malware site",
+			"CT", "cracked-site",
+			"ABUSE", "abused spamvertized site",
+			"CR", "spam site (URIs in spam email)",
+		).Replace(note)
+	default:
+		return note
+	}
 }
 
 func presentLinkBlocklistIssues(rows []models.SeedLinkListing) []map[string]any {
