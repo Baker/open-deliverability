@@ -97,13 +97,6 @@ func displayLabel(monitor monitorRef) string {
 	return monitor.display
 }
 
-func entryLead(line mails.ListingAlertLine) string {
-	if line.MonitorLabel == line.Address || line.MonitorLabel == "" {
-		return fmt.Sprintf("%s · %s", line.Address, line.Blocklist)
-	}
-	return fmt.Sprintf("%s · %s · %s", line.MonitorLabel, line.Address, line.Blocklist)
-}
-
 func formatListingDuration(from, until time.Time, atLeast bool) string {
 	if from.IsZero() || until.Before(from) {
 		return ""
