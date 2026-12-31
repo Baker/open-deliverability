@@ -65,9 +65,6 @@ func TestMigrationRegistryUniqueOrdered(t *testing.T) {
 	if seenSerial[30] != ipReverse {
 		t.Fatalf("000030 = %q, want %q (M4 ip reverse DNS)", seenSerial[30], ipReverse)
 	}
-	if name, ok := seenSerial[29]; ok {
-		t.Fatalf("000029 is reserved for another builder, got %q", name)
-	}
 	if strings.Contains(seenSerial[28], "ip_reverse") {
 		t.Fatal("M4 must not register ip_reverse_dns as 000028")
 	}

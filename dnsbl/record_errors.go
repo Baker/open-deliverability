@@ -4,13 +4,10 @@ import (
 	"context"
 	"errors"
 	"net"
-	"regexp"
 	"strings"
 
 	"github.com/miekg/dns"
 )
-
-var internalHostPort = regexp.MustCompile(`\b(?:\d{1,3}\.){3}\d{1,3}(?::\d+)?\b|\[[0-9a-fA-F:]+\](?::\d+)?|:[0-9]{2,5}\b`)
 
 func plainDNSReason(err error) string {
 	if err == nil {
@@ -31,29 +28,30 @@ func plainDNSReason(err error) string {
 		if dnsErr.IsTimeout {
 			return "DNS lookup timed out"
 		}
-		return "DNS lookup failed"
+		return "DNS lookup failed."
 	}
 	msg := err.Error()
 	if strings.Contains(msg, "rcode "+dns.RcodeToString[dns.RcodeServerFailure]) {
 		return "DNS server failed"
 	}
-	if strings.Contains(msg, "empty response") {
-		return "DNS server returned no answer"
-	}
-	if strings.Contains(msg, "reply") && strings.Contains(msg, "mismatch") {
-		return "DNS server returned an invalid answer"
-	}
-	if strings.Contains(msg, "truncated") {
-		return "DNS server returned an incomplete answer"
-	}
-	if strings.Contains(msg, "no nameserver configured") {
-		return "no DNS resolver configured"
-	}
-	reason := msg
-	if internalHostPort.MatchString(reason) {
+	return "DNS lookup failed."
+}
+
+// ClientDNSReason maps resolver failures to copy safe for clients and persisted JSON.
+func ClientDNSReason(err error) string {
+	return ClientDNSReasonString(plainDNSReason(err))
+}
+
+// ClientDNSReasonString allowlists only plain timeout and server-failure messages.
+func ClientDNSReasonString(plain string) string {
+	switch plain {
+	case "DNS lookup timed out", "DNS server failed":
+		return plain
+	case "":
+		return ""
+	default:
 		return "DNS lookup failed"
 	}
-	return reason
 }
 
 func lookupMetaFrom(outcome Outcome, err error) lookupMeta {

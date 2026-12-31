@@ -258,7 +258,10 @@ type FCrDNSResult struct {
 	ErrReason   string                `json:"error,omitempty"`
 }
 
-const fcrdnsTruncatedReason = "only the first 10 PTR names were checked"
+const fcrdnsTruncatedReason = "Only the first 10 PTR names were checked"
+
+// FCrDNSTruncatedReason is the internal reason when more than ten PTR names exist and none forward-confirm.
+func FCrDNSTruncatedReason() string { return fcrdnsTruncatedReason }
 
 // ForwardConfirmedReverseDNS looks up PTR for addr and checks that a returned name resolves back to addr.
 func ForwardConfirmedReverseDNS(ctx context.Context, lookup RecordLookup, addr netip.Addr) FCrDNSResult {
@@ -273,13 +276,22 @@ func ForwardConfirmedReverseDNS(ctx context.Context, lookup RecordLookup, addr n
 			Names:       ptr.Names,
 			FailedStage: "ptr",
 			Err:         ptr.Err,
-			ErrReason:   plainDNSReason(ptr.Err),
+			ErrReason:   ClientDNSReason(ptr.Err),
 		}
 	}
 	if ptr.IsNXDomain() || ptr.IsNoData() || len(ptr.Names) == 0 {
 		return FCrDNSResult{Status: FCrDNSMissing}
 	}
 	names := append([]string(nil), ptr.Names...)
+	for _, name := range names {
+		if isRootPTRName(name) {
+			return FCrDNSResult{
+				Status:    FCrDNSMismatch,
+				Names:     names,
+				ErrReason: "root_ptr",
+			}
+		}
+	}
 	var forwards []FCrDNSForwardLookup
 	var confirmed string
 	var anyLookupError bool
@@ -303,7 +315,7 @@ func ForwardConfirmedReverseDNS(ctx context.Context, lookup RecordLookup, addr n
 	}
 	if anyLookupError {
 		err := firstForwardError(forwards)
-		reason := plainDNSReason(err)
+		reason := ClientDNSReason(err)
 		if truncated && reason == "" {
 			reason = fcrdnsTruncatedReason
 		}
@@ -371,6 +383,10 @@ func firstForwardError(forwards []FCrDNSForwardLookup) error {
 	return nil
 }
 
+func isRootPTRName(name string) bool {
+	return name == "" || name == "."
+}
+
 func fcrdnsSkipKind(addr netip.Addr) (kind string, skip bool) {
 	if !addr.IsValid() || addr.IsUnspecified() {
 		return "unspecified", true
@@ -384,13 +400,63 @@ func fcrdnsSkipKind(addr netip.Addr) (kind string, skip bool) {
 	if addr.IsMulticast() {
 		return "multicast", true
 	}
+	if addr.Is4() {
+		if isIPv4ThisNetwork(addr) {
+			return "this-network", true
+		}
+		if isIPv4Reserved(addr) {
+			return "reserved", true
+		}
+		if isIPv4Broadcast(addr) {
+			return "broadcast", true
+		}
+		if isIPv4Documentation(addr) {
+			return "documentation", true
+		}
+		if isCGNAT(addr) {
+			return "cgnat", true
+		}
+	}
 	if addr.IsPrivate() {
 		return "private", true
 	}
-	if addr.Is4() && isCGNAT(addr) {
-		return "cgnat", true
+	if addr.Is6() && isIPv6Documentation(addr) {
+		return "documentation", true
 	}
 	return "", false
+}
+
+func isIPv4ThisNetwork(addr netip.Addr) bool {
+	b := addr.As4()
+	return b[0] == 0
+}
+
+func isIPv4Reserved(addr netip.Addr) bool {
+	b := addr.As4()
+	return b[0] >= 240
+}
+
+func isIPv4Broadcast(addr netip.Addr) bool {
+	return addr == netip.MustParseAddr("255.255.255.255")
+}
+
+func isIPv4Documentation(addr netip.Addr) bool {
+	b := addr.As4()
+	switch {
+	case b[0] == 192 && b[1] == 0 && b[2] == 2:
+		return true
+	case b[0] == 198 && b[1] == 51 && b[2] == 100:
+		return true
+	case b[0] == 203 && b[1] == 0 && b[2] == 113:
+		return true
+	default:
+		return false
+	}
+}
+
+func isIPv6Documentation(addr netip.Addr) bool {
+	prefix, _ := netip.ParsePrefix("2001:db8::/32")
+	return prefix.Contains(addr)
 }
 
 func isCGNAT(addr netip.Addr) bool {
