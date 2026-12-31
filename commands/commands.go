@@ -6,5 +6,6 @@ var All = []laravel.Command{
 	&Inspire{},
 	&DevUsers{},
 	&DevPlacementS1Demo{},
+	&DevAuthAlignmentS2Demo{},
 	&ExportBlocklists{},
 }

@@ -701,8 +701,17 @@ describe('pages render their main states', () => {
                         outlook: { total: 1, provisional: true, counts: { pending: 1 }, rates: { pending: 100 } },
                     },
                 }}
+                auth_alignment={{
+                    from_domain: 'b.c',
+                    comparison_basis: 'Default comparison (relaxed)',
+                    spf_alignment_mode: 'relaxed',
+                    dkim_alignment_mode: 'relaxed',
+                    spf: { result: 'pass', domain: 'b.c', authenticated: true, aligned: 'aligned' },
+                    dkim: [],
+                }}
             />,
         );
+        expect(show).toContain('SPF and DKIM alignment with From');
         expect(show).toContain('Placement overall');
         expect(show).toContain('50%');
         expect(show).toContain('pass');

@@ -2,7 +2,7 @@ export type PlacementCounts = Record<string, number>;
 
 const gmailTabKeys = ['promotions', 'social', 'updates'] as const;
 
-const mainBucketOrder = ['inbox', 'gmail_tabs', 'spam', 'missing', 'pending', 'error'] as const;
+const mainBucketOrder = ['inbox', 'gmail_tabs', 'spam', 'missing', 'pending', 'error', 'unrecognized'] as const;
 
 /** Main buckets for every screen; ties break in this order (inbox first). */
 export const dashboardBucketDefs = [
@@ -12,6 +12,11 @@ export const dashboardBucketDefs = [
     { key: 'missing', label: 'missing', dashboardLabel: 'missing' },
     { key: 'pending', label: 'pending', dashboardLabel: 'pending' },
     { key: 'error', label: 'error', dashboardLabel: 'error' },
+    {
+        key: 'unrecognized',
+        label: 'Other or unrecognized status',
+        dashboardLabel: 'Other or unrecognized status',
+    },
 ] as const;
 
 export type DisplayBucket = {

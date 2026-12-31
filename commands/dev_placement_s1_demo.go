@@ -124,6 +124,7 @@ func demoIssuesPlacements() []demoPlacement {
 		{"gmail", "ok@gmail.com", "inbox", strPtr("INBOX")},
 		{"imap", "lost@corp.test", "missing", nil},
 		{"imap", "broken@corp.test", "error", nil},
+		{"imap", "odd@corp.test", "weird-folder", strPtr("Odd")},
 	}
 }
 

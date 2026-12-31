@@ -45,13 +45,36 @@ func TestSummarizeCountsZeroPlacementsOmitsRates(t *testing.T) {
 	}
 }
 
-func TestSummarizeStatusesUnknownBecomesError(t *testing.T) {
+func TestSummarizeStatusesUnknownBecomesUnrecognized(t *testing.T) {
 	summary := SummarizeStatuses([]string{"inbox", "weird-folder", "weird-folder"})
-	if summary.Counts["error"] != 2 || summary.Counts["inbox"] != 1 {
+	if summary.Counts[PlacementStatusUnrecognized] != 2 || summary.Counts["inbox"] != 1 {
 		t.Fatalf("counts = %#v", summary.Counts)
+	}
+	if summary.Counts["error"] != 0 {
+		t.Fatalf("error = %d, want 0", summary.Counts["error"])
 	}
 	if summary.Total != 3 {
 		t.Fatalf("total = %d", summary.Total)
+	}
+}
+
+func TestNormalizePlacementCountsDoesNotMutateInput(t *testing.T) {
+	raw := map[string]int{"inbox": 1, "weird": 2}
+	normalized := NormalizePlacementCounts(raw)
+	if raw["weird"] != 2 {
+		t.Fatal("input map was mutated")
+	}
+	if normalized[PlacementStatusUnrecognized] != 2 || normalized["inbox"] != 1 {
+		t.Fatalf("normalized = %#v", normalized)
+	}
+}
+
+func TestSummarizeCountsUnrecognizedFromDashboardPath(t *testing.T) {
+	summary := SummarizeCounts(NormalizePlacementCounts(map[string]int{
+		"inbox": 2, "custom-label": 1,
+	}))
+	if summary.Counts[PlacementStatusUnrecognized] != 1 {
+		t.Fatalf("counts = %#v", summary.Counts)
 	}
 }
 
