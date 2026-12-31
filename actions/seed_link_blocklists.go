@@ -78,7 +78,17 @@ func CheckSeedLinkBlocklists(ctx context.Context, test *models.SeedTest) error {
 			continue
 		}
 		raw := QueryLists(ctx, lookup.kind, lookup.target, lists)
+		var zenAddrs []netip.Addr
+		var zenAddrsLoaded bool
 		for i := range raw {
+			if isZenBlocklistZone(lists[i].Zone) {
+				if !zenAddrsLoaded {
+					zenAddrs = seedZenLookupAddrs(ctx, lookup.kind, lists[i].Zone, lookup.target)
+					zenAddrsLoaded = true
+				}
+				raw[i].outcome, raw[i].seedNote = seedPrepareZenFromAddrs(raw[i].outcome, zenAddrs)
+				continue
+			}
 			raw[i].outcome = normalizeSeedLinkListOutcome(lists[i].Zone, raw[i].outcome)
 		}
 		cache[key] = raw
@@ -96,7 +106,7 @@ func CheckSeedLinkBlocklists(ctx context.Context, test *models.SeedTest) error {
 				return fmt.Errorf("seed link blocklist: result count mismatch for %s", host)
 			}
 			for i, result := range results {
-				if err := upsertSeedLinkListing(ctx, test.ID, host, lookup.target, &lists[i], result); err != nil {
+				if err := upsertSeedLinkListing(ctx, test.ID, host, lookup.kind, lookup.target, &lists[i], result); err != nil {
 					return err
 				}
 			}
@@ -168,8 +178,12 @@ func listsForKind(domain, ipv4, ipv6 []models.Blocklist, kind string) []models.B
 	}
 }
 
-func upsertSeedLinkListing(ctx context.Context, testID int64, host, lookupTarget string, list *models.Blocklist, result listResult) error {
+func upsertSeedLinkListing(ctx context.Context, testID int64, host string, _ string, lookupTarget string, list *models.Blocklist, result listResult) error {
 	outcome := result.outcome
+	zenNote := result.seedNote
+	if !isZenBlocklistZone(list.Zone) {
+		outcome = normalizeSeedLinkListOutcome(list.Zone, outcome)
+	}
 	row := models.SeedLinkListing{
 		SeedTestID:   testID,
 		Host:         host,
@@ -183,7 +197,9 @@ func upsertSeedLinkListing(ctx context.Context, testID int64, host, lookupTarget
 		code := outcome.ReturnCode
 		row.ReturnCode = &code
 	}
-	if outcome.Status == dnsbl.Listed {
+	if zenNote != nil {
+		row.Note = zenNote
+	} else if outcome.Status == dnsbl.Listed {
 		if note := dnsbl.ListedNote(list.Zone, outcome.ReturnCode); note != "" {
 			row.Note = &note
 		}
@@ -225,6 +241,9 @@ func hostLinkBlocklistStatus(rows []models.SeedLinkListing, scanned bool) string
 	for _, row := range rows {
 		switch row.Status {
 		case dnsbl.Listed:
+			if !seedLinkRowCountsAsSpamListing(row) {
+				break
+			}
 			listed = true
 			if row.Blocklist == nil || !isBroaderUCEPROTECTList(row.Blocklist.Name) {
 				broaderOnly = false
@@ -348,6 +367,9 @@ func presentLinkBlocklistHosts(hosts []models.SeedLinkHost, listings []models.Se
 		}
 		if len(rows) > 0 {
 			item["listings"] = presentLinkBlocklistListings(rows)
+			if notes := presentLinkBlocklistZenPolicyNotes(rows); len(notes) > 0 {
+				item["policy_notes"] = notes
+			}
 			if issues := presentLinkBlocklistIssues(rows); len(issues) > 0 {
 				item["issues"] = issues
 			}
@@ -403,16 +425,43 @@ func linkBlocklistHostNextSteps(status string, rows []models.SeedLinkListing) []
 		}
 		return steps
 	case "clean":
+		if n := linkBlocklistDistinctCleanCount(rows); n > 0 {
+			return []string{linkBlocklistCleanCountPhrase(n)}
+		}
 		return nil
 	default:
 		return nil
 	}
 }
 
+func presentLinkBlocklistZenPolicyNotes(rows []models.SeedLinkListing) []map[string]any {
+	var out []map[string]any
+	seen := false
+	for _, row := range rows {
+		if !seedLinkRowZenHasPBL(row) {
+			continue
+		}
+		name := ""
+		if row.Blocklist != nil {
+			name = row.Blocklist.Name
+		}
+		out = append(out, map[string]any{
+			"list_name": name,
+			"message":   seedZenPBLUserFacing,
+		})
+		seen = true
+		break
+	}
+	if !seen {
+		return nil
+	}
+	return out
+}
+
 func presentLinkBlocklistListings(rows []models.SeedLinkListing) []map[string]any {
 	var listed []models.SeedLinkListing
 	for _, row := range rows {
-		if row.Status == dnsbl.Listed {
+		if seedLinkRowCountsAsSpamListing(row) {
 			listed = append(listed, row)
 		}
 	}
@@ -437,6 +486,9 @@ func presentLinkBlocklistListings(rows []models.SeedLinkListing) []map[string]an
 			code = *row.ReturnCode
 		}
 		meaning := linkBlocklistListingMeaning(zone, code, row.Note)
+		if isZenBlocklistZone(zone) && code != "" {
+			meaning = seedZenListingMeaning(code)
+		}
 		entry := map[string]any{
 			"list_name":   name,
 			"zone":        zone,
@@ -465,8 +517,20 @@ func linkBlocklistListRank(row models.SeedLinkListing) int {
 }
 
 func linkBlocklistListingMeaning(zone, code string, stored *string) string {
+	if isZenBlocklistZone(zone) {
+		if code != "" {
+			return seedZenListingMeaning(code)
+		}
+		return ""
+	}
 	if stored != nil && strings.TrimSpace(*stored) != "" {
-		return displayListingNote(zone, *stored)
+		note := strings.TrimSpace(*stored)
+		if i := strings.Index(note, seedZenNotePBLSuffix); i >= 0 {
+			note = note[:i]
+		}
+		if note != "" && note != "zen:pbl" {
+			return displayListingNote(zone, note)
+		}
 	}
 	note := strings.TrimSpace(dnsbl.ListedNote(zone, code))
 	if note != "" {

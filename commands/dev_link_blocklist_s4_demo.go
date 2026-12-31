@@ -89,7 +89,9 @@ func (*DevLinkBlocklistS4Demo) Run(ctx context.Context, c *console.Console) erro
 	if err != nil {
 		return err
 	}
-	clean, err := upsertS4Demo(ctx, teamID, "S4 demo — link clean", []models.SeedLinkHost{{Host: "clean-links.example", Count: 1}})
+	clean, err := upsertS4Demo(ctx, teamID, "S4 demo — link clean", []models.SeedLinkHost{
+		{Host: "updates.newsletter.clean-links.example.co.uk", Count: 1},
+	})
 	if err != nil {
 		return err
 	}
@@ -112,7 +114,10 @@ func (*DevLinkBlocklistS4Demo) Run(ctx context.Context, c *console.Console) erro
 	if err != nil {
 		return err
 	}
-	ipHost, err := upsertS4Demo(ctx, teamID, "S4 demo — link IP host", []models.SeedLinkHost{{Host: "203.0.113.10", Count: 1, IsIP: true}})
+	ipHost, err := upsertS4Demo(ctx, teamID, "S4 demo — link IP host", []models.SeedLinkHost{
+		{Host: "203.0.113.10", Count: 1, IsIP: true},
+		{Host: "203.0.113.79", Count: 1, IsIP: true},
+	})
 	if err != nil {
 		return err
 	}
@@ -327,7 +332,7 @@ func buildDemoLinkBlocklistDNS(uribl, dbl, zen, uce2, uce3 string) (demoLinkBloc
 			return demoLinkBlocklistDNS{}, err
 		}
 	}
-	if err := add("ipv4", zen, "203.0.113.77", "clean"); err != nil {
+	if err := add("ipv4", zen, "203.0.113.77", "127.0.0.10"); err != nil {
 		return demoLinkBlocklistDNS{}, err
 	}
 	if err := add("ipv4", uce2, "203.0.113.77", "127.0.0.2"); err != nil {
@@ -342,10 +347,33 @@ func buildDemoLinkBlocklistDNS(uribl, dbl, zen, uce2, uce3 string) (demoLinkBloc
 	if err := add("ipv4", uce3, "203.0.113.78", "127.0.0.4"); err != nil {
 		return demoLinkBlocklistDNS{}, err
 	}
-	if err := add("ipv4", zen, "203.0.113.10", "127.0.0.9"); err != nil {
+	if err := add("ipv4", zen, "203.0.113.10", "127.0.0.10"); err != nil {
 		return demoLinkBlocklistDNS{}, err
 	}
+	if err := demoDNSAddrs(hosts, "ipv4", zen, "203.0.113.79", "127.0.0.2", "127.0.0.10"); err != nil {
+		return demoLinkBlocklistDNS{}, err
+	}
+	for _, target := range []string{"updates.newsletter.clean-links.example.co.uk", "clean-links.example"} {
+		for _, zone := range []string{uribl, dbl} {
+			if err := add("domain", zone, target, "clean"); err != nil {
+				return demoLinkBlocklistDNS{}, err
+			}
+		}
+	}
 	return demoLinkBlocklistDNS{hosts: hosts, timeouts: timeouts}, nil
+}
+
+func demoDNSAddrs(hosts map[string][]netip.Addr, kind, zone, target string, codes ...string) error {
+	q, err := dnsbl.Host(kind, zone, target)
+	if err != nil {
+		return err
+	}
+	addrs := make([]netip.Addr, 0, len(codes))
+	for _, code := range codes {
+		addrs = append(addrs, netip.MustParseAddr(code))
+	}
+	hosts[q] = addrs
+	return nil
 }
 
 func disableLists(ctx context.Context) {

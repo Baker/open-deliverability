@@ -66,8 +66,8 @@ func TestSeedLinkBlocklistDedupesQueries(t *testing.T) {
 
 	client.Attempt(jobs.CheckSeedLinkBlocklists{SeedTestID: test.ID}).AssertSucceeded()
 
-	// vendor.com once, two hosts, one IP target on ipv4 list
-	want := int32(4)
+	// vendor.com once, two hosts, one IP target (ZEN queried twice: list scan + multi-A classification)
+	want := int32(5)
 	if got := calls.Load(); got != want {
 		t.Fatalf("dns lookups = %d want %d", got, want)
 	}
@@ -297,6 +297,116 @@ func TestSeedLinkBlocklistBroaderOnlyScanIgnoresCleanAndErrors(t *testing.T) {
 		AssertProp("link_blocklists.hosts.0.status", "listed_broader")
 }
 
+func TestSeedLinkBlocklistZenPBLOutcomes(t *testing.T) {
+	client := tests.New(t)
+	disableAllBlocklists(t, client)
+	zen := enableBlocklist(t, client, "zen.spamhaus.org", "ipv4")
+	uce2 := enableBlocklist(t, client, "dnsbl-2.uceprotect.net", "ipv4")
+
+	user, team := member(client, false)
+	address := models.SeedAddress{TeamID: team.ID, Address: "zen-pbl@seed.test", Active: true}
+	if err := model.Create(client.Context(), &address); err != nil {
+		t.Fatal(err)
+	}
+	diag := db.NewJSON(models.SeedTestDiagnostics{
+		Version: 1,
+		LinkHosts: &models.SeedLinkHosts{Hosts: []models.SeedLinkHost{
+			{Host: "203.0.113.41", Count: 1, IsIP: true},
+			{Host: "203.0.113.42", Count: 1, IsIP: true},
+			{Host: "203.0.113.43", Count: 1, IsIP: true},
+			{Host: "203.0.113.44", Count: 1, IsIP: true},
+			{Host: "203.0.113.45", Count: 1, IsIP: true},
+			{Host: "203.0.113.46", Count: 1, IsIP: true},
+		}},
+	})
+	test := models.SeedTest{
+		TeamID: team.ID, SeedAddressID: address.ID, MessageID: "<zen-pbl@example.com>",
+		FromAddress: "a@example.com", Subject: "ZEN PBL", ReceivedAt: date.Now(client.Context()),
+		Headers: db.NewJSON(map[string][]string{}), AuthenticationResults: db.NewJSON(map[string]any{}),
+		Diagnostics: &diag, Status: "complete",
+	}
+	if err := model.Create(client.Context(), &test); err != nil {
+		t.Fatal(err)
+	}
+	stub := map[string][]netip.Addr{}
+	put := func(target, code string) {
+		t.Helper()
+		q, err := dnsbl.Host("ipv4", zen.Zone, target)
+		if err != nil {
+			t.Fatal(err)
+		}
+		stub[q] = []netip.Addr{netip.MustParseAddr(code)}
+	}
+	putMulti := func(target string, codes ...string) {
+		t.Helper()
+		q, err := dnsbl.Host("ipv4", zen.Zone, target)
+		if err != nil {
+			t.Fatal(err)
+		}
+		addrs := make([]netip.Addr, len(codes))
+		for i, code := range codes {
+			addrs[i] = netip.MustParseAddr(code)
+		}
+		stub[q] = addrs
+	}
+	put("203.0.113.41", "127.0.0.10")
+	put("203.0.113.42", "127.0.0.11")
+	put("203.0.113.43", "127.0.0.2")
+	put("203.0.113.44", "127.0.0.4")
+	putMulti("203.0.113.45", "127.0.0.2", "127.0.0.10")
+	put("203.0.113.46", "127.0.0.10")
+	qUCE, _ := dnsbl.Host("ipv4", uce2.Zone, "203.0.113.46")
+	stub[qUCE] = []netip.Addr{netip.MustParseAddr("127.0.0.2")}
+	var lookups atomic.Int32
+	services.From(client.Context()).DNS = countingDNS{count: &lookups, hosts: stub}
+
+	client.Attempt(jobs.CheckSeedLinkBlocklists{SeedTestID: test.ID}).AssertSucceeded()
+
+	assertZen := func(host, wantStatus, wantCode string) {
+		t.Helper()
+		row, err := model.Query[models.SeedLinkListing]().
+			WhereEq("seed_test_id", test.ID).
+			WhereEq("host", host).
+			WhereEq("blocklist_id", zen.ID).
+			First(client.Context())
+		if err != nil {
+			t.Fatalf("%s: %v", host, err)
+		}
+		if row.Status != wantStatus {
+			t.Fatalf("%s status=%s want %s", host, row.Status, wantStatus)
+		}
+		if wantCode != "" && (row.ReturnCode == nil || *row.ReturnCode != wantCode) {
+			t.Fatalf("%s code=%v want %s", host, row.ReturnCode, wantCode)
+		}
+	}
+	assertZen("203.0.113.41", dnsbl.Clean, "127.0.0.10")
+	assertZen("203.0.113.42", dnsbl.Clean, "127.0.0.11")
+	assertZen("203.0.113.43", dnsbl.Listed, "127.0.0.2")
+	assertZen("203.0.113.44", dnsbl.Listed, "127.0.0.4")
+	assertZen("203.0.113.45", dnsbl.Listed, "127.0.0.2")
+	if row, err := model.Query[models.SeedLinkListing]().
+		WhereEq("seed_test_id", test.ID).
+		WhereEq("host", "203.0.113.45").
+		WhereEq("blocklist_id", zen.ID).
+		First(client.Context()); err != nil {
+		t.Fatal(err)
+	} else if row.Note == nil || !strings.Contains(*row.Note, "zen:pbl") {
+		t.Fatalf("combo note=%v", row.Note)
+	}
+
+	page := client.ActingAs(&user).Get("/seed-tests/" + itoa(test.ID)).AssertOK()
+	const pblNote = "Policy list (residential or dynamic IP), not a spam listing. This doesn't affect links."
+	page.AssertProp("link_blocklists.hosts.0.status", "clean").
+		AssertProp("link_blocklists.hosts.0.policy_notes.0.message", pblNote)
+	page.AssertProp("link_blocklists.hosts.2.status", "listed").
+		AssertProp("link_blocklists.hosts.2.listings.0.meaning", "spam source (SBL/CSS)")
+	page.AssertProp("link_blocklists.hosts.3.status", "listed").
+		AssertProp("link_blocklists.hosts.3.listings.0.meaning", "compromised or exploited host (XBL)")
+	page.AssertProp("link_blocklists.hosts.4.status", "listed").
+		AssertProp("link_blocklists.hosts.4.policy_notes.0.message", pblNote)
+	page.AssertProp("link_blocklists.hosts.5.status", "listed_broader")
+}
+
 func TestSeedLinkBlocklistJobStubResolverListings(t *testing.T) {
 	client := tests.New(t)
 	disableAllBlocklists(t, client)
@@ -381,6 +491,9 @@ func TestSeedLinkBlocklistJobStubResolverListings(t *testing.T) {
 	}
 	assertListing("203.0.113.31", zen.Zone, dnsbl.Listed, "127.0.0.4")
 	assertListing("203.0.113.32", zen.Zone, dnsbl.Listed, "127.0.0.3")
+	client.ActingAs(&user).Get("/seed-tests/"+itoa(test.ID)).AssertOK().
+		AssertProp("link_blocklists.hosts.0.listings.0.meaning", "compromised or exploited host (XBL)").
+		AssertProp("link_blocklists.hosts.1.listings.0.meaning", "spam source (SBL/CSS)")
 	assertListing("203.0.113.31", uce2.Zone, dnsbl.Listed, "127.0.0.2")
 	assertListing("stub-sem.example", sem.Zone, dnsbl.Listed, "127.0.0.2")
 	assertListing("stub-inval.example", inval.Zone, dnsbl.Listed, "127.0.0.2")

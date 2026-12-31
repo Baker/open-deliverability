@@ -41,10 +41,16 @@ export type LinkBlocklistIssue = {
     lookup_target?: string;
 };
 
+export type LinkBlocklistPolicyNote = {
+    list_name: string;
+    message: string;
+};
+
 export type LinkBlocklistHostRow = {
     host: string;
     status: string;
     listings?: LinkBlocklistListing[];
+    policy_notes?: LinkBlocklistPolicyNote[];
     issues?: LinkBlocklistIssue[];
     next_steps?: string[];
     not_checked_message?: string;
@@ -231,6 +237,21 @@ export function LinkBlocklistsPanel({ linkBlocklists }: Props) {
                 </ul>,
             );
         }
+        if (row.policy_notes && row.policy_notes.length > 0) {
+            blocks.push(
+                <ul key="policy" className={`space-y-2 ${blocks.length ? 'mt-2' : ''}`}>
+                    {row.policy_notes.map((note) => (
+                        <li key={note.list_name || note.message} className="text-sm text-stone-600 dark:text-stone-400">
+                            {note.list_name && (
+                                <span className="font-medium text-stone-800 dark:text-stone-200">{note.list_name}</span>
+                            )}
+                            {note.list_name ? ' — ' : ''}
+                            {note.message}
+                        </li>
+                    ))}
+                </ul>,
+            );
+        }
         if (row.issues && row.issues.length > 0) {
             blocks.push(
                 <ul key="issues" className={`space-y-1 text-xs ${blocks.length ? 'mt-2' : ''}`}>
@@ -282,10 +303,10 @@ export function LinkBlocklistsPanel({ linkBlocklists }: Props) {
                 ))}
             </ul>
             <div className="mt-4 hidden overflow-x-auto sm:block">
-                <table className="w-full min-w-0 text-left text-sm">
+                <table className="w-full min-w-0 table-auto text-left text-sm">
                     <thead className="text-xs uppercase tracking-wide text-stone-500 dark:text-stone-400">
                         <tr>
-                            <th className="w-[1%] whitespace-nowrap pb-2 pr-3 font-medium">Host</th>
+                            <th className="w-max max-w-[min(100%,28rem)] pb-2 pr-3 font-medium">Host</th>
                             <th className="pb-2 pr-3 font-medium">Result</th>
                             <th className="pb-2 font-medium">Listings</th>
                         </tr>
@@ -293,7 +314,7 @@ export function LinkBlocklistsPanel({ linkBlocklists }: Props) {
                     <tbody className="divide-y divide-stone-200 dark:divide-stone-700">
                         {linkBlocklists.hosts.map((row) => (
                             <tr key={row.host}>
-                                <td className="w-[1%] whitespace-nowrap py-2 pr-3 align-top font-mono text-stone-800 dark:text-stone-200">
+                                <td className="w-max max-w-[min(100%,28rem)] py-2 pr-3 align-top font-mono text-stone-800 dark:text-stone-200">
                                     <HostLabel host={row.host} />
                                 </td>
                                 <td className="py-2 pr-3 align-top">

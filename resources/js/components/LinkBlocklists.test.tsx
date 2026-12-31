@@ -92,7 +92,11 @@ describe('LinkBlocklistsPanel', () => {
                             listings: [{ list_name: 'Spamhaus DBL', zone: 'dbl.spamhaus.org', meaning: 'spam domain' }],
                             issues: [{ list_name: 'URIBL', category: 'Timed out' }],
                         },
-                        { host: 'clean.example', status: 'clean' },
+                        {
+                            host: 'clean.example',
+                            status: 'clean',
+                            next_steps: ['Clean on 2 lists.'],
+                        },
                         {
                             host: 'part.example',
                             status: 'incomplete',
@@ -187,6 +191,35 @@ describe('LinkBlocklistsPanel', () => {
         expect(html).toContain('Via registrable domain org.example');
         expect(html).toContain('127.0.0.99');
         expect(html).toContain('lower confidence');
+    });
+
+    it('renders ZEN PBL policy notes without Delist', () => {
+        const html = renderToStaticMarkup(
+            <LinkBlocklistsPanel
+                linkBlocklists={{
+                    recorded: true,
+                    state: 'ready',
+                    hosts: [
+                        {
+                            host: '203.0.113.10',
+                            status: 'clean',
+                            policy_notes: [
+                                {
+                                    list_name: 'Spamhaus ZEN',
+                                    message:
+                                        "Policy list (residential or dynamic IP), not a spam listing. This doesn't affect links.",
+                                },
+                            ],
+                            next_steps: ['Clean on 1 list.'],
+                        },
+                    ],
+                }}
+            />,
+        );
+        expect(html).not.toContain('Listed on a blocklist');
+        expect(html).toContain('Policy list (residential or dynamic IP)');
+        expect(html).not.toContain('Delist');
+        expect(html).toContain('Clean on 1 list.');
     });
 
     it('keeps IPv4 hosts on one line in the desktop table', () => {

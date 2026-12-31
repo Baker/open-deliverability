@@ -70,8 +70,9 @@ func checkTarget(ctx context.Context, kind, target string, parent any) error {
 }
 
 type listResult struct {
-	list    models.Blocklist
-	outcome dnsbl.Result
+	list     models.Blocklist
+	outcome  dnsbl.Result
+	seedNote *string // seed link ZEN policy companion note
 }
 
 // QueryLists looks up target on each list using the app DNS resolver.
