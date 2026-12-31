@@ -4,6 +4,7 @@ export type AlignmentMode = 'relaxed' | 'strict' | 'unknown';
 
 export type SeedAuthAlignmentData = {
     from_domain: string;
+    from_domain_unicode?: string;
     comparison_basis: string;
     spf_alignment_mode: AlignmentMode;
     dkim_alignment_mode: AlignmentMode;
@@ -23,6 +24,8 @@ export type SeedAuthAlignmentData = {
         error?: string;
         aligned: AlignState;
         why?: string;
+        domain_from_header?: boolean;
+        selector_from_header?: boolean;
     }>;
     authenticated_alignment?: {
         spf: boolean;
@@ -94,7 +97,15 @@ export function AuthAlignmentPanel({ alignment }: Props) {
             <p className="mt-1 text-xs text-stone-500 dark:text-stone-400">{alignment.comparison_basis}</p>
             {alignment.from_domain ? (
                 <p className="mt-2 text-sm text-stone-600 dark:text-stone-300">
-                    From domain: <span className="font-mono">{alignment.from_domain}</span>
+                    From domain:{' '}
+                    {alignment.from_domain_unicode ? (
+                        <>
+                            <span className="font-mono">{alignment.from_domain_unicode}</span> (
+                            <span className="font-mono">{alignment.from_domain}</span>)
+                        </>
+                    ) : (
+                        <span className="font-mono">{alignment.from_domain}</span>
+                    )}
                 </p>
             ) : (
                 <p className="mt-2 text-sm text-stone-600 dark:text-stone-300">Couldn&apos;t read the From address</p>
@@ -145,9 +156,11 @@ export function AuthAlignmentPanel({ alignment }: Props) {
                                                 ) : null}
                                                 <div className="mt-1 font-mono text-xs">
                                                     {domainOrUnknown(sig.domain)}
+                                                    {sig.domain_from_header ? ' (from header)' : ''}
                                                 </div>
                                                 <div className="mt-1 text-stone-600 dark:text-stone-300">
                                                     Selector {sig.selector}
+                                                    {sig.selector_from_header ? ' (from header)' : ''}
                                                 </div>
                                             </>
                                         ) : (

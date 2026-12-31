@@ -192,7 +192,7 @@ await shotSection(page, 'section:has-text("Placement by provider")', 'seed-show-
 await shotSection(page, 'section:has-text("Placement overall")', 'seed-show-gmail-tab-rows.png');
 
 await page.goto(`${launch.url}/seed-tests/${s1Ids.issues}`, { waitUntil: 'networkidle' });
-await page.getByText('folder label not in the usual set').waitFor({ timeout: 30_000 });
+await page.getByText('Folder label not in the usual set.').waitFor({ timeout: 30_000 });
 await shotSection(page, 'section:has-text("Placement overall")', 'seed-show-unrecognized.png');
 
 const alignmentShots = [

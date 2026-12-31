@@ -271,7 +271,7 @@ function overallRows(summary: PlacementSummaryData): OverallRow[] {
             bucketLabels.unrecognized,
             counts.unrecognized ?? 0,
             false,
-            'Other or unrecognized status: folder label not in the usual set.',
+            'Folder label not in the usual set.',
         );
     }
 

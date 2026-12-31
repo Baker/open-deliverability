@@ -3,6 +3,7 @@ import type { ReactNode } from 'react';
 
 import { pageLayout } from '../../components/Layout';
 import { AuthAlignmentPanel, type SeedAuthAlignmentData } from '../../components/AuthAlignment';
+import { LinkHostsPanel, type SeedLinkHostsData } from '../../components/LinkHosts';
 import {
     PlacementSummaryPanel,
     ProviderPlacementTable,
@@ -51,9 +52,18 @@ type Props = {
     placements: Placement[];
     placement_summary: SeedTestPlacementSummary;
     auth_alignment: SeedAuthAlignmentData;
+    link_hosts: SeedLinkHostsData;
+    link_hosts_from_domain?: string;
 };
 
-export default function Show({ test, placements, placement_summary, auth_alignment }: Props) {
+export default function Show({
+    test,
+    placements,
+    placement_summary,
+    auth_alignment,
+    link_hosts,
+    link_hosts_from_domain,
+}: Props) {
     const auth = test.authentication_results ?? {};
     const showTestStatus = !(placement_summary.overall.provisional && test.status === 'complete');
 
@@ -91,6 +101,7 @@ export default function Show({ test, placements, placement_summary, auth_alignme
                     <Auth label="DMARC" value={authValue(auth.dmarc)} />
                 </dl>
                 <AuthAlignmentPanel alignment={auth_alignment} />
+                <LinkHostsPanel linkHosts={link_hosts} fromDomain={link_hosts_from_domain} />
                 {test.text_preview && (
                     <p className="mt-4 text-sm whitespace-pre-wrap text-stone-700 dark:text-stone-300">
                         {test.text_preview}

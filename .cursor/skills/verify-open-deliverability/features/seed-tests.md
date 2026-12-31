@@ -7,6 +7,7 @@ Seed tests lists the team's placement tests. On a fresh verification server the 
 - `seed-tests-empty` shows that tests appear after Inbound Parse receives mail.
 - `seed-tests-list` opens the seed list from this page.
 - `seed-test-auth-alignment` on a test detail page shows SPF/DKIM alignment with the From domain, inbound DMARC pass/fail unchanged, and an authenticated-alignment summary when SPF or DKIM both pass and align.
+- `seed-test-link-hosts` on a test detail page lists link hosts extracted from plain text and HTML bodies at ingest, with per-host counts, public IP labelling, informational same-org vs third-party alignment with From, an omitted count when more than fifty unique hosts exist, `No links found` when recorded but empty, and `not recorded for this test` when diagnostics are absent on older rows.
 
 ## How to get to it (user POV)
 

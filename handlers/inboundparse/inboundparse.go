@@ -43,6 +43,7 @@ func (f *Payload) Rules() validation.Rules {
 		rule.Field(&f.From, rule.Max(20)),
 		rule.Field(&f.Subject, rule.Max(998)),
 		rule.Field(&f.TextBody, rule.Max(20000)),
+		rule.Field(&f.HTMLBody, rule.Max(2000000)),
 		rule.Field(&f.Headers, rule.Max(100)),
 	)
 }
@@ -71,6 +72,7 @@ func Store(r *web.Request) *web.Response {
 		Headers:               form.Headers,
 		AuthenticationResults: form.AuthenticationResults,
 		TextBody:              form.TextBody,
+		HTMLBody:              form.HTMLBody,
 	})
 	if errors.Is(err, actions.ErrSeedTestLimit) {
 		return web.Abort(http.StatusTooManyRequests)

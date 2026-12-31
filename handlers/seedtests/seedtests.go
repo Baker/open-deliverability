@@ -70,10 +70,17 @@ func Show(r *web.Request) *web.Response {
 	headers := test.Headers.V
 	alignment := actions.DiagnoseSeedAuthAlignment(test.FromAddress, auth, headers)
 
+	var diagnostics *models.SeedTestDiagnostics
+	if test.Diagnostics != nil {
+		diagnostics = &test.Diagnostics.V
+	}
+
 	return inertia.Render("Seeds/Show", inertia.Props{
-		"test":              test,
-		"placements":        cards,
-		"placement_summary": actions.SummarizePlacementRows(rows),
-		"auth_alignment":    alignment,
+		"test":                   test,
+		"placements":             cards,
+		"placement_summary":      actions.SummarizePlacementRows(rows),
+		"auth_alignment":         alignment,
+		"link_hosts":             actions.PresentSeedLinkHosts(diagnostics),
+		"link_hosts_from_domain": alignment.FromDomain,
 	})
 }
