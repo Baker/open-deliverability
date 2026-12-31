@@ -11,8 +11,9 @@ const (
 	ListingEventSourceInitial   = "initial"
 	ListingEventSourceRecovered = "recovered"
 
-	ListingAlertStateListed = "listed"
-	ListingAlertStateClear  = "clear"
+	ListingAlertStateListed  = "listed"
+	ListingAlertStateClear   = "clear"
+	ListingAlertStateUnknown = "unknown"
 )
 
 type ListingEvent struct {

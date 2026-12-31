@@ -24,7 +24,7 @@ func listingEventKeyFor(event models.ListingEvent) listingEventKey {
 	}
 }
 
-func prepareTeamListingAlerts(ctx context.Context, events []models.ListingEvent, monitors monitorLookup, now time.Time) (listed, initial, delisted []mails.ListingAlertLine, send, suppress []models.ListingEvent, deliveries []bucketPlan, err error) {
+func prepareTeamListingAlerts(ctx context.Context, events []models.ListingEvent, monitors monitorLookup, now time.Time) (listed, initial, delisted, changes []mails.ListingAlertLine, send, suppress []models.ListingEvent, deliveries []bucketPlan, err error) {
 	grouped := make(map[listingEventKey][]models.ListingEvent)
 	for _, event := range events {
 		key := listingEventKeyFor(event)
@@ -34,7 +34,7 @@ func prepareTeamListingAlerts(ctx context.Context, events []models.ListingEvent,
 	for key, bucket := range grouped {
 		plan, err := planListingAlertBucket(ctx, key, bucket, monitors, now)
 		if err != nil {
-			return nil, nil, nil, nil, nil, nil, err
+			return nil, nil, nil, nil, nil, nil, nil, err
 		}
 		suppress = append(suppress, plan.suppress...)
 		if !plan.shouldSend {
@@ -44,7 +44,8 @@ func prepareTeamListingAlerts(ctx context.Context, events []models.ListingEvent,
 		listed = append(listed, plan.listed...)
 		initial = append(initial, plan.initial...)
 		delisted = append(delisted, plan.delisted...)
+		changes = append(changes, plan.changes...)
 		deliveries = append(deliveries, plan)
 	}
-	return listed, initial, delisted, send, suppress, deliveries, nil
+	return listed, initial, delisted, changes, send, suppress, deliveries, nil
 }

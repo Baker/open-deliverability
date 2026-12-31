@@ -23,10 +23,13 @@ func listingAlertEmails(ctx context.Context) error {
 		return err
 	}
 
-	if err := schema.Create(ctx, "listing_event_sync_pending", func(table *schema.Blueprint) {
+	if err := schema.Create(ctx, "listing_sync_watermarks", func(table *schema.Blueprint) {
+		table.ID()
 		table.String("target_type")
 		table.ForeignID("target_id")
 		table.ForeignID("blocklist_id").Constrained().CascadeOnDelete()
+		table.ForeignID("last_synced_check_id")
+		table.Timestamp("last_synced_at")
 		table.Timestamps()
 		table.Unique("target_type", "target_id", "blocklist_id")
 	}); err != nil {

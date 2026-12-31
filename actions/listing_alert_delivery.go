@@ -29,6 +29,9 @@ func loadListingAlertDelivery(ctx context.Context, key listingEventKey) (models.
 }
 
 func upsertListingAlertDelivery(ctx context.Context, key listingEventKey, state string, deliveredAt time.Time) error {
+	if state == models.ListingAlertStateUnknown {
+		return nil
+	}
 	existing, ok, err := loadListingAlertDelivery(ctx, key)
 	if err != nil {
 		return err
@@ -48,7 +51,7 @@ func upsertListingAlertDelivery(ctx context.Context, key listingEventKey, state 
 }
 
 func currentListState(ctx context.Context, key listingEventKey) (string, error) {
-	check, err := model.Query[models.BlocklistCheck]().
+	latest, err := model.Query[models.BlocklistCheck]().
 		WhereEq("target_type", key.targetType).
 		WhereEq("target_id", key.targetID).
 		WhereEq("blocklist_id", key.blocklistID).
@@ -56,14 +59,59 @@ func currentListState(ctx context.Context, key listingEventKey) (string, error) 
 		First(ctx)
 	if err != nil {
 		if db.IsNotFound(err) {
-			return models.ListingAlertStateClear, nil
+			return listingOpenListState(ctx, key)
 		}
 		return "", err
 	}
-	if check.Status == "listed" {
+	check := latest
+	if check.Status == "error" {
+		check, err = model.Query[models.BlocklistCheck]().
+			WhereEq("target_type", key.targetType).
+			WhereEq("target_id", key.targetID).
+			WhereEq("blocklist_id", key.blocklistID).
+			Where("status", "!=", "error").
+			WhereLt("checked_at", latest.CheckedAt).
+			Latest("checked_at").
+			First(ctx)
+		if err != nil {
+			if db.IsNotFound(err) {
+				return listingOpenListState(ctx, key)
+			}
+			return "", err
+		}
+	}
+	return blocklistCheckListState(check.Status), nil
+}
+
+func listingOpenListState(ctx context.Context, key listingEventKey) (string, error) {
+	open, err := model.Query[models.BlocklistCheck]().
+		WhereEq("target_type", key.targetType).
+		WhereEq("target_id", key.targetID).
+		WhereEq("blocklist_id", key.blocklistID).
+		WhereEq("status", "listed").
+		Latest("checked_at").
+		First(ctx)
+	if err != nil {
+		if db.IsNotFound(err) {
+			return models.ListingAlertStateUnknown, nil
+		}
+		return "", err
+	}
+	if open.Status == "listed" {
 		return models.ListingAlertStateListed, nil
 	}
-	return models.ListingAlertStateClear, nil
+	return models.ListingAlertStateUnknown, nil
+}
+
+func blocklistCheckListState(status string) string {
+	switch status {
+	case "listed":
+		return models.ListingAlertStateListed
+	case "clean":
+		return models.ListingAlertStateClear
+	default:
+		return models.ListingAlertStateUnknown
+	}
 }
 
 type bucketPlan struct {
@@ -73,6 +121,9 @@ type bucketPlan struct {
 	listed      []mails.ListingAlertLine
 	initial     []mails.ListingAlertLine
 	delisted    []mails.ListingAlertLine
+	changes     []mails.ListingAlertLine
+	listedN     int
+	delistedN   int
 	lastState   string
 	shouldSend  bool
 	recordState bool
@@ -96,12 +147,13 @@ func planListingAlertBucket(ctx context.Context, key listingEventKey, bucket []m
 		return plan, nil
 	}
 
+	listedN, delistedN := countListedDelisted(bucket)
+
 	delivery, hasDelivery, err := loadListingAlertDelivery(ctx, key)
 	if err != nil {
 		return plan, err
 	}
 	if hasDelivery && now.Sub(delivery.DeliveredAt) < listingAlertCooldown {
-		plan.suppress = append(plan.suppress, emailable...)
 		return plan, nil
 	}
 
@@ -110,7 +162,9 @@ func planListingAlertBucket(ctx context.Context, key listingEventKey, bucket []m
 		return plan, err
 	}
 	plan.lastState = state
-	plan.recordState = true
+	plan.recordState = state != models.ListingAlertStateUnknown
+	plan.listedN = listedN
+	plan.delistedN = delistedN
 
 	if hasDelivery && delivery.LastState == state {
 		onlyInitial := len(emailable) == 1 && emailable[0].Source == models.ListingEventSourceInitial
@@ -124,7 +178,7 @@ func planListingAlertBucket(ctx context.Context, key listingEventKey, bucket []m
 
 	if !useGrouped {
 		for _, event := range emailable {
-			line, section, err := listingAlertLineForEvent(ctx, event, monitors)
+			line, section, err := listingAlertLineForEvent(ctx, event, monitors, now)
 			if err != nil {
 				return plan, err
 			}
@@ -146,17 +200,10 @@ func planListingAlertBucket(ctx context.Context, key listingEventKey, bucket []m
 	if emailable[0].Blocklist != nil {
 		blocklistName = emailable[0].Blocklist.Name
 	}
-	listedN, delistedN := 0, 0
-	for _, event := range emailable {
-		switch event.Kind {
-		case models.ListingEventListed:
-			listedN++
-		case models.ListingEventDelisted:
-			delistedN++
-		}
-	}
 	monitor, _ := monitors.lookup(key.targetType, key.targetID)
-	plan.listed = append(plan.listed, mails.ListingAlertLine{
+	plan.changes = append(plan.changes, mails.ListingAlertLine{
+		Grouped:      true,
+		CurrentState: state,
 		MonitorLabel: displayLabel(monitor),
 		Address:      monitor.target,
 		Blocklist:    blocklistName,
@@ -166,6 +213,25 @@ func planListingAlertBucket(ctx context.Context, key listingEventKey, bucket []m
 	plan.send = emailable
 	plan.shouldSend = true
 	return plan, nil
+}
+
+func eventEmailableSource(source string) bool {
+	return models.ListingEvent{}.EmailableSource(source)
+}
+
+func countListedDelisted(events []models.ListingEvent) (listedN, delistedN int) {
+	for _, event := range events {
+		if !eventEmailableSource(event.Source) {
+			continue
+		}
+		switch event.Kind {
+		case models.ListingEventListed:
+			listedN++
+		case models.ListingEventDelisted:
+			delistedN++
+		}
+	}
+	return listedN, delistedN
 }
 
 func groupedBucketSummary(listedN, delistedN int, state, blocklistName string) string {
@@ -182,14 +248,26 @@ func groupedBucketSummary(listedN, delistedN int, state, blocklistName string) s
 		}
 		activity.WriteString(pluralUnit(delistedN, "time", "times"))
 	}
-	currently := "currently clear"
-	if state == models.ListingAlertStateListed {
-		currently = "currently listed on " + blocklistName
-	} else if blocklistName != "" {
-		currently = "currently clear on " + blocklistName
-	}
+	currently := currentStatePhrase(state, blocklistName)
 	if activity.Len() == 0 {
 		return currently
 	}
 	return fmt.Sprintf("%s; %s", activity.String(), currently)
+}
+
+func currentStatePhrase(state, blocklistName string) string {
+	switch state {
+	case models.ListingAlertStateListed:
+		if blocklistName != "" {
+			return "currently listed on " + blocklistName
+		}
+		return "currently listed"
+	case models.ListingAlertStateClear:
+		if blocklistName != "" {
+			return "currently clear on " + blocklistName
+		}
+		return "currently clear"
+	default:
+		return "status unknown"
+	}
 }

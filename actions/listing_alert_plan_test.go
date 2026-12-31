@@ -44,7 +44,7 @@ func TestPlanListingAlertBucketGroupedLine(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	events := []models.ListingEvent{
+	bucket := []models.ListingEvent{
 		{
 			TargetType:  ip.MorphName(),
 			TargetID:    ip.ID,
@@ -66,44 +66,18 @@ func TestPlanListingAlertBucketGroupedLine(t *testing.T) {
 			Blocklist:   &zen,
 		},
 	}
-	lookup := map[string]actions.MonitorRefExport{
+	monitors := map[string]actions.MonitorRefForTest{
 		actions.MonitorKeyForTest(ip.MorphName(), ip.ID): {TeamID: team.ID, Target: ip.Address},
 	}
 
-	plan, err := actions.PlanListingAlertBucketSnapshot(ctx, ip.MorphName(), ip.ID, zen.ID, events, lookup, now)
+	shouldSend, headline, sendCount, _, err := actions.PlanListingAlertBucketForTest(ctx, ip.MorphName(), ip.ID, zen.ID, bucket, monitors, now)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !plan.ShouldSend || plan.SendCount != 2 {
-		t.Fatalf("plan=%+v", plan)
+	if !shouldSend || sendCount != 2 {
+		t.Fatalf("send=%v count=%d", shouldSend, sendCount)
 	}
-	if !strings.Contains(plan.ListedHeadline, "listed 1 time") || !strings.Contains(plan.ListedHeadline, "delisted 1 time") {
-		t.Fatalf("headline=%q", plan.ListedHeadline)
-	}
-}
-
-func TestReleaseListingEventClaimsForTest(t *testing.T) {
-	client := tests.New(t)
-	ctx := client.Context()
-	now := date.Now(ctx)
-	event := models.ListingEvent{
-		TargetType:  models.MonitoredIP{}.MorphName(),
-		TargetID:    1,
-		BlocklistID: 1,
-		Kind:        models.ListingEventListed,
-		Source:      models.ListingEventSourceLive,
-		OccurredAt:  now,
-		DetectedAt:  now,
-		NotifiedAt:  &now,
-	}
-	if err := model.Create(ctx, &event); err != nil {
-		t.Fatal(err)
-	}
-	if err := actions.ReleaseListingEventClaimsForTest(ctx, []int64{event.ID}); err != nil {
-		t.Fatal(err)
-	}
-	reloaded, err := model.Find[models.ListingEvent](ctx, event.ID)
-	if err != nil || reloaded.NotifiedAt != nil {
-		t.Fatalf("released=%+v err=%v", reloaded, err)
+	if !strings.Contains(headline, "listed 1 time") || !strings.Contains(headline, "delisted 1 time") {
+		t.Fatalf("headline=%q", headline)
 	}
 }

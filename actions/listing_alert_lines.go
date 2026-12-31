@@ -15,7 +15,7 @@ import (
 	"app/models"
 )
 
-func listingAlertLineForEvent(ctx context.Context, event models.ListingEvent, monitors monitorLookup) (mails.ListingAlertLine, string, error) {
+func listingAlertLineForEvent(ctx context.Context, event models.ListingEvent, monitors monitorLookup, asOf time.Time) (mails.ListingAlertLine, string, error) {
 	monitor, ok := monitors.lookup(event.TargetType, event.TargetID)
 	if !ok {
 		return mails.ListingAlertLine{}, "", nil
@@ -34,7 +34,6 @@ func listingAlertLineForEvent(ctx context.Context, event models.ListingEvent, mo
 		Blocklist:    blocklist,
 		MonitorURL:   monitorShowURL(ctx, event.TargetType, event.TargetID),
 	}
-	now := event.DetectedAt
 	switch event.Kind {
 	case models.ListingEventListed:
 		check, err := checkAtListing(ctx, event)
@@ -46,8 +45,8 @@ func listingAlertLineForEvent(ctx context.Context, event models.ListingEvent, mo
 		if delistTemplate != nil && strings.TrimSpace(*delistTemplate) != "" {
 			line.DelistURL = DelistHref(*delistTemplate, monitor.target)
 		}
-		line.Headline, line.Duration = listedHeadlineAndDuration(event, now)
-		if event.Source == models.ListingEventSourceInitial {
+		line.Headline, line.Duration = listedHeadlineAndDuration(ctx, event, asOf)
+		if event.Source == models.ListingEventSourceInitial || isRecoveredInitialListing(ctx, event) {
 			return line, "initial", nil
 		}
 		return line, "listed", nil
@@ -58,10 +57,11 @@ func listingAlertLineForEvent(ctx context.Context, event models.ListingEvent, mo
 			line.ReturnCode = returnCodeText(listedCheck.ReturnCode)
 			line.Note = listingAlertNote(zone, listedCheck, line.ReturnCode)
 		}
+		line.FirstSeenClear = event.OccurredAt.Format(time.RFC1123)
 		if listedStart, atLeast, err := pairedListedStart(ctx, event); err != nil {
 			return line, "", err
 		} else if !listedStart.IsZero() {
-			line.Duration = formatListingDuration(listedStart, event.OccurredAt, atLeast)
+			line.Duration = formatListingDuration(listedStart, asOf, atLeast)
 		}
 		line.Headline = "Confirmed delist"
 		if confirmed, err := confirmedCleanCheck(ctx, event); err != nil {
@@ -101,11 +101,16 @@ func formatListingDuration(from, until time.Time, atLeast bool) string {
 	if from.IsZero() || until.Before(from) {
 		return ""
 	}
+	d := until.Sub(from)
+	human := humanDuration(d)
+	if human == "under a minute" {
+		atLeast = false
+	}
 	prefix := "Listed for "
 	if atLeast {
 		prefix = "Listed for at least "
 	}
-	return prefix + humanDuration(until.Sub(from))
+	return prefix + human
 }
 
 func humanDuration(d time.Duration) string {
@@ -171,6 +176,9 @@ func pairedListedStart(ctx context.Context, delist models.ListingEvent) (time.Ti
 		return time.Time{}, false, err
 	}
 	atLeast := listed.Source == models.ListingEventSourceInitial
+	if !atLeast && listed.Source == models.ListingEventSourceRecovered {
+		atLeast = isRecoveredInitialListing(ctx, listed)
+	}
 	return listed.OccurredAt, atLeast, nil
 }
 

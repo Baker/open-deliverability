@@ -31,7 +31,7 @@ func TestShouldNotEmailBackfill(t *testing.T) {
 
 func TestListedHeadlineForInitialSource(t *testing.T) {
 	event := models.ListingEvent{Source: models.ListingEventSourceInitial, OccurredAt: time.Now(), DetectedAt: time.Now()}
-	headline, _ := listedHeadlineAndDuration(event, event.DetectedAt)
+	headline, _ := listedHeadlineAndDuration(context.Background(), event, event.DetectedAt)
 	if headline != "Already listed when monitoring started" {
 		t.Fatalf("headline = %q", headline)
 	}
