@@ -53,7 +53,7 @@ func (f *ListForm) Rules(r *web.Request) (validation.Rules, error) {
 		rule.Field(&f.Name, rule.Required, rule.Max(255)),
 		rule.Field(&f.Kind, rule.Required, rule.In("ipv4", "ipv6", "domain")),
 		rule.Field(&f.Zone, rule.Required, rule.Max(255), unique),
-		rule.Field(&f.TestTarget, rule.Required, rule.Max(255)),
+		rule.Field(&f.TestTarget, rule.Required, rule.Max(255), testTarget{kind: f.Kind}),
 		rule.Field(&f.QueryZone, rule.Max(255), dnsZone{}),
 		rule.Field(&f.DelistURL, rule.Max(2000), delistURL{}),
 	), nil
@@ -84,6 +84,17 @@ func normalizeZone(value *string) *string {
 		return nil
 	}
 	return &zone
+}
+
+type testTarget struct {
+	kind string
+}
+
+func (v testTarget) Validate(_ context.Context, field validation.Field) error {
+	if err := catalog.ValidateTestTarget(v.kind, fieldText(field)); err != nil {
+		return field.Fail(err.Error())
+	}
+	return nil
 }
 
 type dnsZone struct{}

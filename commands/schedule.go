@@ -10,5 +10,5 @@ import (
 
 func Schedule(ctx context.Context, s *schedule.Schedule) {
 	s.Job(jobs.CheckBlocklists{}).EveryThirtyMinutes()
-	s.Job(jobs.CheckZoneHealth{}).Hourly()
+	s.Job(jobs.CheckZoneHealth{}).Hourly().WithoutOverlapping()
 }

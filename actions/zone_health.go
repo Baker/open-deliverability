@@ -13,14 +13,7 @@ import (
 	"app/dnsbl"
 	"app/dnsbl/resolvers"
 	"app/models"
-	"app/services"
 )
-
-// QueryList runs the same DNSBL lookup the monitor sweep uses for one list.
-func QueryList(ctx context.Context, list models.Blocklist, target string) dnsbl.Result {
-	resolver := services.From(ctx).DNS
-	return dnsbl.Query(ctx, resolver, list.Kind, list.Zone, queryZoneText(list.QueryZone), target)
-}
 
 func SkipsZoneHealth(list models.Blocklist) bool {
 	if !list.Enabled {
@@ -30,6 +23,15 @@ func SkipsZoneHealth(list models.Blocklist) bool {
 		return true
 	}
 	return false
+}
+
+// ClassifyZoneHealthProbes maps positive and negative lookup results to zone-health status.
+func ClassifyZoneHealthProbes(zone string, positive, negative dnsbl.Result) (status string, reason *string) {
+	if positive.Status == dnsbl.Listed && negative.Status == dnsbl.Listed {
+		value := models.ZoneHealthReasonWildcard
+		return models.ZoneHealthUnhealthy, &value
+	}
+	return ClassifyZoneHealth(zone, positive)
 }
 
 // ClassifyZoneHealth maps a lookup result to zone-health status and reason.
@@ -86,8 +88,9 @@ func CheckZoneHealth(ctx context.Context) error {
 		if target == "" {
 			target = catalog.DefaultTestTarget(list.Zone, list.Kind)
 		}
-		outcome := QueryList(ctx, list, target)
-		status, reason := ClassifyZoneHealth(list.Zone, outcome)
+		positive := QueryList(ctx, list, target)
+		negative := QueryList(ctx, list, catalog.NegativeTestTarget(list.Zone, list.Kind))
+		status, reason := ClassifyZoneHealthProbes(list.Zone, positive, negative)
 		values := db.Values{
 			"zone_health_status":    status,
 			"zone_health_reason":    reason,

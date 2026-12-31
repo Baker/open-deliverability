@@ -38,8 +38,11 @@ func (*BlocklistsZoneHealthDemo) Run(ctx context.Context, c *console.Console) er
 	timeout := models.ZoneHealthReasonTimeout
 	errReason := models.ZoneHealthReasonError
 	policy := models.ZoneHealthReasonPolicy
+	wildcard := models.ZoneHealthReasonWildcard
 	scenarios := []row{
 		{zone: "zen.spamhaus.org", kind: "ipv4", status: models.ZoneHealthHealthy},
+		{zone: "zen.spamhaus.org", kind: "ipv6", status: models.ZoneHealthHealthy},
+		{zone: "dnsbl.dronebl.org", kind: "ipv4", status: models.ZoneHealthUnhealthy, reason: &wildcard},
 		{zone: "bl.spamcop.net", kind: "ipv4", status: models.ZoneHealthUnhealthy, reason: &clean},
 		{zone: "b.barracudacentral.org", kind: "ipv4", status: models.ZoneHealthUnhealthy, reason: &timeout},
 		{zone: "psbl.surriel.com", kind: "ipv4", status: models.ZoneHealthUnhealthy, reason: &errReason},

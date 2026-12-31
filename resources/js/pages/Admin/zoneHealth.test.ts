@@ -40,12 +40,16 @@ describe('zone health copy', () => {
         expect(unhealthyDetail('timeout')).toBe('test lookup timed out');
         expect(unhealthyDetail('error')).toBe('test lookup errored');
         expect(unhealthyDetail('policy')).toBe('test lookup was refused');
+        expect(unhealthyDetail('wildcard')).toBe('answers listed for everything');
     });
 
     it('explains unhealthy zones to operators', () => {
         expect(zoneHealthHelp({ ...base, zone_health_status: 'healthy' })).toBeNull();
         expect(zoneHealthHelp({ ...base, zone_health_status: 'unhealthy', zone_health_reason: 'timeout' })).toMatch(
             /monitor results show list trouble/,
+        );
+        expect(zoneHealthHelp({ ...base, zone_health_status: 'unhealthy', zone_health_reason: 'wildcard' })).toMatch(
+            /listing every probe/,
         );
     });
 });

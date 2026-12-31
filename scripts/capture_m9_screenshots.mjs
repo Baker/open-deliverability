@@ -78,6 +78,8 @@ async function main() {
     const afterURL = process.env.M9_AFTER_URL ?? 'http://127.0.0.1:8002';
 
     const rowShots = [
+        { fileName: 'healthy-zen-ipv6', rowLabel: 'Spamhaus ZEN IPv6', query: 'Spamhaus ZEN IPv6' },
+        { fileName: 'unhealthy-wildcard-dronebl', rowLabel: 'DroneBL', query: 'DroneBL' },
         { fileName: 'healthy-zen', rowLabel: 'Spamhaus ZEN', query: 'Spamhaus ZEN' },
         { fileName: 'unhealthy-clean-spamcop', rowLabel: 'SpamCop', query: 'SpamCop' },
         { fileName: 'unhealthy-timeout-barracuda', rowLabel: 'Barracuda', query: 'Barracuda' },

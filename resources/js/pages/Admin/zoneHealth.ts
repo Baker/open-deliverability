@@ -41,6 +41,8 @@ export function unhealthyDetail(reason?: string): string {
             return 'test lookup errored';
         case 'policy':
             return 'test lookup was refused';
+        case 'wildcard':
+            return 'answers listed for everything';
         default:
             return 'test entry did not come back listed';
     }
@@ -49,6 +51,9 @@ export function unhealthyDetail(reason?: string): string {
 export function zoneHealthHelp(list: ZoneHealthList): string | null {
     if (list.zone_health_status !== 'unhealthy' || list.zone_health_skipped) {
         return null;
+    }
+    if (list.zone_health_reason === 'wildcard') {
+        return 'This zone is listing every probe, including addresses that should stay clean. Treat its hit as unreliable until the operator fixes the list.';
     }
     return 'This list’s monitor results show list trouble, not a clean IP or domain. Check the API key or query access, try another resolver, or turn the list off until the operator fixes the zone.';
 }

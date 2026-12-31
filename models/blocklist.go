@@ -13,10 +13,11 @@ const (
 )
 
 const (
-	ZoneHealthReasonClean   = "clean"
-	ZoneHealthReasonTimeout = "timeout"
-	ZoneHealthReasonError   = "error"
-	ZoneHealthReasonPolicy  = "policy"
+	ZoneHealthReasonClean    = "clean"
+	ZoneHealthReasonTimeout  = "timeout"
+	ZoneHealthReasonError    = "error"
+	ZoneHealthReasonPolicy   = "policy"
+	ZoneHealthReasonWildcard = "wildcard"
 )
 
 type Blocklist struct {
