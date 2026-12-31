@@ -13,95 +13,145 @@ import (
 )
 
 // SyncListingEvents writes listed and delisted events for the blocklists that
-// were just checked. It replays listing history, prunes stale delists, and
-// inserts any missing events; duplicates are ignored at the database.
-func SyncListingEvents(ctx context.Context, targetType string, targetID int64, blocklistIDs []int64) error {
-	if len(blocklistIDs) == 0 {
+// were just checked. newChecks maps each blocklist ID to the check row created
+// on this sync. Source is decided from whether that new check confirmed the
+// transition, not from time gaps between checks.
+func SyncListingEvents(ctx context.Context, targetType string, targetID int64, newChecks map[int64]int64) error {
+	if len(newChecks) == 0 {
 		return nil
 	}
 	detectedAt := date.Now(ctx)
-	for _, blocklistID := range blocklistIDs {
-		if err := syncBlocklistEvents(ctx, targetType, targetID, blocklistID, detectedAt); err != nil {
+	for blocklistID, newCheckID := range newChecks {
+		if err := syncBlocklistEvents(ctx, targetType, targetID, blocklistID, newCheckID, detectedAt); err != nil {
 			return err
 		}
 	}
 	return nil
 }
 
-func syncBlocklistEvents(ctx context.Context, targetType string, targetID, blocklistID int64, detectedAt time.Time) error {
-	checks, err := model.Query[models.BlocklistCheck]().
-		With("blocklist").
-		WhereEq("target_type", targetType).
-		WhereEq("target_id", targetID).
-		WhereEq("blocklist_id", blocklistID).
-		Oldest("checked_at").
-		OrderBy("id").
-		Get(ctx)
-	if err != nil {
-		return err
-	}
-	checks = enabledChecks(checks)
-
-	priorCount, err := model.Query[models.ListingEvent]().
-		WhereEq("target_type", targetType).
-		WhereEq("target_id", targetID).
-		WhereEq("blocklist_id", blocklistID).
-		Count(ctx)
-	if err != nil {
-		return err
-	}
-
-	open, closed := listingSpans(checks)
-	if err := pruneStaleDelisted(ctx, targetType, targetID, blocklistID, closed); err != nil {
-		return err
-	}
-
-	for _, listing := range open {
-		source := listingEventSource(priorCount, models.ListingEventListed, listing.StartedAt, detectedAt, isInitialListedObservation(checks, listing.StartedAt))
-		if err := insertListingEvent(ctx, targetType, targetID, blocklistID, models.ListingEventListed, source, listing.StartedAt, detectedAt); err != nil {
+func syncBlocklistEvents(ctx context.Context, targetType string, targetID, blocklistID, newCheckID int64, detectedAt time.Time) error {
+	return db.Transaction(ctx, func(ctx context.Context) error {
+		checks, err := model.Query[models.BlocklistCheck]().
+			With("blocklist").
+			WhereEq("target_type", targetType).
+			WhereEq("target_id", targetID).
+			WhereEq("blocklist_id", blocklistID).
+			Oldest("checked_at").
+			OrderBy("id").
+			Get(ctx)
+		if err != nil {
 			return err
 		}
-	}
-	for _, listing := range closed {
-		source := listingEventSource(priorCount, models.ListingEventListed, listing.StartedAt, detectedAt, false)
-		if err := insertListingEvent(ctx, targetType, targetID, blocklistID, models.ListingEventListed, source, listing.StartedAt, detectedAt); err != nil {
+		checks = enabledChecks(checks)
+		before := checksWithoutID(checks, newCheckID)
+
+		openFull, closedFull := listingSpans(checks)
+		openBefore, closedBefore := listingSpans(before)
+		if err := pruneStaleDelisted(ctx, targetType, targetID, blocklistID, closedFull); err != nil {
 			return err
 		}
-		if listing.EndedAt != nil {
-			source := listingEventSource(priorCount, models.ListingEventDelisted, *listing.EndedAt, detectedAt, false)
-			if err := insertListingEvent(ctx, targetType, targetID, blocklistID, models.ListingEventDelisted, source, *listing.EndedAt, detectedAt); err != nil {
+
+		beforeStarts := spanStartKeys(openBefore, closedBefore)
+		fullStarts := spanStartKeys(openFull, closedFull)
+
+		for _, listing := range openFull {
+			source := listedEventSource(checks, newCheckID, listing.StartedAt, beforeStarts, fullStarts)
+			if err := insertListingEvent(ctx, targetType, targetID, blocklistID, models.ListingEventListed, source, listing.StartedAt, detectedAt); err != nil {
 				return err
 			}
 		}
+		for _, listing := range closedFull {
+			source := listedEventSource(checks, newCheckID, listing.StartedAt, beforeStarts, fullStarts)
+			if err := insertListingEvent(ctx, targetType, targetID, blocklistID, models.ListingEventListed, source, listing.StartedAt, detectedAt); err != nil {
+				return err
+			}
+			if listing.EndedAt != nil {
+				source := delistedEventSource(*listing.EndedAt, closedBefore, closedFull)
+				if err := insertListingEvent(ctx, targetType, targetID, blocklistID, models.ListingEventDelisted, source, *listing.EndedAt, detectedAt); err != nil {
+					return err
+				}
+			}
+		}
+		return nil
+	})
+}
+
+func checksWithoutID(checks []models.BlocklistCheck, id int64) []models.BlocklistCheck {
+	if id == 0 {
+		return checks
+	}
+	out := make([]models.BlocklistCheck, 0, len(checks))
+	for _, check := range checks {
+		if check.ID != id {
+			out = append(out, check)
+		}
+	}
+	return out
+}
+
+func occurredAtKey(t time.Time) int64 {
+	return t.UTC().UnixNano()
+}
+
+func spanStartKeys(open map[int64]*Listing, closed []Listing) map[int64]struct{} {
+	out := make(map[int64]struct{})
+	for _, listing := range open {
+		out[occurredAtKey(listing.StartedAt)] = struct{}{}
+	}
+	for _, listing := range closed {
+		out[occurredAtKey(listing.StartedAt)] = struct{}{}
+	}
+	return out
+}
+
+func hasStartAt(keys map[int64]struct{}, startedAt time.Time) bool {
+	_, ok := keys[occurredAtKey(startedAt)]
+	return ok
+}
+
+func firstSuccessfulCheck(checks []models.BlocklistCheck) *models.BlocklistCheck {
+	for i := range checks {
+		if checks[i].Status != dnsbl.Error {
+			return &checks[i]
+		}
 	}
 	return nil
 }
 
-func isInitialListedObservation(checks []models.BlocklistCheck, startedAt time.Time) bool {
-	if len(checks) != 1 {
-		return false
+func listedEventSource(checks []models.BlocklistCheck, newCheckID int64, startedAt time.Time, beforeStarts, fullStarts map[int64]struct{}) string {
+	if first := firstSuccessfulCheck(checks); first != nil &&
+		first.ID == newCheckID &&
+		first.Status == dnsbl.Listed &&
+		startedAt.Equal(first.CheckedAt) {
+		return models.ListingEventSourceInitial
 	}
-	return checks[0].Status == dnsbl.Listed && startedAt.Equal(checks[0].CheckedAt)
+	if hasStartAt(fullStarts, startedAt) && !hasStartAt(beforeStarts, startedAt) {
+		return models.ListingEventSourceLive
+	}
+	return models.ListingEventSourceBackfill
 }
 
-func listingEventSource(priorCount int, kind string, occurredAt, detectedAt time.Time, initialListed bool) string {
-	if priorCount == 0 {
-		if kind == models.ListingEventListed && initialListed {
-			return models.ListingEventSourceInitial
+func delistedEventSource(endedAt time.Time, closedBefore, closedFull []Listing) string {
+	if delistClosedAt(closedFull, endedAt) && !delistClosedAt(closedBefore, endedAt) {
+		return models.ListingEventSourceLive
+	}
+	return models.ListingEventSourceBackfill
+}
+
+func delistClosedAt(closed []Listing, endedAt time.Time) bool {
+	for _, listing := range closed {
+		if listing.EndedAt != nil && listing.EndedAt.Equal(endedAt) {
+			return true
 		}
-		return models.ListingEventSourceBackfill
 	}
-	if occurredAt.Before(detectedAt.Add(-sweepGap)) {
-		return models.ListingEventSourceBackfill
-	}
-	return models.ListingEventSourceLive
+	return false
 }
 
 func pruneStaleDelisted(ctx context.Context, targetType string, targetID, blocklistID int64, closed []Listing) error {
-	valid := make(map[time.Time]struct{})
+	valid := make(map[int64]struct{})
 	for _, listing := range closed {
 		if listing.EndedAt != nil {
-			valid[*listing.EndedAt] = struct{}{}
+			valid[occurredAtKey(*listing.EndedAt)] = struct{}{}
 		}
 	}
 	rows, err := model.Query[models.ListingEvent]().
@@ -114,7 +164,7 @@ func pruneStaleDelisted(ctx context.Context, targetType string, targetID, blockl
 		return err
 	}
 	for _, row := range rows {
-		if _, ok := valid[row.OccurredAt]; ok {
+		if _, ok := valid[occurredAtKey(row.OccurredAt)]; ok {
 			continue
 		}
 		if err := model.Delete(ctx, &row); err != nil {
