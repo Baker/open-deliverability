@@ -709,6 +709,7 @@ describe('pages render their main states', () => {
                     spf: { result: 'pass', domain: 'b.c', authenticated: true, aligned: 'aligned' },
                     dkim: [],
                 }}
+                link_hosts={{ recorded: false }}
             />,
         );
         expect(show).toContain('SPF and DKIM alignment with From');

@@ -34,19 +34,20 @@ type SeedAddress struct {
 }
 
 type SeedTest struct {
-	ID                    int64                        `json:"id"`
-	TeamID                int64                        `json:"team_id"`
-	SeedAddressID         int64                        `json:"seed_address_id"`
-	MessageID             string                       `json:"message_id"`
-	FromAddress           string                       `json:"from_address"`
-	Subject               string                       `json:"subject"`
-	ReceivedAt            time.Time                    `json:"received_at"`
-	Headers               db.JSON[map[string][]string] `json:"headers"`
-	AuthenticationResults db.JSON[map[string]any]      `json:"authentication_results"`
-	TextPreview           *string                      `json:"text_preview"`
-	Status                string                       `json:"status"`
-	CreatedAt             time.Time                    `json:"created_at"`
-	UpdatedAt             time.Time                    `json:"updated_at"`
+	ID                    int64                         `json:"id"`
+	TeamID                int64                         `json:"team_id"`
+	SeedAddressID         int64                         `json:"seed_address_id"`
+	MessageID             string                        `json:"message_id"`
+	FromAddress           string                        `json:"from_address"`
+	Subject               string                        `json:"subject"`
+	ReceivedAt            time.Time                     `json:"received_at"`
+	Headers               db.JSON[map[string][]string]  `json:"headers"`
+	AuthenticationResults db.JSON[map[string]any]       `json:"authentication_results"`
+	TextPreview           *string                       `json:"text_preview"`
+	Diagnostics           *db.JSON[SeedTestDiagnostics] `json:"diagnostics"`
+	Status                string                        `json:"status"`
+	CreatedAt             time.Time                     `json:"created_at"`
+	UpdatedAt             time.Time                     `json:"updated_at"`
 
 	Team            *Team           `json:"team,omitzero" model:"belongs_to"`
 	SeedAddress     *SeedAddress    `json:"seed_address,omitzero" model:"belongs_to"`
@@ -75,6 +76,27 @@ type SeedPlacement struct {
 
 	SeedTest  *SeedTest  `json:"seed_test,omitzero" model:"belongs_to"`
 	SeedInbox *SeedInbox `json:"seed_inbox,omitzero" model:"belongs_to"`
+}
+
+// SeedTestDiagnostics is a versioned JSON document on seed_tests.diagnostics so later
+// diagnostics (link blocklists, sending IP, etc.) can add keys without new migrations.
+type SeedTestDiagnostics struct {
+	Version   int            `json:"version"`
+	LinkHosts *SeedLinkHosts `json:"link_hosts,omitempty"`
+}
+
+// SeedLinkHosts lists normalized link hosts derived at ingest from text and HTML bodies.
+type SeedLinkHosts struct {
+	Hosts   []SeedLinkHost `json:"hosts"`
+	Omitted int            `json:"omitted,omitempty"`
+}
+
+// SeedLinkHost is one deduplicated hostname or public IP seen in message bodies.
+type SeedLinkHost struct {
+	Host          string `json:"host"`
+	Count         int    `json:"count"`
+	IsIP          bool   `json:"is_ip"`
+	SameOrgAsFrom bool   `json:"same_org_as_from"`
 }
 
 // PlacementStatuses are the folder outcomes shown on seed test pages.

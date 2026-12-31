@@ -25,6 +25,7 @@ type InboundMessage struct {
 	Headers               map[string][]string
 	AuthenticationResults map[string]any
 	TextBody              string
+	HTMLBody              string
 }
 
 type PollOutcome int
@@ -74,6 +75,7 @@ func OpenSeedTest(ctx context.Context, message InboundMessage) (models.SeedTest,
 		auth = map[string]any{}
 	}
 	preview := previewText(message.TextBody)
+	diagnostics := db.NewJSON(BuildSeedDiagnostics(message.From, message.TextBody, message.HTMLBody))
 
 	test := models.SeedTest{
 		TeamID:                address.TeamID,
@@ -85,6 +87,7 @@ func OpenSeedTest(ctx context.Context, message InboundMessage) (models.SeedTest,
 		Headers:               db.NewJSON(headers),
 		AuthenticationResults: db.NewJSON(auth),
 		TextPreview:           preview,
+		Diagnostics:           &diagnostics,
 		Status:                "open",
 	}
 	placements, err := db.TransactionValue(ctx, func(ctx context.Context) ([]models.SeedPlacement, error) {

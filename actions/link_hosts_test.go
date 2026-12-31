@@ -1,0 +1,127 @@
+package actions
+
+import (
+	"encoding/json"
+	"strconv"
+	"strings"
+	"testing"
+)
+
+func TestLinkHostHTMLOnlyLowercasesHost(t *testing.T) {
+	t.Parallel()
+	html := `<html><body><a href="https://Track.Example.com/x?token=secret">x</a></body></html>`
+	got := ExtractSeedLinkHosts("ada@news.example.com", "", html)
+	if len(got.Hosts) != 1 || got.Hosts[0].Host != "track.example.com" {
+		t.Fatalf("got %#v, want track.example.com", got.Hosts)
+	}
+}
+
+func TestLinkHostTextBeyondPreviewWindow(t *testing.T) {
+	t.Parallel()
+	padding := strings.Repeat("x", 2100)
+	text := padding + " https://late.example.com/path "
+	got := ExtractSeedLinkHosts("ada@example.com", text, "")
+	if len(got.Hosts) != 1 || got.Hosts[0].Host != "late.example.com" {
+		t.Fatalf("got %#v, want late.example.com", got.Hosts)
+	}
+}
+
+func TestLinkHostDedupPortsUserinfoTrailingDotsIDN(t *testing.T) {
+	t.Parallel()
+	text := strings.Join([]string{
+		"https://user:secret@HOST.EXAMPLE.COM.:8443/a",
+		"https://host.example.com/b",
+		"https://www.münchen.de/c",
+	}, " ")
+	got := ExtractSeedLinkHosts("ada@example.com", text, "")
+	if len(got.Hosts) != 2 {
+		t.Fatalf("hosts %#v", got.Hosts)
+	}
+	if got.Hosts[0].Host != "host.example.com" || got.Hosts[0].Count != 2 {
+		t.Fatalf("host.example.com count: %#v", got.Hosts[0])
+	}
+	if got.Hosts[1].Host != "www.xn--mnchen-3ya.de" {
+		t.Fatalf("idn punycode: %q", got.Hosts[1].Host)
+	}
+}
+
+func TestLinkHostExclusions(t *testing.T) {
+	t.Parallel()
+	html := `<a href="mailto:a@b.com">m</a>
+<a href="javascript:alert(1)">j</a>
+<a href="data:text/plain,x">d</a>
+<a href="tel:+1">t</a>
+<a href="/relative">r</a>
+<a href="https://localhost/x">l</a>
+<a href="https://127.0.0.1/x">loop</a>
+<a href="https://10.0.0.1/x">priv</a>
+<a href="https://169.254.1.1/x">linklocal</a>
+<a href="https://[::1]/x">v6loop</a>
+<a href="https://[fe80::1]/x">v6link</a>`
+	got := ExtractSeedLinkHosts("ada@example.com", "", html)
+	if len(got.Hosts) != 0 {
+		t.Fatalf("expected no hosts, got %#v", got.Hosts)
+	}
+}
+
+func TestLinkHostPublicIPStoredWithFlag(t *testing.T) {
+	t.Parallel()
+	got := ExtractSeedLinkHosts("ada@example.com", "https://8.8.8.8/dns", "")
+	if len(got.Hosts) != 1 || !got.Hosts[0].IsIP || got.Hosts[0].Host != "8.8.8.8" {
+		t.Fatalf("got %#v", got.Hosts)
+	}
+	if got.Hosts[0].SameOrgAsFrom {
+		t.Fatal("IP should not be marked same org")
+	}
+}
+
+func TestLinkHostOrgLabelingInformational(t *testing.T) {
+	t.Parallel()
+	html := `<a href="https://news.example.co.uk/a">same</a><a href="https://cdn.other.com/b">other</a>`
+	got := ExtractSeedLinkHosts("ada@mail.example.co.uk", "", html)
+	if len(got.Hosts) != 2 {
+		t.Fatalf("hosts %#v", got.Hosts)
+	}
+	if !got.Hosts[0].SameOrgAsFrom || got.Hosts[1].SameOrgAsFrom {
+		t.Fatalf("same/other flags: %#v", got.Hosts)
+	}
+}
+
+func TestLinkHostCapFiftyWithOmitted(t *testing.T) {
+	t.Parallel()
+	var parts []string
+	for i := range 51 {
+		parts = append(parts, "https://host"+strconv.Itoa(i)+".example.com/")
+	}
+	got := ExtractSeedLinkHosts("ada@example.com", strings.Join(parts, " "), "")
+	if len(got.Hosts) != 50 || got.Omitted != 1 {
+		t.Fatalf("cap: len=%d omitted=%d", len(got.Hosts), got.Omitted)
+	}
+}
+
+func TestDiagnosticsJSONNeverStoresPathsOrQueries(t *testing.T) {
+	t.Parallel()
+	html := `<a href="https://track.example.com/dir/file?q=1#frag">x</a>`
+	diag := BuildSeedDiagnostics("ada@example.com", "https://text.example.com/a?b=2", html)
+	raw, err := json.Marshal(diag)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := string(raw)
+	for _, forbidden := range []string{"token", "?", "query", "/dir", "file", "html", "<a", "https://", "http://"} {
+		if strings.Contains(s, forbidden) {
+			t.Fatalf("stored JSON contains %q: %s", forbidden, s)
+		}
+	}
+}
+
+func TestPresentSeedLinkHostsStates(t *testing.T) {
+	t.Parallel()
+	if got := PresentSeedLinkHosts(nil); got["recorded"] != false {
+		t.Fatalf("nil: %#v", got)
+	}
+	empty := BuildSeedDiagnostics("a@b.com", "no urls", "")
+	if got := PresentSeedLinkHosts(&empty); got["recorded"] != true || len(got["hosts"].([]map[string]any)) != 0 {
+		t.Fatalf("empty: %#v", got)
+	}
+}
