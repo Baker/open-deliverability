@@ -262,6 +262,55 @@ func TestIPReverseDNSTruncatedPTRNames(t *testing.T) {
 		AssertProp("reverse_dns.detail", "only the first 10 PTR names were checked")
 }
 
+func TestIPReverseDNSUpdatesExistingRow(t *testing.T) {
+	client := tests.New(t)
+	_, team := member(client, false)
+	ip := models.MonitoredIP{TeamID: team.ID, Kind: "ipv4", Address: "203.0.113.9", LastStatus: "unknown"}
+	if err := model.Create(client.Context(), &ip); err != nil {
+		t.Fatal(err)
+	}
+	stub := &recordDNSStub{}
+	useRecordNetDNS(t, client, stub)
+	stub.set(ptrZone("203.0.113.9"), dns.TypePTR, dnsReply{rcode: dns.RcodeNameError})
+
+	client.Attempt(jobs.CheckIPReverseDNS{MonitoredIPID: &ip.ID}).AssertSucceeded()
+	first, err := model.Query[models.IPReverseDNS]().WhereEq("monitored_ip_id", ip.ID).First(client.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	ptrHost := "mail2.example.com."
+	stub.set(ptrZone("203.0.113.9"), dns.TypePTR, dnsReply{
+		rcode: dns.RcodeSuccess,
+		answers: []dns.RR{&dns.PTR{
+			Hdr: dns.RR_Header{Name: ptrZone("203.0.113.9"), Rrtype: dns.TypePTR, Class: dns.ClassINET, Ttl: 60},
+			Ptr: ptrHost,
+		}},
+	})
+	stub.set(dns.Fqdn(ptrHost), dns.TypeA, dnsReply{
+		rcode: dns.RcodeSuccess,
+		answers: []dns.RR{&dns.A{
+			Hdr: dns.RR_Header{Name: dns.Fqdn(ptrHost), Rrtype: dns.TypeA, Class: dns.ClassINET, Ttl: 60},
+			A:   net.IPv4(203, 0, 113, 9).To4(),
+		}},
+	})
+
+	client.Attempt(jobs.CheckIPReverseDNS{MonitoredIPID: &ip.ID}).AssertSucceeded()
+	second, err := model.Query[models.IPReverseDNS]().WhereEq("monitored_ip_id", ip.ID).First(client.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if second.ID != first.ID {
+		t.Fatalf("expected update, got new row id %d vs %d", second.ID, first.ID)
+	}
+	if !second.CheckedAt.After(first.CheckedAt) {
+		t.Fatalf("checked_at did not advance: %v -> %v", first.CheckedAt, second.CheckedAt)
+	}
+	if second.Result.V.Status != "forward_confirmed" {
+		t.Fatalf("status = %q", second.Result.V.Status)
+	}
+}
+
 func TestIPReverseDNSSweepAndCheckNow(t *testing.T) {
 	client := tests.New(t)
 	user, team := member(client, false)
