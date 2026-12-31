@@ -121,6 +121,7 @@ func TestListingAlertErrorThenCleanCheckCountsAsClear(t *testing.T) {
 	now := date.Now(client.Context())
 	insertBlocklistCheck(t, client, ip, zen, dnsbl.Error, now.Add(20*time.Minute))
 	insertBlocklistCheck(t, client, ip, zen, dnsbl.Clean, now.Add(40*time.Minute))
+	insertBlocklistCheck(t, client, ip, zen, dnsbl.Clean, now.Add(55*time.Minute))
 
 	delist := models.ListingEvent{
 		TargetType:  ip.MorphName(),

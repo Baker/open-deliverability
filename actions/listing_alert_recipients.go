@@ -3,6 +3,7 @@ package actions
 import (
 	"context"
 	"fmt"
+	"log/slog"
 	"time"
 
 	"go.laravel.com/db"
@@ -180,6 +181,14 @@ func bumpListingAlertRecipientAttempt(ctx context.Context, eventID, userID int64
 			}
 			return err
 		}
+		if row.Attempts >= listingAlertMaxRecipientDeliveryAttempts {
+			slog.WarnContext(ctx, "Listing alert recipient delivery abandoned.",
+				"listing_event_id", eventID,
+				"user_id", userID,
+				"attempts", row.Attempts,
+				"last_error", msg,
+			)
+		}
 		return nil
 	}
 	if existing.SentAt != nil {
@@ -187,7 +196,18 @@ func bumpListingAlertRecipientAttempt(ctx context.Context, eventID, userID int64
 	}
 	existing.Attempts++
 	existing.LastError = &msg
-	return model.Save(ctx, &existing)
+	if err := model.Save(ctx, &existing); err != nil {
+		return err
+	}
+	if existing.Attempts >= listingAlertMaxRecipientDeliveryAttempts {
+		slog.WarnContext(ctx, "Listing alert recipient delivery abandoned.",
+			"listing_event_id", eventID,
+			"user_id", userID,
+			"attempts", existing.Attempts,
+			"last_error", msg,
+		)
+	}
+	return nil
 }
 
 func filterListingEventsByID(events []models.ListingEvent, ids map[int64]struct{}) []models.ListingEvent {

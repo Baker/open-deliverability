@@ -96,7 +96,34 @@ func currentListStateView(ctx context.Context, key listingEventKey) (listStateVi
 			return listStateView{}, err
 		}
 	}
-	return listStateView{state: blocklistCheckListState(check.Status), latestCheckFailed: latestFailed}, nil
+	state := blocklistCheckListState(check.Status)
+	if state == models.ListingAlertStateClear {
+		open, err := openListingSpan(ctx, key)
+		if err != nil {
+			return listStateView{}, err
+		}
+		if open {
+			state = models.ListingAlertStateListed
+		}
+	}
+	return listStateView{state: state, latestCheckFailed: latestFailed}, nil
+}
+
+func openListingSpan(ctx context.Context, key listingEventKey) (bool, error) {
+	checks, err := model.Query[models.BlocklistCheck]().
+		WhereEq("target_type", key.targetType).
+		WhereEq("target_id", key.targetID).
+		WhereEq("blocklist_id", key.blocklistID).
+		With("blocklist").
+		Oldest("checked_at").
+		OrderBy("id").
+		Get(ctx)
+	if err != nil {
+		return false, err
+	}
+	open, _ := listingSpans(checks)
+	_, ok := open[key.blocklistID]
+	return ok, nil
 }
 
 func listingOpenListState(ctx context.Context, key listingEventKey) (string, error) {
