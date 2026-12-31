@@ -22,6 +22,12 @@ func TestSeedSendingOverrideFCrDNSDetailTranslated(t *testing.T) {
 	}
 }
 
+func TestSeedSendingIsIPv4TranslatedRejectsMappedIPv4(t *testing.T) {
+	if seedSendingIsIPv4Translated(netip.MustParseAddr("::ffff:93.184.216.1")) {
+		t.Fatal("IPv4-mapped addresses are not translated form")
+	}
+}
+
 func TestSeedSendingOverrideFCrDNSDetailIgnoresOtherReserved(t *testing.T) {
 	result := models.IPReverseDNSResult{
 		Address:  "100::64",
