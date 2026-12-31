@@ -10,16 +10,22 @@ import (
 )
 
 func scopeSelectionIDs(ctx context.Context, teamID int64) (groupIDs, ipIDs, domainIDs []int64, err error) {
-	groupIDs, err = db.Table("listing_alert_scope_groups").WhereEq("team_id", teamID).Pluck[int64](ctx, "group_id")
+	groupIDs, err = scopeTeamInt64Column(ctx, "listing_alert_scope_groups", "group_id", teamID)
 	if err != nil {
 		return nil, nil, nil, err
 	}
-	ipIDs, err = db.Table("listing_alert_scope_monitored_ips").WhereEq("team_id", teamID).Pluck[int64](ctx, "monitored_ip_id")
+	ipIDs, err = scopeTeamInt64Column(ctx, "listing_alert_scope_monitored_ips", "monitored_ip_id", teamID)
 	if err != nil {
 		return nil, nil, nil, err
 	}
-	domainIDs, err = db.Table("listing_alert_scope_monitored_domains").WhereEq("team_id", teamID).Pluck[int64](ctx, "monitored_domain_id")
+	domainIDs, err = scopeTeamInt64Column(ctx, "listing_alert_scope_monitored_domains", "monitored_domain_id", teamID)
 	return groupIDs, ipIDs, domainIDs, err
+}
+
+func scopeTeamInt64Column(ctx context.Context, table, column string, teamID int64) ([]int64, error) {
+	var ids []int64
+	err := db.Table(table).WhereEq("team_id", teamID).Select(column).GetInto(ctx, &ids)
+	return ids, err
 }
 
 func syncScopeSelections(ctx context.Context, teamID int64, groupIDs, ipIDs, domainIDs []int64) error {

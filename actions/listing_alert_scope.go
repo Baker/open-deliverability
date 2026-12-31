@@ -38,9 +38,7 @@ func loadListingAlertScope(ctx context.Context, team models.Team) (listingAlertS
 		return scope, nil
 	}
 
-	scopeRows, err := db.Table("listing_alert_scope_monitored_ips").
-		WhereEq("team_id", team.ID).
-		Pluck[int64](ctx, "monitored_ip_id")
+	scopeRows, err := scopeTeamInt64Column(ctx, "listing_alert_scope_monitored_ips", "monitored_ip_id", team.ID)
 	if err != nil {
 		return listingAlertScope{}, err
 	}
@@ -48,9 +46,7 @@ func loadListingAlertScope(ctx context.Context, team models.Team) (listingAlertS
 		scope.ipIDs[id] = struct{}{}
 	}
 
-	domainRows, err := db.Table("listing_alert_scope_monitored_domains").
-		WhereEq("team_id", team.ID).
-		Pluck[int64](ctx, "monitored_domain_id")
+	domainRows, err := scopeTeamInt64Column(ctx, "listing_alert_scope_monitored_domains", "monitored_domain_id", team.ID)
 	if err != nil {
 		return listingAlertScope{}, err
 	}
@@ -58,9 +54,7 @@ func loadListingAlertScope(ctx context.Context, team models.Team) (listingAlertS
 		scope.domainIDs[id] = struct{}{}
 	}
 
-	groupIDs, err := db.Table("listing_alert_scope_groups").
-		WhereEq("team_id", team.ID).
-		Pluck[int64](ctx, "group_id")
+	groupIDs, err := scopeTeamInt64Column(ctx, "listing_alert_scope_groups", "group_id", team.ID)
 	if err != nil {
 		return listingAlertScope{}, err
 	}
@@ -68,9 +62,7 @@ func loadListingAlertScope(ctx context.Context, team models.Team) (listingAlertS
 		return scope, nil
 	}
 
-	ipPivot, err := db.Table("group_monitored_ip").
-		WhereIn("group_id", groupIDs).
-		Pluck[int64](ctx, "monitored_ip_id")
+	ipPivot, err := scopeInt64ColumnWhereIn(ctx, "group_monitored_ip", "monitored_ip_id", "group_id", groupIDs)
 	if err != nil {
 		return listingAlertScope{}, err
 	}
@@ -78,9 +70,7 @@ func loadListingAlertScope(ctx context.Context, team models.Team) (listingAlertS
 		scope.ipIDs[id] = struct{}{}
 	}
 
-	domainPivot, err := db.Table("group_monitored_domain").
-		WhereIn("group_id", groupIDs).
-		Pluck[int64](ctx, "monitored_domain_id")
+	domainPivot, err := scopeInt64ColumnWhereIn(ctx, "group_monitored_domain", "monitored_domain_id", "group_id", groupIDs)
 	if err != nil {
 		return listingAlertScope{}, err
 	}
@@ -89,6 +79,18 @@ func loadListingAlertScope(ctx context.Context, team models.Team) (listingAlertS
 	}
 
 	return scope, nil
+}
+
+func scopeTeamInt64Column(ctx context.Context, table, column string, teamID int64) ([]int64, error) {
+	var ids []int64
+	err := db.Table(table).WhereEq("team_id", teamID).Select(column).GetInto(ctx, &ids)
+	return ids, err
+}
+
+func scopeInt64ColumnWhereIn(ctx context.Context, table, column, inColumn string, inValues []int64) ([]int64, error) {
+	var ids []int64
+	err := db.Table(table).WhereIn(inColumn, inValues).Select(column).GetInto(ctx, &ids)
+	return ids, err
 }
 
 func partitionListingEventsByScope(scope listingAlertScope, events []models.ListingEvent) (inScope []models.ListingEvent, outOfScope []models.ListingEvent) {
