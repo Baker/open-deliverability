@@ -17,7 +17,7 @@ func TestM4ScreenshotSeedRowsRenderView(t *testing.T) {
 		t.Fatal(err)
 	}
 	type scene struct {
-		File string `json:"file"`
+		File string          `json:"file"`
 		Row  json.RawMessage `json:"row"`
 	}
 	var scenes []scene
