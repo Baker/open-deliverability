@@ -8,7 +8,9 @@ Domain monitors show a DNS health section with the latest MX and SPF checks: mai
 - `dns-mx-ok` shows MX hosts after a successful lookup.
 - `dns-spf-ok` shows a valid SPF record and optional include chain after a successful lookup.
 - `dns-spf-missing` shows no SPF TXT record.
-- `dns-spf-permerror` shows SPF permanent errors (multiple records, syntax, lookup limits, void lookups).
+- `dns-spf-unchecked` shows SPF not evaluated yet (legacy MX-only rows saved before SPF checks).
+- `dns-spf-permerror` shows SPF permanent errors (multiple records, syntax, lookup limits, void lookups, include loops, includes with no SPF, too many MX hostnames).
+- `dns-spf-macro` shows macro mechanisms as not evaluated without a sender IP.
 - `dns-spf-warnings` shows SPF warnings such as `+all`, `?all`, or missing `all`.
 - `dns-last-good` keeps the last successful SPF or MX snapshot when a lookup fails.
 - `dns-stale` labels results older than about 90 minutes as stale.
