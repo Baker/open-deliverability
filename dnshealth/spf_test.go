@@ -767,6 +767,16 @@ func TestCheckSPFIncludeNoSPFRecord(t *testing.T) {
 	if got.Status != models.SPFStatusPermError || got.Reason != models.SPFPermReasonIncludeNoSPF {
 		t.Fatalf("got = %+v", got)
 	}
+	if got.Chain == nil || got.Chain.LookupContribution != 1 || got.Chain.CumulativeLookups != 1 {
+		t.Fatalf("parent hop = %+v", got.Chain)
+	}
+	if len(got.Chain.Children) != 1 {
+		t.Fatalf("children = %d", len(got.Chain.Children))
+	}
+	errChild := got.Chain.Children[0]
+	if errChild.LookupContribution != 0 || errChild.CumulativeLookups != 0 {
+		t.Fatalf("error child should not duplicate include lookup: %+v", errChild)
+	}
 }
 
 func TestCheckSPFMXSixHostsFiveIncludesCountsSix(t *testing.T) {
@@ -805,6 +815,72 @@ func TestCheckSPFMXSixHostsFiveIncludesCountsSix(t *testing.T) {
 	got := CheckSPF(context.Background(), dnsbl.RecordNet{}, "mxinc.example")
 	if got.Status != models.SPFStatusOK || got.LookupCount != 6 {
 		t.Fatalf("status=%q lookups=%d want 6", got.Status, got.LookupCount)
+	}
+	if got.Chain == nil || got.Chain.LookupContribution != 6 || got.Chain.CumulativeLookups != 6 {
+		t.Fatalf("root hop = contrib %d cum %d", got.Chain.LookupContribution, got.Chain.CumulativeLookups)
+	}
+	for _, child := range got.Chain.Children {
+		if child.LookupContribution != 0 || child.CumulativeLookups != 0 {
+			t.Fatalf("include leaf %s should not repeat lookup stamps: %+v", child.Domain, child)
+		}
+	}
+}
+
+func stubSPFLinearIncludeChain(stub *recordDNSStub, apex string, depth int) {
+	zone := apex + "."
+	if depth == 0 {
+		stub.set(zone, dns.TypeTXT, spfTXT(zone, "v=spf1 -all"))
+		return
+	}
+	child := fmt.Sprintf("n%d.%s", depth, apex)
+	stub.set(zone, dns.TypeTXT, spfTXT(zone, "v=spf1 include:"+child+" -all"))
+	stubSPFLinearIncludeChain(stub, child, depth-1)
+}
+
+func spfChainLookupHops(root *models.DNSHealthSPFNode) []*models.DNSHealthSPFNode {
+	var out []*models.DNSHealthSPFNode
+	var walk func(*models.DNSHealthSPFNode)
+	walk = func(n *models.DNSHealthSPFNode) {
+		if n == nil {
+			return
+		}
+		if n.LookupContribution > 0 {
+			out = append(out, n)
+		}
+		for i := range n.Children {
+			walk(&n.Children[i])
+		}
+	}
+	walk(root)
+	return out
+}
+
+func TestCheckSPFLinearIncludeChainPerHopLookups(t *testing.T) {
+	stub := &recordDNSStub{}
+	server := startRecordDNSStub(t, stub)
+	t.Setenv("DNSBL_NAMESERVER", server)
+	leaf := "spf-eleven.example"
+	stubSPFLinearIncludeChain(stub, leaf, 11)
+
+	got := CheckSPF(context.Background(), dnsbl.RecordNet{}, leaf)
+	if got.Status != models.SPFStatusPermError || got.Reason != models.SPFPermReasonTooManyLookups {
+		t.Fatalf("got = %+v", got)
+	}
+	hops := spfChainLookupHops(got.Chain)
+	if len(hops) != 11 {
+		t.Fatalf("hop count = %d want 11", len(hops))
+	}
+	for i, hop := range hops {
+		wantCum := i + 1
+		if hop.LookupContribution != 1 || hop.CumulativeLookups != wantCum {
+			t.Fatalf("hop %d (%s): contrib=%d cum=%d want 1,%d", i, hop.Domain, hop.LookupContribution, hop.CumulativeLookups, wantCum)
+		}
+		if wantCum > spfMaxDNSLookups && !hop.ExceedsLookupLimit {
+			t.Fatalf("hop %d should flag over limit", i)
+		}
+	}
+	if !hops[10].ExceedsLookupLimit {
+		t.Fatal("11th hop should exceed lookup limit")
 	}
 }
 

@@ -96,9 +96,9 @@ const expects = {
     'spf-missing': ['No SPF record', 'Mail servers found'],
     'spf-multiple': ['More than one SPF record', 'Merge them into one'],
     'spf-syntax-error': ['SPF syntax error', 'notreal'],
-    'spf-too-many-lookups': ['needs', 'receivers may reject', 'total'],
+    'spf-too-many-lookups': ['needs', 'receivers may reject', 'over the limit'],
     'spf-void-lookups': ['3 void DNS lookup'],
-    'spf-include-no-spf': ['Included domain has no SPF', 'has no SPF record'],
+    'spf-include-no-spf': ['Included domain has no SPF', 'has no SPF record', 'nosp.example'],
     'spf-include-loop': ['include loop', 'includes itself'],
     'spf-macro': ['Not evaluated without a sender IP'],
     'spf-plus-all': ['Allows any sender (+all)', '+all lets any server'],
@@ -110,7 +110,12 @@ const expects = {
     'mx-invalid-mixed-null': ['null MX record is mixed'],
     'mx-invalid-null-priority': ['null MX must use priority 0'],
     'dns-unrecognized-status': ["This DNS check result isn't recognized"],
-    'before-parent': ['Mail servers found', 'mx.before.example.com', 'Not checked yet'],
+    'before-parent': ['Mail servers found', 'mx.before.example.com', 'Not checked yet', 'Legacy'],
+    'spf-mx-heavy': ['uses 6 of 10', 'SPF record found'],
+    'spf-all-redirect-ignored': ['SPF record found', 'v=spf1 -all redirect='],
+    'spf-deep-nesting': ['l3.spf-deep.example.com', 'total 3'],
+    'spf-redirect-plusall-warning': ['Allows any sender (+all)', 'plus.spf-redir-plusall'],
+    'spf-too-many-mx-names': ['Too many MX hostnames', '10 mail hosts'],
     'dns-check-loading': ['Updating DNS health', 'Checking', 'Sender policy (SPF)'],
 };
 
@@ -120,6 +125,8 @@ const longChainScenes = new Set([
     'spf-error-last-good',
     'spf-nested-include',
     'spf-include-loop',
+    'spf-deep-nesting',
+    'spf-mx-heavy',
 ]);
 
 async function shot(page, baseUrl, domainId, domainName, outPath, sceneFile) {
@@ -133,6 +140,12 @@ async function shot(page, baseUrl, domainId, domainName, outPath, sceneFile) {
         } catch {
             const body = await page.locator('main').innerText();
             throw new Error(`scene ${sceneFile} missing ${JSON.stringify(needle)} in:\n${body.slice(0, 1200)}`);
+        }
+    }
+    if (sceneFile === 'spf-all-redirect-ignored') {
+        const body = await page.locator('main').innerText();
+        if (body.includes('ignored.spf-redirall.example.com') && body.includes('v=spf1 +all')) {
+            throw new Error('spf-all-redirect-ignored should not expand redirect target hop');
         }
     }
     if (longChainScenes.has(sceneFile)) {

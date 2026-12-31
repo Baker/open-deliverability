@@ -262,7 +262,7 @@ function spfLookupSummary(spf: DNSHealthSPFSnap): string | null {
         const v = spf.void_count ?? 0;
         return `This record uses ${n} of 10 allowed DNS lookups. ${v} void lookup${v === 1 ? '' : 's'} (limit 2).`;
     }
-    if (spf.status === 'ok' || (spf.status === 'permerror' && spf.reason !== 'too_many_lookups')) {
+    if (spf.status === 'ok') {
         return `This record uses ${n} of 10 allowed DNS lookups.`;
     }
     return null;
@@ -309,12 +309,9 @@ export function spfExplanation(spf: DNSHealthSPF): string | null {
     if (spf.status === 'permerror') {
         switch (spf.reason) {
             case 'multiple_spf':
-                return join([
-                    lookupLine,
-                    'This domain has more than one SPF TXT record. Receivers treat that as an error. Merge them into one v=spf1 record.',
-                ]);
+                return 'This domain has more than one SPF TXT record. Receivers treat that as an error. Merge them into one v=spf1 record.';
             case 'syntax':
-                return join([lookupLine, spfSyntaxHint(spf.record)]);
+                return spfSyntaxHint(spf.record);
             case 'too_many_lookups':
                 return join([
                     lookupLine,
@@ -326,16 +323,11 @@ export function spfExplanation(spf: DNSHealthSPF): string | null {
                     'Several DNS lookups in this chain came back empty (void lookups). Fix or remove broken includes and mechanisms that point at missing names.',
                 ]);
             case 'too_many_mx_names':
-                return join([
-                    lookupLine,
-                    'An mx mechanism may name at most 10 mail hosts. Reduce MX records or split sending across subdomains.',
-                ]);
-            case 'include_no_spf': {
-                const line = spfIncludeNoSpfCopy(spf.chain);
-                return join([lookupLine, line]);
-            }
+                return 'An mx mechanism may name at most 10 mail hosts. Reduce MX records or split sending across subdomains.';
+            case 'include_no_spf':
+                return spfIncludeNoSpfCopy(spf.chain);
             case 'include_loop':
-                return join([lookupLine, spfIncludeLoopCopy(spf.chain)]);
+                return spfIncludeLoopCopy(spf.chain);
             default:
                 return lookupLine;
         }
@@ -422,7 +414,8 @@ function spfLookupHopLabel(node: DNSHealthSPFNode): string | null {
     }
     if (total != null && total > 0) {
         const unit = direct === 1 ? 'lookup' : 'lookups';
-        return `${direct} ${unit} (total ${total})`;
+        const over = node.exceeds_lookup_limit ? ', over the limit' : '';
+        return `${direct} ${unit} (total ${total})${over}`;
     }
     return `${direct} lookup${direct === 1 ? '' : 's'} here`;
 }

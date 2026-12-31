@@ -343,6 +343,7 @@ describe('dns health display blocks', () => {
             />,
         );
         expect(exceeds).toContain('total 11');
+        expect(exceeds).toContain('over the limit');
 
         const staleLastGood = renderToStaticMarkup(
             <SpfCheckBlock

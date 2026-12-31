@@ -455,6 +455,23 @@ func (e *spfEvalCtx) checkVoidLimit() {
 	}
 }
 
+func (e *spfEvalCtx) stampTerm(node *models.DNSHealthSPFNode, before, added int) {
+	if added <= 0 {
+		return
+	}
+	node.LookupContribution += added
+	node.CumulativeLookups = before + added
+	if node.CumulativeLookups > spfMaxDNSLookups {
+		node.ExceedsLookupLimit = true
+	}
+}
+
+func (e *spfEvalCtx) clearLookupHop(node *models.DNSHealthSPFNode) {
+	node.LookupContribution = 0
+	node.CumulativeLookups = 0
+	node.ExceedsLookupLimit = false
+}
+
 func (e *spfEvalCtx) buildChain(ctx context.Context, domain, record string, terms []spfTerm, seen map[string]bool, depth int) *models.DNSHealthSPFNode {
 	node := &models.DNSHealthSPFNode{
 		Domain: domain,
@@ -475,7 +492,6 @@ func (e *spfEvalCtx) buildChain(ctx context.Context, domain, record string, term
 			break
 		}
 		before := e.dnsLookups
-		direct := 0
 		switch {
 		case t.modifier == spfModifierRedirect:
 			if hasAll {
@@ -492,18 +508,11 @@ func (e *spfEvalCtx) buildChain(ctx context.Context, domain, record string, term
 			childDomain := strings.TrimSuffix(t.value, ".")
 			child := e.expandInclude(ctx, childDomain, domain, seen, depth+1)
 			if child != nil {
-				direct = e.dnsLookups - before
-				if direct < 1 {
-					direct = 1
-				}
-				child.LookupContribution = direct
-				child.CumulativeLookups = e.dnsLookups
-				if e.dnsLookups > spfMaxDNSLookups {
-					child.ExceedsLookupLimit = true
+				e.stampTerm(node, before, 1)
+				if child.Error != "" {
+					e.clearLookupHop(child)
 				}
 				node.Children = append(node.Children, *child)
-			} else {
-				direct = e.dnsLookups - before
 			}
 			redirected = true
 		case t.mech == spfMechanismInclude:
@@ -519,18 +528,11 @@ func (e *spfEvalCtx) buildChain(ctx context.Context, domain, record string, term
 			childDomain := strings.TrimSuffix(t.value, ".")
 			child := e.expandInclude(ctx, childDomain, domain, seen, depth+1)
 			if child != nil {
-				direct = e.dnsLookups - before
-				if direct < 1 {
-					direct = 1
-				}
-				child.LookupContribution = direct
-				child.CumulativeLookups = e.dnsLookups
-				if e.dnsLookups > spfMaxDNSLookups {
-					child.ExceedsLookupLimit = true
+				e.stampTerm(node, before, 1)
+				if child.Error != "" {
+					e.clearLookupHop(child)
 				}
 				node.Children = append(node.Children, *child)
-			} else {
-				direct = e.dnsLookups - before
 			}
 		case t.mech == spfMechanismA:
 			if t.value != "" && spfDomainSpecHasMacro(strings.SplitN(t.value, "/", 2)[0]) {
@@ -547,7 +549,7 @@ func (e *spfEvalCtx) buildChain(ctx context.Context, domain, record string, term
 				target = strings.TrimSuffix(d, ".")
 			}
 			e.countA(ctx, target)
-			direct = e.dnsLookups - before
+			e.stampTerm(node, before, e.dnsLookups-before)
 		case t.mech == spfMechanismMX:
 			if t.value != "" && spfDomainSpecHasMacro(strings.SplitN(t.value, "/", 2)[0]) {
 				node.Children = append(node.Children, models.DNSHealthSPFNode{
@@ -563,10 +565,10 @@ func (e *spfEvalCtx) buildChain(ctx context.Context, domain, record string, term
 				target = strings.TrimSuffix(d, ".")
 			}
 			e.countMX(ctx, target)
-			direct = e.dnsLookups - before
+			e.stampTerm(node, before, e.dnsLookups-before)
 		case t.mech == spfMechanismPTR:
 			e.countPTR()
-			direct = e.dnsLookups - before
+			e.stampTerm(node, before, e.dnsLookups-before)
 		case t.mech == spfMechanismExists:
 			if spfDomainSpecHasMacro(t.value) {
 				node.Children = append(node.Children, models.DNSHealthSPFNode{
@@ -578,18 +580,11 @@ func (e *spfEvalCtx) buildChain(ctx context.Context, domain, record string, term
 			}
 			target := strings.TrimSuffix(t.value, ".")
 			e.countExistsTXT(ctx, target)
-			direct = e.dnsLookups - before
-		}
-		if direct > 0 {
-			node.LookupContribution += direct
+			e.stampTerm(node, before, e.dnsLookups-before)
 		}
 		if redirected {
 			break
 		}
-	}
-	node.CumulativeLookups = e.dnsLookups
-	if e.dnsLookups > spfMaxDNSLookups {
-		node.ExceedsLookupLimit = true
 	}
 	return node
 }
@@ -614,17 +609,15 @@ func (e *spfEvalCtx) expandInclude(ctx context.Context, domain, parentDomain str
 	txt := e.lookup.LookupTXT(ctx, domain)
 	if txt.Outcome == dnsbl.OutcomeTimeout || txt.Outcome == dnsbl.OutcomeError {
 		e.markLookupFailure(domain, txt.Outcome, txt.ErrReason)
-		return &models.DNSHealthSPFNode{Domain: domain, IncludedFrom: parentDomain, LookupContribution: 1, CumulativeLookups: e.dnsLookups}
+		return &models.DNSHealthSPFNode{Domain: domain, IncludedFrom: parentDomain}
 	}
 
 	records := spfRecordsFromTXT(txt.Records)
 	if len(records) == 0 {
 		node := &models.DNSHealthSPFNode{
-			Domain:             domain,
-			IncludedFrom:       parentDomain,
-			Error:              models.SPFPermReasonIncludeNoSPF,
-			LookupContribution: 1,
-			CumulativeLookups:  e.dnsLookups,
+			Domain:       domain,
+			IncludedFrom: parentDomain,
+			Error:        models.SPFPermReasonIncludeNoSPF,
 		}
 		if e.permError == "" {
 			e.permError = models.SPFPermReasonIncludeNoSPF
@@ -633,11 +626,9 @@ func (e *spfEvalCtx) expandInclude(ctx context.Context, domain, parentDomain str
 	}
 	if len(records) > 1 {
 		node := &models.DNSHealthSPFNode{
-			Domain:             domain,
-			IncludedFrom:       parentDomain,
-			Error:              models.SPFPermReasonMultiple,
-			LookupContribution: 1,
-			CumulativeLookups:  e.dnsLookups,
+			Domain:       domain,
+			IncludedFrom: parentDomain,
+			Error:        models.SPFPermReasonMultiple,
 		}
 		if e.permError == "" {
 			e.permError = models.SPFPermReasonMultiple
@@ -649,12 +640,10 @@ func (e *spfEvalCtx) expandInclude(ctx context.Context, domain, parentDomain str
 	terms, reason := parseSPFTerms(childRecord)
 	if reason != "" {
 		node := &models.DNSHealthSPFNode{
-			Domain:             domain,
-			Record:             childRecord,
-			IncludedFrom:       parentDomain,
-			Error:              reason,
-			LookupContribution: 1,
-			CumulativeLookups:  e.dnsLookups,
+			Domain:       domain,
+			Record:       childRecord,
+			IncludedFrom: parentDomain,
+			Error:        reason,
 		}
 		if e.permError == "" {
 			e.permError = reason
