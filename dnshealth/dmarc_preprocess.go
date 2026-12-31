@@ -45,24 +45,29 @@ func dmarcKnownTag(name string) bool {
 	}
 }
 
-// dmarcRecordHasValidVersion reports whether raw TXT contains v=DMARC1 with the
-// value exactly DMARC1 (RFC 7489 §6.3). The tag name is matched case-insensitively.
+// dmarcRecordHasValidVersion reports whether raw TXT is a DMARC candidate per
+// RFC 7489 §6.6.3: the first tag must be v=DMARC1 (value case-sensitive). Leading
+// whitespace on the record and around '=' is allowed; the tag name v is matched
+// case-insensitively. A leading ";" (empty first tag) or any other first tag
+// discards the record.
 func dmarcRecordHasValidVersion(raw string) bool {
 	decoded := dmarcDecodeTXTEscapes(strings.TrimSpace(raw))
-	for _, part := range strings.Split(decoded, ";") {
-		part = strings.TrimSpace(part)
-		if part == "" {
-			continue
-		}
-		name, val, ok := strings.Cut(part, "=")
-		if !ok {
-			continue
-		}
-		if strings.EqualFold(strings.TrimSpace(name), "v") {
-			return strings.TrimSpace(val) == "DMARC1"
-		}
+	parts := strings.Split(decoded, ";")
+	if len(parts) == 0 {
+		return false
 	}
-	return false
+	first := strings.TrimSpace(parts[0])
+	if first == "" {
+		return false
+	}
+	name, val, ok := strings.Cut(first, "=")
+	if !ok {
+		return false
+	}
+	if !strings.EqualFold(strings.TrimSpace(name), "v") {
+		return false
+	}
+	return strings.TrimSpace(val) == "DMARC1"
 }
 
 func dmarcDuplicateTagReason(s string) string {

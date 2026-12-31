@@ -67,6 +67,32 @@ func TestDMARCRecordsFromTXTVersionValueCaseSensitive(t *testing.T) {
 	}
 }
 
+func TestDMARCRecordsFromTXTFirstTagMustBeVersion(t *testing.T) {
+	if got := dmarcRecordsFromTXT([]string{"p=reject; v=DMARC1"}); len(got) != 0 {
+		t.Fatalf("out-of-order version: got %v, want none", got)
+	}
+	if got := dmarcRecordsFromTXT([]string{"; v=DMARC1; p=reject"}); len(got) != 0 {
+		t.Fatalf("leading empty tag: got %v, want none", got)
+	}
+	if got := dmarcRecordsFromTXT([]string{" V=DMARC1; p=reject"}); len(got) != 1 {
+		t.Fatalf("leading space: got %v", got)
+	}
+	if got := dmarcRecordsFromTXT([]string{" V=DMARC1;p=reject"}); len(got) != 1 {
+		t.Fatalf("no space after semicolon: got %v", got)
+	}
+	if got := dmarcRecordsFromTXT([]string{"v = DMARC1; p=reject"}); len(got) != 1 {
+		t.Fatalf("spaces around equals: got %v", got)
+	}
+	validPlusBad := dmarcRecordsFromTXT([]string{
+		"v=DMARC1; p=reject",
+		"p=none; v=DMARC1",
+		"v=dmarc1; p=none",
+	})
+	if len(validPlusBad) != 1 || validPlusBad[0] != "v=DMARC1; p=reject" {
+		t.Fatalf("got %v, want only the valid first-tag record", validPlusBad)
+	}
+}
+
 func TestDMARCParseRejectsLowercaseVersionValue(t *testing.T) {
 	_, reason := ParseDMARCRecord("v=dmarc1; p=reject")
 	if reason == "" {

@@ -84,6 +84,66 @@ func TestCheckDMARCMissing(t *testing.T) {
 	}
 }
 
+func TestCheckDMARCOutOfOrderVersionAloneMissing(t *testing.T) {
+	stub := &recordDNSStub{}
+	server := startRecordDNSStub(t, stub)
+	t.Setenv("DNSBL_NAMESERVER", server)
+	domain := "orderonly.dmarc.test"
+	stub.set(dmarcZone(domain), dns.TypeTXT, dmarcTXT(dmarcZone(domain), "p=reject; v=DMARC1"))
+	stub.set(dmarcZone("dmarc.test"), dns.TypeTXT, dnsReply{rcode: dns.RcodeNameError})
+	got := CheckDMARC(context.Background(), dnsbl.RecordNet{}, domain)
+	if got.Status != models.DMARCStatusMissing {
+		t.Fatalf("got %#v", got)
+	}
+}
+
+func TestCheckDMARCOutOfOrderSubdomainFallsBackToOrg(t *testing.T) {
+	stub := &recordDNSStub{}
+	server := startRecordDNSStub(t, stub)
+	t.Setenv("DNSBL_NAMESERVER", server)
+	sub := "mail.sub.orderorg.test"
+	org := "orderorg.test"
+	stub.set(dmarcZone(sub), dns.TypeTXT, dmarcTXT(dmarcZone(sub), "p=reject; v=DMARC1"))
+	stub.set(dmarcZone(org), dns.TypeTXT, dmarcTXT(dmarcZone(org), "v=DMARC1; p=reject; rua=mailto:d@orderorg.test"))
+	got := CheckDMARC(context.Background(), dnsbl.RecordNet{}, sub)
+	if got.Status != models.DMARCStatusOK || got.LookupSource != models.DMARCSourceOrganizational {
+		t.Fatalf("got %#v", got)
+	}
+}
+
+func TestCheckDMARCValidPlusOutOfOrderTXTNotMultiple(t *testing.T) {
+	stub := &recordDNSStub{}
+	server := startRecordDNSStub(t, stub)
+	t.Setenv("DNSBL_NAMESERVER", server)
+	domain := "mixedorder.dmarc.test"
+	zone := dmarcZone(domain)
+	stub.set(zone, dns.TypeTXT, dnsReply{
+		rcode: dns.RcodeSuccess,
+		answers: []dns.RR{
+			&dns.TXT{Hdr: dns.RR_Header{Name: zone, Rrtype: dns.TypeTXT, Class: dns.ClassINET}, Txt: []string{"v=DMARC1; p=reject; rua=mailto:d@mixedorder.dmarc.test"}},
+			&dns.TXT{Hdr: dns.RR_Header{Name: zone, Rrtype: dns.TypeTXT, Class: dns.ClassINET}, Txt: []string{"p=none; v=DMARC1"}},
+		},
+	})
+	stub.set(dmarcZone("dmarc.test"), dns.TypeTXT, dnsReply{rcode: dns.RcodeNameError})
+	got := CheckDMARC(context.Background(), dnsbl.RecordNet{}, domain)
+	if got.Status != models.DMARCStatusOK || got.Record != "v=DMARC1; p=reject; rua=mailto:d@mixedorder.dmarc.test" {
+		t.Fatalf("got %#v", got)
+	}
+}
+
+func TestCheckDMARCLeadingSpaceVersionTagOK(t *testing.T) {
+	stub := &recordDNSStub{}
+	server := startRecordDNSStub(t, stub)
+	t.Setenv("DNSBL_NAMESERVER", server)
+	domain := "spacev.dmarc.test"
+	stub.set(dmarcZone(domain), dns.TypeTXT, dmarcTXT(dmarcZone(domain), " V=DMARC1; p=reject; rua=mailto:d@spacev.dmarc.test"))
+	stub.set(dmarcZone("dmarc.test"), dns.TypeTXT, dnsReply{rcode: dns.RcodeNameError})
+	got := CheckDMARC(context.Background(), dnsbl.RecordNet{}, domain)
+	if got.Status != models.DMARCStatusOK {
+		t.Fatalf("got %#v", got)
+	}
+}
+
 func TestCheckDMARCMultiple(t *testing.T) {
 	stub := &recordDNSStub{}
 	server := startRecordDNSStub(t, stub)
