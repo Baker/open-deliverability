@@ -90,6 +90,22 @@ func (*BlocklistsZoneHealthDemo) Run(ctx context.Context, c *console.Console) er
 			},
 		},
 		{
+			zone: "all.s5h.net",
+			kind: "ipv4",
+			setup: func(d *demoDNS, list models.Blocklist) error {
+				if err := markZoneHealthProbes(d, list, listed, nil); err != nil {
+					return err
+				}
+				negTarget := catalog.NegativeTestTarget(list.Zone, list.Kind)
+				negHost, err := catalog.QueryHost(list.Kind, list.Zone, negTarget)
+				if err != nil {
+					return err
+				}
+				d.timeout[negHost] = true
+				return nil
+			},
+		},
+		{
 			zone: "bl.spamcop.net",
 			kind: "ipv4",
 			setup: func(d *demoDNS, list models.Blocklist) error {

@@ -27,13 +27,29 @@ describe('zone health copy', () => {
             ),
         ).toBe('Healthy: 127.0.0.2 answered listed 12 minutes ago');
         expect(
-            zoneHealthSummary({
-                ...base,
-                zone_health_status: 'unhealthy',
-                zone_health_reason: 'wildcard',
-                zone_health_tested_at: '2026-01-01T11:00:00Z',
-            }),
-        ).toBe('Unhealthy: answers listed for everything');
+            zoneHealthSummary(
+                {
+                    ...base,
+                    zone_health_status: 'unhealthy',
+                    zone_health_reason: 'wildcard',
+                    zone_health_tested_at: '2026-01-01T11:00:00Z',
+                },
+                now,
+                () => '5 minutes ago',
+            ),
+        ).toBe('Unhealthy: answers listed for everything · 5 minutes ago');
+        expect(
+            zoneHealthSummary(
+                {
+                    ...base,
+                    zone_health_status: 'healthy',
+                    zone_health_reason: 'wildcard_uncheck',
+                    zone_health_tested_at: '2026-01-01T11:55:00Z',
+                },
+                now,
+                () => '5 minutes ago',
+            ),
+        ).toBe("Couldn't check for a wildcard (negative test didn't answer) · 5 minutes ago");
         expect(
             zoneHealthSummary(
                 {
@@ -72,6 +88,9 @@ describe('zone health copy', () => {
                 zone_health_key_required: true,
             }),
         ).toMatch(/API key/);
+        expect(
+            zoneHealthHelp({ ...base, zone_health_status: 'healthy', zone_health_reason: 'wildcard_uncheck' }),
+        ).toMatch(/negative check failed/);
         expect(zoneHealthHelp({ ...base, zone_health_status: 'healthy' })).toBeNull();
         expect(zoneHealthHelp({ ...base, zone_health_status: 'unknown' })).toBeNull();
         expect(zoneHealthHelp({ ...base, zone_health_status: 'unhealthy', zone_health_reason: 'error' })).toMatch(
@@ -107,6 +126,21 @@ describe('zone health copy', () => {
                 zone_health_key_required: true,
             }),
         ).toMatch(/API key/);
+    });
+
+    it('uses wildcard uncertainty copy for each negative-probe failure stored as wildcard_uncheck', () => {
+        const now = Date.parse('2026-01-01T12:00:00Z');
+        const testedAt = '2026-01-01T11:55:00Z';
+        const message = zoneHealthSummary(
+            {
+                ...base,
+                zone_health_status: 'healthy',
+                zone_health_reason: 'wildcard_uncheck',
+                zone_health_tested_at: testedAt,
+            },
+            now,
+        );
+        expect(message).toBe("Couldn't check for a wildcard (negative test didn't answer) · 5 minutes ago");
     });
 
     it('formats relative times and default unhealthy outcomes', () => {

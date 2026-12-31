@@ -25,12 +25,21 @@ func TestValidateTestTargetRejectsNegativeProbes(t *testing.T) {
 	}
 }
 
-func TestRepairTestTargetUpgradesGenericTestToDocumentedDomain(t *testing.T) {
-	if got := catalog.RepairTestTarget("dbl.spamhaus.org", "domain", "TEST"); got != "dbltest.com" {
-		t.Fatalf("dbl repair = %q", got)
+func TestRepairTestTargetKeepsValidOperatorTargets(t *testing.T) {
+	if got := catalog.RepairTestTarget("dbl.spamhaus.org", "domain", "TEST"); got != "TEST" {
+		t.Fatalf("dbl TEST = %q", got)
 	}
-	if got := catalog.RepairTestTarget("dbl.suomispam.net", "domain", "TEST"); got != "TEST" {
-		t.Fatalf("fallback domain = %q", got)
+	if got := catalog.RepairTestTarget("multi.surbl.org", "domain", "TEST"); got != "TEST" {
+		t.Fatalf("surbl TEST = %q", got)
+	}
+	if got := catalog.RepairTestTarget("multi.uribl.com", "domain", "dbltest.com"); got != "dbltest.com" {
+		t.Fatalf("custom hostname = %q", got)
+	}
+	if got := catalog.RepairTestTarget("dbl.suomispam.net", "domain", ""); got != "TEST" {
+		t.Fatalf("empty = %q", got)
+	}
+	if got := catalog.RepairTestTarget("psbl.surriel.com", "ipv4", "not-an-ip"); got != "127.0.0.2" {
+		t.Fatalf("invalid ipv4 repair = %q", got)
 	}
 }
 

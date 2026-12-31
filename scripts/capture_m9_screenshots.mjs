@@ -18,7 +18,7 @@ const viewports = [
 
 async function login(page, baseURL) {
     await page.goto(`${baseURL}/login`, { waitUntil: 'networkidle', timeout: 60_000 });
-    await page.locator('input[name="email"]').waitFor({ state: 'visible', timeout: 60_000 });
+    await page.locator('input[name="email"]').waitFor({ state: 'visible', timeout: 120_000 });
     await page.locator('input[name="email"]').fill('admin@example.com');
     await page.locator('input[name="password"]').fill('password');
     await page.getByRole('button', { name: 'Log in' }).click();
@@ -30,15 +30,12 @@ async function openCatalog(page, baseURL) {
     await page.getByRole('heading', { name: 'Blocklists' }).waitFor();
 }
 
-async function scrollBlocklists(page) {
+async function scrollBlocklists(page, windowScrollY = 0) {
     const lists = page.locator('#blocklists');
     await lists.scrollIntoViewIfNeeded();
-    await page.evaluate(() => {
-        const el = document.getElementById('blocklists');
-        if (el) {
-            el.scrollTop = 120;
-        }
-    });
+    if (windowScrollY > 0) {
+        await page.evaluate((y) => window.scrollBy(0, y), windowScrollY);
+    }
     await page.waitForTimeout(200);
 }
 
@@ -59,15 +56,8 @@ async function rowShot(page, fileName, rowLabel, width) {
     return file;
 }
 
-async function catalogViewportShot(page, name, width, scrollTop = 120) {
-    await scrollBlocklists(page);
-    await page.evaluate((top) => {
-        const el = document.getElementById('blocklists');
-        if (el) {
-            el.scrollTop = top;
-        }
-    }, scrollTop);
-    await page.waitForTimeout(200);
+async function catalogViewportShot(page, name, width, windowScrollY = 0) {
+    await scrollBlocklists(page, windowScrollY);
     const file = path.join(outDir, `${name}-${width}.png`);
     await page.screenshot({ path: file });
     return file;
@@ -124,10 +114,12 @@ async function captureEditValidation(browser, baseURL) {
 async function main() {
     await mkdir(outDir, { recursive: true });
     const browser = await chromium.launch();
+    const phase = process.env.M9_PHASE ?? 'all';
     const beforeURL = process.env.M9_BEFORE_URL ?? 'http://127.0.0.1:8001';
     const afterURL = process.env.M9_AFTER_URL ?? 'http://127.0.0.1:8002';
 
     const rowShots = [
+        { fileName: 'healthy-wildcard-uncheck-s5h', rowLabel: 's5h.net', query: 'all.s5h.net' },
         { fileName: 'healthy-zen-ipv6', rowLabel: 'Spamhaus ZEN IPv6', query: 'Spamhaus ZEN IPv6' },
         { fileName: 'unhealthy-wildcard-dronebl', rowLabel: 'DroneBL', query: 'dnsbl.dronebl.org' },
         { fileName: 'healthy-zen', rowLabel: 'Spamhaus ZEN', query: 'Spamhaus ZEN' },
@@ -140,31 +132,33 @@ async function main() {
         { fileName: 'skipped-keyed-abusix', rowLabel: 'Abusix Spam', query: 'Abusix Spam' },
     ];
 
-    {
+    if (phase === 'all' || phase === 'before') {
         const page = await browser.newPage();
         await login(page, beforeURL);
         for (const { width, height } of viewports) {
             await page.setViewportSize({ width, height });
             await openCatalog(page, beforeURL);
             console.log('wrote', await catalogViewportShot(page, 'before', width, 0));
+            // Caption in PR: "Before the first check"
         }
         await page.close();
     }
 
-    {
+    if (phase === 'all' || phase === 'after') {
         const page = await browser.newPage();
         await login(page, afterURL);
         for (const { width, height } of viewports) {
             await page.setViewportSize({ width, height });
             await openCatalog(page, afterURL);
-            console.log('wrote', await catalogViewportShot(page, 'zone-health-states', width, 120));
-            console.log('wrote', await catalogViewportShot(page, 'zone-health-states-2', width, 480));
+            console.log('wrote', await catalogViewportShot(page, 'zone-health-states', width, 280));
+            await openCatalog(page, afterURL);
+            await filterTo(page, 'domain');
+            console.log('wrote', await catalogViewportShot(page, 'zone-health-states-2', width, 120));
         }
         await page.close();
+        await captureRowShots(browser, { baseURL: afterURL, shots: rowShots });
+        await captureEditValidation(browser, afterURL);
     }
-
-    await captureRowShots(browser, { baseURL: afterURL, shots: rowShots });
-    await captureEditValidation(browser, afterURL);
 
     await browser.close();
 }

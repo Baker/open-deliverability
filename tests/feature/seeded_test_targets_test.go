@@ -32,16 +32,18 @@ func TestSeededBlocklistTestTargetsMatchKind(t *testing.T) {
 	}
 }
 
-func TestSeededBlocklistsSaveUnchangedThroughEdit(t *testing.T) {
+func TestSeededBlocklistsEditNameKeepsTestTarget(t *testing.T) {
 	client := tests.New(t)
 	admin, _ := member(client, true)
 	lists, err := model.Query[models.Blocklist]().Get(client.Context())
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, list := range lists {
+	for i, list := range lists {
+		wantTarget := list.TestTarget
+		newName := list.Name + " (saved)"
 		values := url.Values{
-			"name":        {list.Name},
+			"name":        {newName},
 			"zone":        {list.Zone},
 			"kind":        {list.Kind},
 			"test_target": {list.TestTarget},
@@ -51,5 +53,9 @@ func TestSeededBlocklistsSaveUnchangedThroughEdit(t *testing.T) {
 		}
 		client.ActingAs(&admin).Post("/admin/blocklists/"+itoa(list.ID)+"/edit", values).
 			AssertRedirect("/admin/blocklists")
+		stored, err := model.Find[models.Blocklist](client.Context(), list.ID)
+		if err != nil || stored.Name != newName || stored.TestTarget != wantTarget {
+			t.Fatalf("list %d = %#v err=%v", i, stored, err)
+		}
 	}
 }

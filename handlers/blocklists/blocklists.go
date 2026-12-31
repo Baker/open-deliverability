@@ -388,11 +388,11 @@ func Edit(r *web.Request) *web.Response {
 	} else if form.ClearQueryZone {
 		values["query_zone"] = nil
 	}
-	testTargetChanged := form.TestTarget != list.TestTarget
+	shouldReprobe := form.TestTarget != list.TestTarget || form.Zone != list.Zone || form.Kind != list.Kind
 	if err := model.Update(r, &list, values); err != nil {
 		return web.Fail(err)
 	}
-	if testTargetChanged {
+	if shouldReprobe {
 		stored, err := model.Find[models.Blocklist](r, list.ID)
 		if err != nil {
 			return web.Fail(err)

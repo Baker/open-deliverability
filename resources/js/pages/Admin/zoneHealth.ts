@@ -37,11 +37,14 @@ export function zoneHealthSummary(
     const target = displayTarget(list.test_target);
     const when = formatWhen(now - Date.parse(list.zone_health_tested_at));
     if (list.zone_health_status === 'healthy') {
+        if (list.zone_health_reason === 'wildcard_uncheck') {
+            return `Couldn't check for a wildcard (negative test didn't answer) · ${when}`;
+        }
         return `Healthy: ${target} answered listed ${when}`;
     }
     if (list.zone_health_status === 'unhealthy') {
         if (list.zone_health_reason === 'wildcard') {
-            return 'Unhealthy: answers listed for everything';
+            return `Unhealthy: answers listed for everything · ${when}`;
         }
         return `Unhealthy: ${target} ${unhealthyOutcome(list.zone_health_reason)} · ${when}`;
     }
@@ -75,6 +78,9 @@ export function zoneHealthHelp(list: ZoneHealthList): string | null {
         return null;
     }
     if (list.zone_health_status === 'healthy') {
+        if (list.zone_health_reason === 'wildcard_uncheck') {
+            return 'The test entry responded listed, but the negative check failed before we could rule out a wildcard zone. Try again on the next hourly run or check DNS to the zone.';
+        }
         return null;
     }
     if (list.zone_health_status !== 'unhealthy') {

@@ -65,6 +65,24 @@ func TestClassifyZoneHealthDetectsWildcardZones(t *testing.T) {
 	}
 }
 
+func TestClassifyZoneHealthProbeNegativeFailuresWhenPositiveListed(t *testing.T) {
+	cases := []struct {
+		name     string
+		negative dnsbl.Result
+	}{
+		{"timeout", dnsbl.Result{Status: dnsbl.Error, Error: "timed out"}},
+		{"servfail", dnsbl.Result{Status: dnsbl.Error, Error: "lookup failed"}},
+		{"refused", dnsbl.Result{Status: dnsbl.Error, ReturnCode: "127.0.0.1"}},
+	}
+	positive := dnsbl.Result{Status: dnsbl.Listed, ReturnCode: "127.0.0.2"}
+	for _, tc := range cases {
+		status, reason := classifyProbes("zen.spamhaus.org", positive, tc.negative)
+		if status != models.ZoneHealthHealthy || reason != models.ZoneHealthReasonWildcardUncheck {
+			t.Fatalf("%s = %s %s", tc.name, status, reason)
+		}
+	}
+}
+
 func classifyProbes(zone string, positive, negative dnsbl.Result) (string, string) {
 	status, reason := actions.ClassifyZoneHealthProbes(zone, positive, negative)
 	if reason == nil {
@@ -352,6 +370,138 @@ func TestChangingTestTargetReprobesZoneHealth(t *testing.T) {
 	stored, err := model.Find[models.Blocklist](client.Context(), psbl.ID)
 	if err != nil || stored.ZoneHealthStatus != models.ZoneHealthHealthy || stored.ZoneHealthTestedAt == nil {
 		t.Fatalf("reprobed = %#v err=%v", stored, err)
+	}
+}
+
+func TestProbeZoneHealthMarksWildcardUncheckWhenNegativeProbeFails(t *testing.T) {
+	client := tests.New(t)
+	zen, err := model.Query[models.Blocklist]().WhereEq("zone", "zen.spamhaus.org").WhereEq("kind", "ipv4").First(client.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	positive, err := catalog.QueryHost(zen.Kind, zen.Zone, zen.TestTarget)
+	if err != nil {
+		t.Fatal(err)
+	}
+	negative, err := catalog.QueryHost(zen.Kind, zen.Zone, catalog.NegativeTestTarget(zen.Zone, zen.Kind))
+	if err != nil {
+		t.Fatal(err)
+	}
+	script := &scriptedDNS{hosts: map[string][]netip.Addr{}, fail: map[string]error{}}
+	script.hosts[positive] = []netip.Addr{netip.MustParseAddr("127.0.0.2")}
+	script.fail[negative] = &net.DNSError{Err: "timeout", IsTimeout: true}
+	services.From(client.Context()).DNS = script
+	if err := actions.ProbeZoneHealth(client.Context(), &zen); err != nil {
+		t.Fatal(err)
+	}
+	stored, err := model.Find[models.Blocklist](client.Context(), zen.ID)
+	if err != nil || stored.ZoneHealthStatus != models.ZoneHealthHealthy || stored.ZoneHealthReason == nil || *stored.ZoneHealthReason != models.ZoneHealthReasonWildcardUncheck {
+		t.Fatalf("stored = %#v err=%v", stored, err)
+	}
+}
+
+func TestProbeZoneHealthKeepsValidTESTTarget(t *testing.T) {
+	client := tests.New(t)
+	dbl, err := model.Query[models.Blocklist]().WhereEq("zone", "dbl.spamhaus.org").WhereEq("kind", "domain").First(client.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := model.Update(client.Context(), &dbl, db.Values{"test_target": "TEST"}); err != nil {
+		t.Fatal(err)
+	}
+	positive, err := catalog.QueryHost(dbl.Kind, dbl.Zone, "TEST")
+	if err != nil {
+		t.Fatal(err)
+	}
+	services.From(client.Context()).DNS = mapDNS{hosts: map[string][]netip.Addr{
+		positive: {netip.MustParseAddr("127.0.0.2")},
+	}}
+	if err := actions.ProbeZoneHealth(client.Context(), &dbl); err != nil {
+		t.Fatal(err)
+	}
+	stored, err := model.Find[models.Blocklist](client.Context(), dbl.ID)
+	if err != nil || stored.TestTarget != "TEST" {
+		t.Fatalf("stored = %#v err=%v", stored, err)
+	}
+}
+
+func TestEditingZoneReprobesZoneHealth(t *testing.T) {
+	client := tests.New(t)
+	admin, _ := member(client, true)
+	psbl, err := model.Query[models.Blocklist]().WhereEq("zone", "psbl.surriel.com").WhereEq("kind", "ipv4").First(client.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	reason := models.ZoneHealthReasonClean
+	if err := model.Update(client.Context(), &psbl, db.Values{
+		"zone_health_status":    models.ZoneHealthUnhealthy,
+		"zone_health_reason":    reason,
+		"zone_health_tested_at": date.Now(client.Context()),
+	}); err != nil {
+		t.Fatal(err)
+	}
+	newZone := "zone-health-zone-probe.test"
+	newHost, err := catalog.QueryHost(psbl.Kind, newZone, psbl.TestTarget)
+	if err != nil {
+		t.Fatal(err)
+	}
+	services.From(client.Context()).DNS = mapDNS{hosts: map[string][]netip.Addr{
+		newHost: {netip.MustParseAddr("127.0.0.2")},
+	}}
+	values := url.Values{
+		"name":        {psbl.Name},
+		"zone":        {newZone},
+		"kind":        {psbl.Kind},
+		"test_target": {psbl.TestTarget},
+	}
+	client.ActingAs(&admin).Post("/admin/blocklists/"+itoa(psbl.ID)+"/edit", values).
+		AssertRedirect("/admin/blocklists")
+	stored, err := model.Find[models.Blocklist](client.Context(), psbl.ID)
+	if err != nil || stored.Zone != newZone || stored.ZoneHealthStatus != models.ZoneHealthHealthy || stored.ZoneHealthReason != nil {
+		t.Fatalf("zone edit = %#v err=%v", stored, err)
+	}
+}
+
+func TestEditingKindReprobesZoneHealth(t *testing.T) {
+	client := tests.New(t)
+	admin, _ := member(client, true)
+	list := models.Blocklist{
+		Name:             "Kind probe",
+		Zone:             "zone-health-kind-probe.test",
+		Kind:             "ipv4",
+		Enabled:          true,
+		TestTarget:       "127.0.0.2",
+		ZoneHealthStatus: models.ZoneHealthUnknown,
+	}
+	if err := model.Create(client.Context(), &list); err != nil {
+		t.Fatal(err)
+	}
+	reason := models.ZoneHealthReasonClean
+	if err := model.Update(client.Context(), &list, db.Values{
+		"zone_health_status":    models.ZoneHealthUnhealthy,
+		"zone_health_reason":    reason,
+		"zone_health_tested_at": date.Now(client.Context()),
+	}); err != nil {
+		t.Fatal(err)
+	}
+	ipv6Host, err := catalog.QueryHost("ipv6", list.Zone, "::ffff:7f00:2")
+	if err != nil {
+		t.Fatal(err)
+	}
+	services.From(client.Context()).DNS = mapDNS{hosts: map[string][]netip.Addr{
+		ipv6Host: {netip.MustParseAddr("127.0.0.2")},
+	}}
+	values := url.Values{
+		"name":        {list.Name},
+		"zone":        {list.Zone},
+		"kind":        {"ipv6"},
+		"test_target": {"::ffff:7f00:2"},
+	}
+	client.ActingAs(&admin).Post("/admin/blocklists/"+itoa(list.ID)+"/edit", values).
+		AssertRedirect("/admin/blocklists")
+	stored, err := model.Find[models.Blocklist](client.Context(), list.ID)
+	if err != nil || stored.Kind != "ipv6" || stored.TestTarget != "::ffff:7f00:2" || stored.ZoneHealthStatus != models.ZoneHealthHealthy {
+		t.Fatalf("kind edit = %#v err=%v", stored, err)
 	}
 }
 

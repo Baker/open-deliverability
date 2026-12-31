@@ -27,9 +27,15 @@ func SkipsZoneHealth(list models.Blocklist) bool {
 
 // ClassifyZoneHealthProbes maps positive and negative lookup results to zone-health status.
 func ClassifyZoneHealthProbes(zone string, positive, negative dnsbl.Result) (status string, reason *string) {
-	if positive.Status == dnsbl.Listed && negative.Status == dnsbl.Listed {
-		value := models.ZoneHealthReasonWildcard
-		return models.ZoneHealthUnhealthy, &value
+	if positive.Status == dnsbl.Listed {
+		if negative.Status == dnsbl.Listed {
+			value := models.ZoneHealthReasonWildcard
+			return models.ZoneHealthUnhealthy, &value
+		}
+		if negative.Status != dnsbl.Clean {
+			value := models.ZoneHealthReasonWildcardUncheck
+			return models.ZoneHealthHealthy, &value
+		}
 	}
 	return ClassifyZoneHealth(zone, positive)
 }
