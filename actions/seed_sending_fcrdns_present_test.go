@@ -48,3 +48,25 @@ func TestSeedSendingOverrideFCrDNSDetailIgnoresNonSkippedResults(t *testing.T) {
 		t.Fatalf("got %q", got)
 	}
 }
+
+func TestSeedSendingOverrideFCrDNSDetailIgnoresInvalidAddress(t *testing.T) {
+	result := models.IPReverseDNSResult{
+		Address:  " not-valid ",
+		Status:   "skipped",
+		SkipKind: "reserved",
+	}
+	if got := seedSendingOverrideFCrDNSDetail(result); got != "" {
+		t.Fatalf("got %q", got)
+	}
+}
+
+func TestSeedSendingOverrideFCrDNSDetailIgnoresReservedNonTranslated(t *testing.T) {
+	result := models.IPReverseDNSResult{
+		Address:  "2620:0:862:ed1a::1",
+		Status:   "skipped",
+		SkipKind: "reserved",
+	}
+	if got := seedSendingOverrideFCrDNSDetail(result); got != "" {
+		t.Fatalf("got %q", got)
+	}
+}

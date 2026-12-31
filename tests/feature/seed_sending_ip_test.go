@@ -511,6 +511,17 @@ func TestSeedSendingIPFCrDNSMappedPrivateSkipped(t *testing.T) {
 	}
 }
 
+func TestSeedSendingIPFCrDNSIPv4TranslatedSkippedOnPage(t *testing.T) {
+	client := tests.New(t)
+	user, team := member(client, false)
+	translated := "::ffff:0:93.184.216.99"
+	test := seedSendingTest(t, client, team.ID, "translated-v6", translated)
+	client.Attempt(jobs.CheckSeedSendingFCrDNS{SeedTestID: test.ID}).AssertSucceeded()
+	client.ActingAs(&user).Get("/seed-tests/"+itoa(test.ID)).AssertOK().
+		AssertProp("sending_ip.fcrdns.status", "skipped").
+		AssertProp("sending_ip.fcrdns.detail", "This address isn't a public sending IP.")
+}
+
 func seedSendingStoredFCrDNS(t *testing.T, addr string, got dnsbl.FCrDNSResult, when time.Time) *models.SeedSendingIPFCrDNS {
 	t.Helper()
 	parsed := netip.MustParseAddr(addr)
