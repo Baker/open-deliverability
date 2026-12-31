@@ -13,6 +13,7 @@ import (
 	"go.laravel.com/model"
 
 	"app/actions"
+	"app/database/migrations"
 	"app/dnsbl"
 	"app/jobs"
 	"app/models"
@@ -445,6 +446,9 @@ func TestBackfillMarksHistoricalEventsOnFirstSync(t *testing.T) {
 		if err := model.CreateRelated(client.Context(), &ip, &checks[i], "checks"); err != nil {
 			t.Fatal(err)
 		}
+	}
+	if err := migrations.ListingAlertEmailsSeedSyncWatermarks(client.Context()); err != nil {
+		t.Fatal(err)
 	}
 	client.Travel(3 * monitorScheduleGap)
 	zenHost, err := dnsbl.Host("ipv4", "zen.spamhaus.org", ip.Address)

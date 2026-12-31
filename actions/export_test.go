@@ -109,6 +109,10 @@ func MonitorKeyForTest(targetType string, targetID int64) string {
 	return monitorKey(targetType, targetID)
 }
 
+func HasListingSyncPendingForTest(ctx context.Context, targetType string, targetID, blocklistID, newCheckID int64) (bool, error) {
+	return hasListingSyncPending(ctx, targetType, targetID, blocklistID, newCheckID)
+}
+
 type MonitorRefForTest struct {
 	TeamID  int64
 	Target  string

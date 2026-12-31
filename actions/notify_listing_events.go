@@ -144,6 +144,7 @@ func notifyTeam(ctx context.Context, team models.Team, events []models.ListingEv
 	sendEvents := filterListingEventsByID(events, listingEventIDSet(claimed))
 
 	var lastErr error
+	var anyRecipientSent bool
 	for _, user := range users {
 		pendingIDs, err := listingAlertPendingEventIDsForUser(ctx, user.ID, claimed)
 		if err != nil {
@@ -183,6 +184,7 @@ func notifyTeam(ctx context.Context, team models.Team, events []models.ListingEv
 			lastErr = err
 			continue
 		}
+		anyRecipientSent = true
 	}
 
 	allDelivered, err := listingAlertAllRecipientsDelivered(ctx, claimed, users)
@@ -205,10 +207,12 @@ func notifyTeam(ctx context.Context, team models.Team, events []models.ListingEv
 	if err := markDigestCompleted(ctx, claimed, now); err != nil {
 		return err
 	}
-	for _, plan := range deliveries {
-		if plan.recordState && plan.shouldSend {
-			if err := upsertListingAlertDelivery(ctx, plan.key, plan.lastState, now); err != nil {
-				return err
+	if anyRecipientSent {
+		for _, plan := range deliveries {
+			if plan.recordState && plan.shouldSend {
+				if err := upsertListingAlertDelivery(ctx, plan.key, plan.lastState, now); err != nil {
+					return err
+				}
 			}
 		}
 	}

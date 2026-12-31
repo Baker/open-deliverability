@@ -3,7 +3,6 @@ package migrations
 import (
 	"context"
 
-	"go.laravel.com/db"
 	"go.laravel.com/schema"
 )
 
@@ -64,6 +63,5 @@ func listingAlertEmails(ctx context.Context) error {
 		return err
 	}
 
-	_, err := db.From(ctx).ExecContext(ctx, `UPDATE listing_events SET notified_at = CURRENT_TIMESTAMP WHERE notified_at IS NULL`)
-	return err
+	return listingAlertEmailsDeployData(ctx)
 }

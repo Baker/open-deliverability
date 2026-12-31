@@ -119,8 +119,8 @@ func TestCurrentListStateErrorThenClean(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if state != models.ListingAlertStateClear {
-		t.Fatalf("state = %q, want clear after clean check following error", state)
+	if state != models.ListingAlertStateListed {
+		t.Fatalf("state = %q, want listed while delist is unconfirmed after one clean check", state)
 	}
 }
 
