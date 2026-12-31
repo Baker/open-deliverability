@@ -171,7 +171,9 @@ async function shot(page, baseUrl, ipId, outPath, sceneFile, expectHeading) {
 
 async function main() {
     let scenes = loadScenes();
-    const only = process.env.M4_SCENES?.split(',').map((s) => s.trim()).filter(Boolean);
+    const only = process.env.M4_SCENES?.split(',')
+        .map((s) => s.trim())
+        .filter(Boolean);
     if (only?.length) {
         scenes = scenes.filter((s) => only.includes(s.file));
         if (scenes.length === 0) {
