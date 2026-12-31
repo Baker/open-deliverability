@@ -137,7 +137,10 @@ async function captureBeforeFromS4Base(worktree) {
         if (!fs.existsSync(path.join(worktree, 'public/build/manifest.json'))) {
             run('pnpm', ['run', 'build'], { cwd: worktree });
         }
-        const wtControl = path.join(worktree, '.cursor/skills/verify-open-deliverability/bin/control-open-deliverability');
+        const wtControl = path.join(
+            worktree,
+            '.cursor/skills/verify-open-deliverability/bin/control-open-deliverability',
+        );
         run(wtControl, ['cleanup'], { cwd: worktree });
         const launch = parseLaunch(run(wtControl, ['launch'], { cwd: worktree }));
         const state = readVerifyState(launch.home);
@@ -184,8 +187,6 @@ const ids = parseS5Ids(run('go', ['run', '.', 'dev:sending-ip-s5-demo'], { env: 
 const browser = await chromium.launch({ headless: true });
 const page = await browser.newPage();
 await login(page, launch.url);
-
-const sendingIp = () => page.locator('section').filter({ hasText: 'Sending IP' }).first();
 
 const shots = [
     ['confirmed', 'confirmed.png', 'Reverse DNS confirmed'],

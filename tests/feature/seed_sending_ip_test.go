@@ -204,7 +204,7 @@ func TestSeedSendingIPFCrDNSJobCreatesDiagnosticsWhenMissing(t *testing.T) {
 	test := models.SeedTest{
 		TeamID: team.ID, SeedAddressID: address.ID, MessageID: "<nodiag@example.com>",
 		FromAddress: "a@example.com", Subject: "nodiag", ReceivedAt: date.Now(client.Context()),
-		Headers: db.NewJSON(map[string][]string{}),
+		Headers:               db.NewJSON(map[string][]string{}),
 		AuthenticationResults: db.NewJSON(map[string]any{"spf": map[string]any{"ip_address": "192.0.2.1"}}),
 		Status:                "complete",
 	}
@@ -234,7 +234,7 @@ func TestSeedSendingIPFCrDNSJobFromAuthOnlyDiagnostics(t *testing.T) {
 	test := models.SeedTest{
 		TeamID: team.ID, SeedAddressID: address.ID, MessageID: "<legacy@example.com>",
 		FromAddress: "a@example.com", Subject: "legacy", ReceivedAt: date.Now(client.Context()),
-		Headers: db.NewJSON(map[string][]string{}),
+		Headers:               db.NewJSON(map[string][]string{}),
 		AuthenticationResults: db.NewJSON(map[string]any{"spf": map[string]any{"ip_address": "192.0.2.1"}}),
 		Diagnostics:           &encoded,
 		Status:                "complete",
@@ -325,7 +325,7 @@ func TestSeedSendingIPPageErrorPropsSanitized(t *testing.T) {
 	test := models.SeedTest{
 		TeamID: team.ID, SeedAddressID: address.ID, MessageID: "<errpage@example.com>",
 		FromAddress: "a@example.com", Subject: "err page", ReceivedAt: now,
-		Headers: db.NewJSON(map[string][]string{}),
+		Headers:               db.NewJSON(map[string][]string{}),
 		AuthenticationResults: db.NewJSON(map[string]any{"spf": map[string]any{"ip_address": "192.0.2.4"}}),
 		Diagnostics:           &encoded,
 		Status:                "complete",
@@ -333,7 +333,7 @@ func TestSeedSendingIPPageErrorPropsSanitized(t *testing.T) {
 	if err := model.Create(client.Context(), &test); err != nil {
 		t.Fatal(err)
 	}
-	client.ActingAs(&user).Get("/seed-tests/" + itoa(test.ID)).AssertOK().
+	client.ActingAs(&user).Get("/seed-tests/"+itoa(test.ID)).AssertOK().
 		AssertProp("sending_ip.fcrdns.error_message", "DNS lookup failed.").
 		AssertProp("sending_ip.fcrdns.retry_hint", "Send another seed test from this IP to check again.").
 		AssertPropMissing("sending_ip.fcrdns.ErrReason").
@@ -349,7 +349,7 @@ func TestSeedSendingIPPageProps(t *testing.T) {
 	}
 	test := seedSendingTest(t, client, team.ID, "page", "192.0.2.1")
 	client.Attempt(jobs.CheckSeedSendingFCrDNS{SeedTestID: test.ID}).AssertSucceeded()
-	client.ActingAs(&user).Get("/seed-tests/" + itoa(test.ID)).AssertOK().
+	client.ActingAs(&user).Get("/seed-tests/"+itoa(test.ID)).AssertOK().
 		AssertProp("sending_ip.address", "192.0.2.1").
 		AssertProp("sending_ip.family", "ipv4").
 		AssertProp("sending_ip.fcrdns.status", "forward_confirmed").
@@ -368,7 +368,7 @@ func seedSendingTest(t *testing.T, client *laraveltest.Client, teamID int64, sub
 	test := models.SeedTest{
 		TeamID: teamID, SeedAddressID: address.ID, MessageID: "<" + subject + "@example.com>",
 		FromAddress: "a@example.com", Subject: subject, ReceivedAt: date.Now(client.Context()),
-		Headers: db.NewJSON(map[string][]string{}),
+		Headers:               db.NewJSON(map[string][]string{}),
 		AuthenticationResults: db.NewJSON(map[string]any{"spf": map[string]any{"ip_address": ip}}),
 		Diagnostics:           func() *db.JSON[models.SeedTestDiagnostics] { d := db.NewJSON(diag); return &d }(),
 		Status:                "complete",

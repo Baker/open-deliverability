@@ -34,7 +34,7 @@ func TestSendingIPFromAuth(t *testing.T) {
 
 func TestRecordSeedSendingIPFromAuthNeverUsesReceivedHeader(t *testing.T) {
 	ip := RecordSeedSendingIPFromAuth(map[string]any{
-		"spf":   map[string]any{"result": "pass", "sender": "x@example.com"},
+		"spf":      map[string]any{"result": "pass", "sender": "x@example.com"},
 		"received": "from evil ([203.0.113.9])",
 	})
 	if ip.Address != seedSendingIPUnknown {
@@ -78,17 +78,17 @@ func TestPresentSeedSendingIPStates(t *testing.T) {
 		AuthenticationResults: db.NewJSON(map[string]any{}),
 		Diagnostics: func() *db.JSON[models.SeedTestDiagnostics] {
 			d := db.NewJSON(models.SeedTestDiagnostics{
-			Version: 1,
-			SendingIP: &models.SeedSendingIP{
-				Address: "192.0.2.1",
-				Family:  "ipv4",
-				FCrDNS: &models.SeedSendingIPFCrDNS{
-					Status:       "error",
-					ErrorMessage: "DNS lookup failed.",
-					CheckedAt:    when,
+				Version: 1,
+				SendingIP: &models.SeedSendingIP{
+					Address: "192.0.2.1",
+					Family:  "ipv4",
+					FCrDNS: &models.SeedSendingIPFCrDNS{
+						Status:       "error",
+						ErrorMessage: "DNS lookup failed.",
+						CheckedAt:    when,
+					},
 				},
-			},
-		})
+			})
 			return &d
 		}(),
 	}

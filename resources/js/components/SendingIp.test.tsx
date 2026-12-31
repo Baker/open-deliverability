@@ -118,9 +118,7 @@ describe('SendingIpPanel', () => {
                 expect(html).toContain('Checking reverse DNS');
             }
             if (fcrdns?.state === 'ready') {
-                const needle = fcrdns.label.includes("'")
-                    ? fcrdns.label.split("'")[0]
-                    : fcrdns.label;
+                const needle = fcrdns.label.includes("'") ? fcrdns.label.split("'")[0] : fcrdns.label;
                 expect(html).toContain(needle);
             }
             if (fcrdns?.state === 'ready' && fcrdns.unchecked_ptr) {
