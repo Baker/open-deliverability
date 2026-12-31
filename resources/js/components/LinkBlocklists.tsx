@@ -166,6 +166,9 @@ export function LinkBlocklistsPanel({ linkBlocklists }: Props) {
                 <p className="mt-2 text-sm text-stone-600 dark:text-stone-400">
                     Link blocklist results were not recorded for this test.
                 </p>
+                <p className="mt-2 text-sm text-stone-600 dark:text-stone-400">
+                    Send a new test to record link blocklists on future messages.
+                </p>
             </section>
         );
     }
@@ -184,8 +187,8 @@ export function LinkBlocklistsPanel({ linkBlocklists }: Props) {
                     </>
                 ) : (
                     <p className="mt-2 text-sm text-stone-600 dark:text-stone-400">
-                        Checking extracted link hosts against domain and IP blocklists… Reload to see the result if this
-                        takes longer than a minute.
+                        Checking extracted link hosts against domain and IP blocklists… This page updates automatically
+                        when results are ready.
                     </p>
                 )}
             </section>
@@ -290,7 +293,7 @@ export function LinkBlocklistsPanel({ linkBlocklists }: Props) {
                     <tbody className="divide-y divide-stone-200 dark:divide-stone-700">
                         {linkBlocklists.hosts.map((row) => (
                             <tr key={row.host}>
-                                <td className="w-[1%] max-w-sm py-2 pr-3 align-top font-mono text-stone-800 dark:text-stone-200">
+                                <td className="w-[1%] whitespace-nowrap py-2 pr-3 align-top font-mono text-stone-800 dark:text-stone-200">
                                     <HostLabel host={row.host} />
                                 </td>
                                 <td className="py-2 pr-3 align-top">

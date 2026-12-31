@@ -30,3 +30,9 @@ func Note(zone, code string) string {
 	_, note := Apply(zone, "", code)
 	return note
 }
+
+// HasListingDecoder reports whether the catalog has a per-zone return-code decoder.
+func HasListingDecoder(zone string) bool {
+	_, ok := lists[zoneKey(zone)]
+	return ok
+}

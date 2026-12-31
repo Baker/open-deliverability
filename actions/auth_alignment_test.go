@@ -764,6 +764,39 @@ func TestAuthAlignmentDKIMTwoFailedRowsWithoutDomainLeaveUnknown(t *testing.T) {
 	}
 }
 
+func TestAuthAlignmentDMARCGoMsgauthInvalidErrors(t *testing.T) {
+	errors := []string{
+		"dmarc: unsupported DMARC version",
+		"dmarc: record is missing a 'p' parameter",
+		"record is missing a 'p' parameter",
+		"dmarc: invalid policy for parameter 'p'",
+		"dmarc: invalid policy for parameter 'sp'",
+		"dmarc: invalid alignment mode for parameter 'adkim'",
+		"dmarc: invalid alignment mode for parameter 'aspf'",
+		"dmarc: invalid parameter 'pct': strconv.Atoi: parsing \"x\": invalid syntax",
+		"dmarc: invalid parameter 'pct': value 101 out of bounds",
+		"dmarc: invalid parameter 'ri': strconv.Atoi: parsing \"x\": invalid syntax",
+		"dmarc: invalid parameter 'ri': negative or zero duration",
+		"dmarc: invalid parameter 'rf'",
+		"dmarc: invalid failure option in parameter 'fo'",
+		"dmarc: malformed params",
+	}
+	for _, errText := range errors {
+		t.Run(errText, func(t *testing.T) {
+			auth := map[string]any{
+				"dmarc": map[string]any{"result": "none", "error": errText},
+			}
+			out := DiagnoseSeedAuthAlignment("ada@example.com", auth, nil)
+			if out.ComparisonBasis != dmarcRecordInvalidLabel() {
+				t.Fatalf("basis = %q", out.ComparisonBasis)
+			}
+			if out.AuthDMARCDisplay != "invalid" {
+				t.Fatalf("auth_dmarc_display = %q", out.AuthDMARCDisplay)
+			}
+		})
+	}
+}
+
 func TestAuthAlignmentDKIMDuplicateDomainHeadersLeaveSelectorUnknown(t *testing.T) {
 	auth := map[string]any{
 		"dkim": map[string]any{

@@ -6,6 +6,7 @@ import (
 	"net"
 	"net/netip"
 	"regexp"
+	"strconv"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -126,11 +127,11 @@ func TestSeedLinkBlocklistSharedOrgDomainEachHost(t *testing.T) {
 		t.Fatalf("dns lookups = %d want %d", got, wantDNS)
 	}
 
-	body := client.ActingAs(&user).Get("/seed-tests/" + itoa(listed.ID)).AssertOK().Body
-	for _, host := range []string{"cdn.tracker.vendor.com", "img.tracker.vendor.com", "vendor.com"} {
-		if !strings.Contains(body, `"host":"`+host+`"`) || !strings.Contains(body, `"status":"listed"`) {
-			t.Fatalf("expected listed status for %s in page", host)
-		}
+	listedPage := client.ActingAs(&user).Get("/seed-tests/" + itoa(listed.ID)).AssertOK()
+	for i, host := range []string{"cdn.tracker.vendor.com", "img.tracker.vendor.com", "vendor.com"} {
+		idx := strconv.Itoa(i)
+		listedPage.AssertProp("link_blocklists.hosts."+idx+".host", host).
+			AssertProp("link_blocklists.hosts."+idx+".status", "listed")
 	}
 
 	// Org-domain lookup error propagates to every host that shares it.
@@ -164,14 +165,11 @@ func TestSeedLinkBlocklistSharedOrgDomainEachHost(t *testing.T) {
 	}
 	services.From(client.Context()).DNS = countingDNS{count: &atomic.Int32{}, hosts: hosts2}
 	client.Attempt(jobs.CheckSeedLinkBlocklists{SeedTestID: errTest.ID}).AssertSucceeded()
-	errBody := client.ActingAs(&user).Get("/seed-tests/" + itoa(errTest.ID)).AssertOK().Body
-	for _, host := range []string{"cdn.tracker.vendor.com", "img.tracker.vendor.com"} {
-		if !strings.Contains(errBody, host) {
-			t.Fatalf("missing host %s", host)
-		}
-	}
-	if !strings.Contains(errBody, "incomplete") && !strings.Contains(errBody, "error") {
-		t.Fatalf("expected incomplete or error rollup, got excerpt: %s", errBody[:min(400, len(errBody))])
+	errPage := client.ActingAs(&user).Get("/seed-tests/" + itoa(errTest.ID)).AssertOK()
+	for i, host := range []string{"cdn.tracker.vendor.com", "img.tracker.vendor.com"} {
+		idx := strconv.Itoa(i)
+		errPage.AssertProp("link_blocklists.hosts."+idx+".host", host).
+			AssertProp("link_blocklists.hosts."+idx+".status", "incomplete")
 	}
 }
 
@@ -222,6 +220,162 @@ func TestSeedLinkBlocklistNotCheckedWhenNoApplicableLists(t *testing.T) {
 	client.Attempt(jobs.CheckSeedLinkBlocklists{SeedTestID: domainTest.ID}).AssertSucceeded()
 	client.ActingAs(&user).Get("/seed-tests/"+itoa(domainTest.ID)).AssertOK().
 		AssertProp("link_blocklists.hosts.0.status", "not_checked")
+}
+
+func TestSeedLinkBlocklistNotCheckedIgnoresLaterEnabledLists(t *testing.T) {
+	client := tests.New(t)
+	disableAllBlocklists(t, client)
+	dbl := enableBlocklist(t, client, "dbl.spamhaus.org", "domain")
+
+	user, team := member(client, false)
+	address := models.SeedAddress{TeamID: team.ID, Address: "scan-only-dbl@seed.test", Active: true}
+	if err := model.Create(client.Context(), &address); err != nil {
+		t.Fatal(err)
+	}
+	diag := db.NewJSON(models.SeedTestDiagnostics{
+		Version: 1,
+		LinkHosts: &models.SeedLinkHosts{Hosts: []models.SeedLinkHost{
+			{Host: "203.0.113.44", Count: 1, IsIP: true},
+		}},
+	})
+	test := models.SeedTest{
+		TeamID: team.ID, SeedAddressID: address.ID, MessageID: "<dbl-only-ip@example.com>",
+		FromAddress: "a@example.com", Subject: "DBL only scan", ReceivedAt: date.Now(client.Context()),
+		Headers: db.NewJSON(map[string][]string{}), AuthenticationResults: db.NewJSON(map[string]any{}),
+		Diagnostics: &diag, Status: "complete",
+	}
+	if err := model.Create(client.Context(), &test); err != nil {
+		t.Fatal(err)
+	}
+	services.From(client.Context()).DNS = countingDNS{count: &atomic.Int32{}, hosts: map[string][]netip.Addr{}}
+	client.Attempt(jobs.CheckSeedLinkBlocklists{SeedTestID: test.ID}).AssertSucceeded()
+
+	client.ActingAs(&user).Get("/seed-tests/"+itoa(test.ID)).AssertOK().
+		AssertProp("link_blocklists.hosts.0.status", "not_checked")
+
+	_ = enableBlocklist(t, client, "zen.spamhaus.org", "ipv4")
+	client.ActingAs(&user).Get("/seed-tests/"+itoa(test.ID)).AssertOK().
+		AssertProp("link_blocklists.hosts.0.status", "not_checked")
+	_ = dbl
+}
+
+func TestSeedLinkBlocklistBroaderOnlyScanIgnoresCleanAndErrors(t *testing.T) {
+	client := tests.New(t)
+	disableAllBlocklists(t, client)
+	zen := enableBlocklist(t, client, "zen.spamhaus.org", "ipv4")
+	uce2 := enableBlocklist(t, client, "dnsbl-2.uceprotect.net", "ipv4")
+
+	user, team := member(client, false)
+	address := models.SeedAddress{TeamID: team.ID, Address: "broader-scan@seed.test", Active: true}
+	if err := model.Create(client.Context(), &address); err != nil {
+		t.Fatal(err)
+	}
+	diag := db.NewJSON(models.SeedTestDiagnostics{
+		Version: 1,
+		LinkHosts: &models.SeedLinkHosts{Hosts: []models.SeedLinkHost{
+			{Host: "203.0.113.88", Count: 1, IsIP: true},
+		}},
+	})
+	test := models.SeedTest{
+		TeamID: team.ID, SeedAddressID: address.ID, MessageID: "<broader-only@example.com>",
+		FromAddress: "a@example.com", Subject: "Broader only", ReceivedAt: date.Now(client.Context()),
+		Headers: db.NewJSON(map[string][]string{}), AuthenticationResults: db.NewJSON(map[string]any{}),
+		Diagnostics: &diag, Status: "complete",
+	}
+	if err := model.Create(client.Context(), &test); err != nil {
+		t.Fatal(err)
+	}
+	hosts := map[string][]netip.Addr{}
+	qZen, _ := dnsbl.Host("ipv4", zen.Zone, "203.0.113.88")
+	hosts[qZen] = nil
+	qUCE, _ := dnsbl.Host("ipv4", uce2.Zone, "203.0.113.88")
+	hosts[qUCE] = []netip.Addr{netip.MustParseAddr("127.0.0.2")}
+	services.From(client.Context()).DNS = countingDNS{count: &atomic.Int32{}, hosts: hosts}
+	client.Attempt(jobs.CheckSeedLinkBlocklists{SeedTestID: test.ID}).AssertSucceeded()
+
+	client.ActingAs(&user).Get("/seed-tests/"+itoa(test.ID)).AssertOK().
+		AssertProp("link_blocklists.hosts.0.status", "listed_broader")
+}
+
+func TestSeedLinkBlocklistJobStubResolverListings(t *testing.T) {
+	client := tests.New(t)
+	disableAllBlocklists(t, client)
+	zen := enableBlocklist(t, client, "zen.spamhaus.org", "ipv4")
+	uce2 := enableBlocklist(t, client, "dnsbl-2.uceprotect.net", "ipv4")
+	inval := enableBlocklist(t, client, "uri.invaluement.com", "domain")
+	fmb := enableBlocklist(t, client, "bl.fmb.la", "domain")
+	dbl := enableBlocklist(t, client, "dbl.spamhaus.org", "domain")
+
+	_, team := member(client, false)
+	address := models.SeedAddress{TeamID: team.ID, Address: "job-stub@seed.test", Active: true}
+	if err := model.Create(client.Context(), &address); err != nil {
+		t.Fatal(err)
+	}
+	diag := db.NewJSON(models.SeedTestDiagnostics{
+		Version: 1,
+		LinkHosts: &models.SeedLinkHosts{Hosts: []models.SeedLinkHost{
+			{Host: "203.0.113.31", Count: 1, IsIP: true},
+			{Host: "203.0.113.32", Count: 1, IsIP: true},
+			{Host: "stub-listed.example", Count: 1},
+			{Host: "stub-inval.example", Count: 1},
+			{Host: "stub-fmb.example", Count: 1},
+			{Host: "stub-dbl-bad.example", Count: 1},
+		}},
+	})
+	test := models.SeedTest{
+		TeamID: team.ID, SeedAddressID: address.ID, MessageID: "<job-stub@example.com>",
+		FromAddress: "a@example.com", Subject: "Job stub", ReceivedAt: date.Now(client.Context()),
+		Headers: db.NewJSON(map[string][]string{}), AuthenticationResults: db.NewJSON(map[string]any{}),
+		Diagnostics: &diag, Status: "complete",
+	}
+	if err := model.Create(client.Context(), &test); err != nil {
+		t.Fatal(err)
+	}
+	stub := map[string][]netip.Addr{}
+	add := func(kind, zone, target, code string) {
+		q, err := dnsbl.Host(kind, zone, target)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if code != "" {
+			stub[q] = []netip.Addr{netip.MustParseAddr(code)}
+		}
+	}
+	add("ipv4", zen.Zone, "203.0.113.31", "127.0.0.4")
+	add("ipv4", zen.Zone, "203.0.113.32", "127.0.0.3")
+	add("ipv4", uce2.Zone, "203.0.113.31", "127.0.0.2")
+	add("domain", inval.Zone, "stub-inval.example", "127.0.0.2")
+	add("domain", fmb.Zone, "stub-fmb.example", "127.0.0.2")
+	add("domain", dbl.Zone, "stub-dbl-bad.example", "127.0.1.99")
+	services.From(client.Context()).DNS = countingDNS{count: &atomic.Int32{}, hosts: stub}
+	client.Attempt(jobs.CheckSeedLinkBlocklists{SeedTestID: test.ID}).AssertSucceeded()
+
+	byZone := map[string]int64{
+		zen.Zone: zen.ID, uce2.Zone: uce2.ID, inval.Zone: inval.ID, fmb.Zone: fmb.ID, dbl.Zone: dbl.ID,
+	}
+	assertListing := func(host, zone, wantStatus, wantCode string) {
+		t.Helper()
+		row, err := model.Query[models.SeedLinkListing]().
+			WhereEq("seed_test_id", test.ID).
+			WhereEq("host", host).
+			WhereEq("blocklist_id", byZone[zone]).
+			First(client.Context())
+		if err != nil {
+			t.Fatalf("%s %s: %v", host, zone, err)
+		}
+		if row.Status != wantStatus {
+			t.Fatalf("%s %s status=%s want %s", host, zone, row.Status, wantStatus)
+		}
+		if wantCode != "" && (row.ReturnCode == nil || *row.ReturnCode != wantCode) {
+			t.Fatalf("%s %s code=%v want %s", host, zone, row.ReturnCode, wantCode)
+		}
+	}
+	assertListing("203.0.113.31", zen.Zone, dnsbl.Listed, "127.0.0.4")
+	assertListing("203.0.113.32", zen.Zone, dnsbl.Listed, "127.0.0.3")
+	assertListing("203.0.113.31", uce2.Zone, dnsbl.Listed, "127.0.0.2")
+	assertListing("stub-inval.example", inval.Zone, dnsbl.Listed, "127.0.0.2")
+	assertListing("stub-fmb.example", fmb.Zone, dnsbl.Listed, "127.0.0.2")
+	assertListing("stub-dbl-bad.example", dbl.Zone, dnsbl.Error, "127.0.1.99")
 }
 
 func TestInboundWebhookRetriesLinkBlocklistEnqueue(t *testing.T) {
