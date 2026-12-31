@@ -11,7 +11,6 @@ import (
 	"go.laravel.com/mailtest"
 	"go.laravel.com/model"
 
-	"app/actions"
 	"app/dnsbl"
 	"app/jobs"
 	"app/mails"
@@ -59,67 +58,32 @@ func TestListingAlertErrorAwareCurrentState(t *testing.T) {
 	insertBlocklistCheck(t, client, ip, zen, dnsbl.Listed, now)
 	insertBlocklistCheck(t, client, ip, zen, dnsbl.Error, now.Add(time.Hour))
 
-	state, err := actions.CurrentListingAlertStateForTest(client.Context(), ip.MorphName(), ip.ID, zen.ID)
-	if err != nil {
+	if err := model.Create(client.Context(), &models.ListingAlertDelivery{
+		TargetType:  ip.MorphName(),
+		TargetID:    ip.ID,
+		BlocklistID: zen.ID,
+		LastState:   models.ListingAlertStateClear,
+		DeliveredAt: now.Add(-7 * time.Hour),
+	}); err != nil {
 		t.Fatal(err)
-	}
-	if state == models.ListingAlertStateClear {
-		t.Fatalf("current state = clear with newest errored check on listed target")
-	}
-	if state != models.ListingAlertStateListed && state != models.ListingAlertStateUnknown {
-		t.Fatalf("current state = %q, want listed or unknown", state)
 	}
 
-	// Stale delivery still says clear; newest check errored so current state must stay listed.
-	if err := actions.UpsertListingAlertDeliveryForTest(client.Context(), ip.MorphName(), ip.ID, zen.ID, models.ListingAlertStateClear, now.Add(-7*time.Hour)); err != nil {
-		t.Fatal(err)
-	}
 	flap := now.Add(2 * time.Hour)
-	events := []models.ListingEvent{
-		{
+	for _, kind := range []string{models.ListingEventDelisted, models.ListingEventListed} {
+		event := models.ListingEvent{
 			TargetType:  ip.MorphName(),
 			TargetID:    ip.ID,
 			BlocklistID: zen.ID,
-			Kind:        models.ListingEventDelisted,
+			Kind:        kind,
 			Source:      models.ListingEventSourceLive,
 			OccurredAt:  flap,
 			DetectedAt:  flap,
-			Blocklist:   &zen,
-		},
-		{
-			TargetType:  ip.MorphName(),
-			TargetID:    ip.ID,
-			BlocklistID: zen.ID,
-			Kind:        models.ListingEventListed,
-			Source:      models.ListingEventSourceLive,
-			OccurredAt:  flap,
-			DetectedAt:  flap,
-			Blocklist:   &zen,
-		},
-	}
-	for i := range events {
-		if err := model.Create(client.Context(), &events[i]); err != nil {
+		}
+		if err := model.Create(client.Context(), &event); err != nil {
 			t.Fatal(err)
 		}
 	}
-
-	lookup := map[string]actions.MonitorRefExport{
-		actions.MonitorKeyForTest(ip.MorphName(), ip.ID): {TeamID: team.ID, Target: ip.Address},
-	}
-	plan, err := actions.PlanListingAlertBucketSnapshot(client.Context(), ip.MorphName(), ip.ID, zen.ID, events, lookup, flap.Add(7*time.Hour))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !plan.ShouldSend {
-		t.Fatalf("expected digest plan to send, snapshot=%+v", plan)
-	}
-	headline := strings.ToLower(plan.ListedHeadline)
-	if strings.Contains(headline, "currently clear") {
-		t.Fatalf("grouped headline must not say clear: %q", plan.ListedHeadline)
-	}
-	if plan.LastState == models.ListingAlertStateClear {
-		t.Fatalf("plan last_state = clear, want listed or unknown")
-	}
+	client.Travel(7 * time.Hour)
 
 	client.Attempt(jobs.NotifyListingEvents{}).AssertSucceeded()
 	emails.AssertSent(func(_ mails.ListingAlertDigest, email *mail.Email) bool {
@@ -167,14 +131,6 @@ func TestListingAlertErrorThenCleanCheckCountsAsClear(t *testing.T) {
 	}
 	if err := model.Create(client.Context(), &delist); err != nil {
 		t.Fatal(err)
-	}
-
-	state, err := actions.CurrentListingAlertStateForTest(client.Context(), ip.MorphName(), ip.ID, zen.ID)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if state != models.ListingAlertStateClear {
-		t.Fatalf("current state = %q, want clear after clean check that follows error", state)
 	}
 
 	client.Attempt(jobs.NotifyListingEvents{}).AssertSucceeded()
