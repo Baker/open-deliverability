@@ -2,8 +2,15 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 
 import {
+    DmarcCheckBlock,
     MxCheckBlock,
+    SpfChain,
     SpfCheckBlock,
+    type DNSHealthSPFNode,
+    dmarcBadgeLabel,
+    dmarcBadgeTone,
+    dmarcExplanation,
+    dmarcUnrecognized,
     dnsHealthLastGoodStale,
     mxBadgeTone,
     mxExplanation,
@@ -113,6 +120,76 @@ describe('dns health display blocks', () => {
         expect(invalidNull).toContain('null MX must use priority 0');
     });
 
+    it('covers spf redirect loop hop copy in chain', () => {
+        const html = renderToStaticMarkup(
+            <SpfCheckBlock
+                spf={{
+                    status: 'permerror',
+                    reason: 'redirect_loop',
+                    chain: {
+                        domain: 'a.example',
+                        children: [
+                            {
+                                domain: 'b.example',
+                                included_from: 'a.example',
+                                children: [
+                                    {
+                                        domain: 'a.example',
+                                        included_from: 'b.example',
+                                        error: 'redirect_loop',
+                                    },
+                                ],
+                            },
+                        ],
+                    },
+                }}
+            />,
+        );
+        expect(html).toContain('SPF redirect loop');
+        expect(html).toContain('b.example redirects back to a.example');
+        expect(html).toContain('redirect=');
+        expect(html).not.toContain('Remove that include');
+        expect(
+            spfExplanation({
+                status: 'permerror',
+                reason: 'redirect_loop',
+                chain: {
+                    domain: 'a.example',
+                    children: [
+                        {
+                            domain: 'a.example',
+                            included_from: 'b.example',
+                            error: 'redirect_loop',
+                        },
+                    ],
+                },
+            }),
+        ).toContain('redirect=');
+    });
+
+    it('covers spf redirect loop fallbacks and hop without included_from', () => {
+        expect(spfExplanation({ status: 'permerror', reason: 'redirect_loop' })).toContain('redirect chain loops');
+        const html = renderToStaticMarkup(
+            <SpfChain
+                chain={{
+                    domain: 'solo.example',
+                    children: [{ domain: 'solo.example', error: 'redirect_loop' }],
+                }}
+            />,
+        );
+        expect(html).not.toContain('Problem at this hop in the include chain');
+        expect(
+            spfExplanation({
+                status: 'permerror',
+                reason: 'redirect_loop',
+                chain: {
+                    domain: 'x.example',
+                    children: [{ domain: 'x.example', error: 'redirect_loop' }],
+                },
+            }),
+        ).toContain('creates the cycle');
+    });
+
     it('covers spf include loop hop copy in chain', () => {
         const html = renderToStaticMarkup(
             <SpfCheckBlock
@@ -120,13 +197,19 @@ describe('dns health display blocks', () => {
                     status: 'permerror',
                     reason: 'include_loop',
                     chain: {
-                        domain: 'loop.example',
-                        children: [{ domain: 'loop.example', error: 'include_loop' }],
+                        domain: 'parent.example',
+                        children: [
+                            {
+                                domain: 'loop.example',
+                                included_from: 'parent.example',
+                                error: 'include_loop',
+                            },
+                        ],
                     },
                 }}
             />,
         );
-        expect(html).toContain('includes itself in a loop');
+        expect(html).toContain('parent.example includes loop.example');
     });
 
     it('covers mx unrecognized badge without duplicated detail', () => {
@@ -268,15 +351,44 @@ describe('dns health display blocks', () => {
             />,
         );
         expect(twoLookups).toContain('1 lookup (total 2)');
+        expect(twoLookups).toContain('Each step shows its own lookups and the running total.');
+
+        const plainSpf = renderToStaticMarkup(
+            <SpfCheckBlock spf={{ status: 'ok', record: 'v=spf1 -all', lookup_count: 0 }} />,
+        );
+        expect(plainSpf).not.toContain('Each step shows its own lookups');
+
+        let deepChain: DNSHealthSPFNode = { domain: 'root' };
+        let node = deepChain;
+        for (let i = 0; i < 4; i++) {
+            const child: DNSHealthSPFNode = { domain: `hop${i}.example` };
+            node.children = [child];
+            node = child;
+        }
+        const nested = renderToStaticMarkup(<SpfChain chain={deepChain} />);
+        expect(nested).toContain('pl-1.5');
+        expect(nested).toContain('sm:pl-9');
+
+        expect(
+            spfExplanation({
+                status: 'ok',
+                lookup_count: 2,
+                chain: { domain: 'macro.example', children: [{ domain: '%{d}', macro_unevaluated: true }] },
+            }),
+        ).toContain('macro term not counted');
 
         for (const [reason, label] of [
             ['include_no_spf', 'Included domain has no SPF'],
             ['include_loop', 'SPF include loop'],
+            ['redirect_loop', 'SPF redirect loop'],
             ['too_many_mx_names', 'Too many MX hostnames'],
         ] as const) {
             expect(spfBadgeLabel({ status: 'permerror', reason })).toBe(label);
         }
 
+        expect(spfExplanation({ status: 'permerror', reason: 'include_no_spf' })).toContain(
+            'An included domain has no SPF',
+        );
         expect(
             spfExplanation({
                 status: 'permerror',
@@ -326,8 +438,18 @@ describe('dns health display blocks', () => {
             '10 mail hosts',
         );
         expect(
-            spfExplanation({ status: 'permerror', reason: 'include_loop', chain: { domain: 'loop.example' } }),
-        ).toContain('include chain loops');
+            spfExplanation({
+                status: 'permerror',
+                reason: 'include_loop',
+                chain: {
+                    domain: 'loop.example',
+                    children: [{ domain: 'loop.example', included_from: 'parent.example', error: 'include_loop' }],
+                },
+            }),
+        ).toContain('parent.example includes loop.example');
+        expect(
+            spfExplanation({ status: 'ok', warnings: ['redirect_ignored'], record: 'v=spf1 -all redirect=x' }),
+        ).toContain('ignore the redirect');
         expect(mxExplanation({ status: 'weird' })).toBeNull();
 
         const exceeds = renderToStaticMarkup(
@@ -406,5 +528,325 @@ describe('dns health display blocks', () => {
                 />,
             ),
         ).toContain('included from root.example');
+    });
+
+    it('covers dmarc states, org fallback, and warnings', () => {
+        const reject = renderToStaticMarkup(
+            <DmarcCheckBlock
+                dmarc={{
+                    status: 'ok',
+                    record: 'v=DMARC1; p=reject; rua=mailto:dmarc@example.com',
+                    parsed: { p: 'reject', pct: 100, adkim: 'r', aspf: 'r', rua: ['mailto:dmarc@example.com'] },
+                }}
+            />,
+        );
+        expect(reject).toContain('DMARC policy');
+        expect(reject).toContain('Receivers reject mail that fails DMARC.');
+        expect(reject).toContain('Policy');
+        expect(reject).toContain('v=DMARC1');
+        expect(reject).toContain('p=reject');
+        expect(reject).toMatch(/once|Record/);
+
+        const none = renderToStaticMarkup(<DmarcCheckBlock dmarc={{ status: 'none', record: 'v=DMARC1; p=none' }} />);
+        expect(none).toContain('monitor only');
+
+        const missing = renderToStaticMarkup(<DmarcCheckBlock dmarc={{ status: 'missing' }} />);
+        expect(missing).toContain('No DMARC record');
+        expect(missing).toContain('amber');
+
+        const org = renderToStaticMarkup(
+            <DmarcCheckBlock
+                dmarc={{
+                    status: 'ok',
+                    lookup_source: 'organizational',
+                    lookup_host: 'example.com',
+                    record: 'v=DMARC1; p=reject',
+                    parsed: { p: 'reject', pct: 100, adkim: 'r', aspf: 'r' },
+                }}
+            />,
+        );
+        expect(org).toContain('organizational domain');
+        expect((org.match(/organizational domain/g) ?? []).length).toBe(1);
+
+        const warn = renderToStaticMarkup(
+            <DmarcCheckBlock
+                dmarc={{
+                    status: 'ok',
+                    warnings: ['partial_pct', 'weak_subdomain_policy'],
+                    record: 'v=DMARC1; p=reject; sp=none; pct=25',
+                    parsed: { p: 'reject', sp: 'none', pct: 25, adkim: 'r', aspf: 'r' },
+                }}
+            />,
+        );
+        expect(warn).toContain('pct is below 100');
+        expect(dmarcBadgeTone({ status: 'missing' })).toBe('warning');
+        expect(dmarcExplanation({ status: 'error', reason: 'timeout' })).toContain('timed out');
+
+        expect(dmarcExplanation({ status: 'unchecked' })).toContain('not been checked');
+        expect(dmarcExplanation({ status: 'error', reason: 'dns_failure' })).toContain('lookup failed');
+        expect(dmarcExplanation({ status: 'error' })).toContain("Couldn't check DMARC");
+        expect(dmarcExplanation({ status: 'mystery' })).toContain("isn't recognized");
+        expect(dmarcExplanation({ status: 'invalid', reason: 'missing_p' })).toContain('p=none');
+        expect(dmarcExplanation({ status: 'invalid', reason: 'duplicate_p' })).toContain('only one p=');
+        expect(dmarcExplanation({ status: 'invalid', reason: 'duplicate_tag' })).toContain('at most once');
+        expect(dmarcExplanation({ status: 'invalid', reason: 'malformed' })).toContain('v=DMARC1');
+        expect(dmarcExplanation({ status: 'invalid', reason: 'unknown_syntax' })).toContain('valid DMARC');
+        expect(
+            dmarcExplanation({
+                status: 'ok',
+                parsed: { p: 'reject', pct: 100, adkim: 'r', aspf: 'r' },
+                warnings: ['partial_pct'],
+            }),
+        ).toContain('pct is below 100');
+
+        const lastGood = renderToStaticMarkup(
+            <DmarcCheckBlock
+                dmarc={{
+                    status: 'error',
+                    reason: 'timeout',
+                    last_good_at: '2020-01-01T00:00:00Z',
+                    last_good: {
+                        status: 'ok',
+                        record: 'v=DMARC1; p=quarantine',
+                        parsed: { p: 'quarantine', pct: 100, adkim: 'r', aspf: 'r' },
+                    },
+                }}
+            />,
+        );
+        expect(lastGood).toContain('Last successful check');
+        expect(lastGood).toContain('Stale');
+        expect(lastGood).toContain('p=quarantine');
+        expect((lastGood.match(/p=quarantine/g) ?? []).length).toBe(1);
+
+        const noRua = renderToStaticMarkup(
+            <DmarcCheckBlock
+                dmarc={{
+                    status: 'ok',
+                    record: 'v=DMARC1; p=reject',
+                    parsed: { p: 'reject', pct: 100, adkim: 'r', aspf: 'r' },
+                }}
+            />,
+        );
+        expect(noRua).toContain('No aggregate report address');
+
+        expect(dmarcBadgeLabel({ status: 'invalid', reason: 'bad_pct' })).toBe('Invalid pct value');
+        expect(dmarcUnrecognized({ status: 'invalid', reason: 'future_reason' })).toBe(true);
+        expect(dmarcExplanation({ status: 'multiple', record_count: 1 })).toContain('There is 1 DMARC record');
+        const multi = renderToStaticMarkup(
+            <DmarcCheckBlock
+                dmarc={{
+                    status: 'multiple',
+                    record_count: 2,
+                    records: ['v=DMARC1; p=none', 'v=DMARC1; p=reject'],
+                    record: 'v=DMARC1; p=none',
+                }}
+            />,
+        );
+        expect(multi).toContain('2 DMARC records');
+        expect(multi).toContain('Record 1');
+        expect(multi).toContain('Record 2');
+
+        const orgSpNone = renderToStaticMarkup(
+            <DmarcCheckBlock
+                dmarc={{
+                    status: 'subdomain_not_enforced',
+                    lookup_source: 'organizational',
+                    lookup_host: 'example.co.uk',
+                    record: 'v=DMARC1; p=reject; sp=none',
+                    parsed: {
+                        p: 'reject',
+                        sp: 'none',
+                        effective_p: 'none',
+                        effective_from: 'sp',
+                        applies_to_subdomain: true,
+                        pct: 100,
+                        pct_default: true,
+                        adkim: 'r',
+                        adkim_default: true,
+                        aspf: 'r',
+                        aspf_default: true,
+                    },
+                }}
+            />,
+        );
+        expect(orgSpNone).toContain('Not enforced for this subdomain');
+        expect(orgSpNone).toContain('reject (organizational domain)');
+        expect(orgSpNone).toContain('none (monitor only), applies to this subdomain');
+        expect(orgSpNone).toContain('100 (default)');
+        expect(orgSpNone).not.toContain('weaker than the organizational policy');
+        expect(orgSpNone).not.toContain('for this subdomain)');
+        expect(
+            dmarcExplanation({
+                status: 'subdomain_not_enforced',
+                lookup_host: 'example.co.uk',
+                parsed: { p: 'reject', sp: 'none', pct: 100, adkim: 'r', aspf: 'r' },
+                warnings: ['weak_subdomain_policy'],
+            }),
+        ).toContain("sets sp=none, so receivers don't block spoofed mail");
+        expect(
+            dmarcExplanation({
+                status: 'subdomain_not_enforced',
+                lookup_host: 'example.co.uk',
+                parsed: { p: 'reject', sp: 'none', pct: 100, adkim: 'r', aspf: 'r' },
+            }),
+        ).toContain('To protect it, set sp=quarantine or sp=reject on example.co.uk');
+        expect(
+            dmarcExplanation({
+                status: 'subdomain_not_enforced',
+                lookup_host: 'example.co.uk',
+                parsed: {
+                    p: 'reject',
+                    sp: 'none',
+                    effective_from: 'sp',
+                    pct: 100,
+                    adkim: 'r',
+                    aspf: 'r',
+                },
+            }),
+        ).toContain("sets sp=none, so receivers don't block spoofed mail");
+        expect(
+            dmarcExplanation({
+                status: 'subdomain_not_enforced',
+                lookup_host: 'noneorg.example',
+                parsed: {
+                    p: 'none',
+                    sp_default: true,
+                    effective_from: 'p',
+                    pct: 100,
+                    adkim: 'r',
+                    aspf: 'r',
+                },
+            }),
+        ).toContain('The organizational record has no sp, so p=none applies to this subdomain');
+
+        const orgSpQuarantine = renderToStaticMarkup(
+            <DmarcCheckBlock
+                dmarc={{
+                    status: 'ok',
+                    lookup_source: 'organizational',
+                    lookup_host: 'quar.test',
+                    record: 'v=DMARC1; p=reject; sp=quarantine',
+                    parsed: {
+                        p: 'reject',
+                        sp: 'quarantine',
+                        effective_p: 'quarantine',
+                        effective_from: 'sp',
+                        applies_to_subdomain: true,
+                        pct: 100,
+                        pct_default: true,
+                        adkim: 'r',
+                        adkim_default: true,
+                        aspf: 'r',
+                        aspf_default: true,
+                    },
+                }}
+            />,
+        );
+        expect(orgSpQuarantine).toContain('reject (organizational domain)');
+        expect(orgSpQuarantine).toContain('quarantine (send spoofed mail to spam), applies to this subdomain');
+
+        const orgSpInheritsP = renderToStaticMarkup(
+            <DmarcCheckBlock
+                dmarc={{
+                    status: 'ok',
+                    lookup_source: 'organizational',
+                    lookup_host: 'dmarc.test',
+                    record: 'v=DMARC1; p=reject',
+                    parsed: {
+                        p: 'reject',
+                        sp_default: true,
+                        effective_p: 'reject',
+                        effective_from: 'p',
+                        applies_to_subdomain: true,
+                        pct: 100,
+                        pct_default: true,
+                        adkim: 'r',
+                        adkim_default: true,
+                        aspf: 'r',
+                        aspf_default: true,
+                    },
+                }}
+            />,
+        );
+        expect(orgSpInheritsP).toContain('reject (organizational domain)');
+        expect(orgSpInheritsP).toContain('not set (subdomains use p=reject), applies to this subdomain');
+
+        expect(
+            dmarcExplanation({
+                status: 'none',
+                parsed: { p: 'none', p_implicit: true, pct: 100, adkim: 'r', aspf: 'r' },
+            }),
+        ).toContain('No policy tag');
+
+        const explicitAlign = renderToStaticMarkup(
+            <DmarcCheckBlock
+                dmarc={{
+                    status: 'ok',
+                    record: 'v=DMARC1; p=none; adkim=r; aspf=r',
+                    parsed: {
+                        p: 'none',
+                        pct: 100,
+                        adkim: 'r',
+                        adkim_default: false,
+                        aspf: 'r',
+                        aspf_default: false,
+                    },
+                }}
+            />,
+        );
+        expect(explicitAlign).toContain('relaxed');
+        expect(explicitAlign).not.toContain('(default)');
+
+        expect(renderToStaticMarkup(<DmarcCheckBlock dmarc={{ status: 'missing' }} />)).toContain('No DMARC record');
+
+        expect(dmarcExplanation({ status: 'unchecked' })).toContain('not been checked');
+        expect(
+            dmarcExplanation({
+                status: 'ok',
+                parsed: { p: 'reject', pct: 50, adkim: 'r', aspf: 'r' },
+                warnings: ['partial_pct'],
+            }),
+        ).toContain('pct');
+        expect(
+            renderToStaticMarkup(
+                <DmarcCheckBlock
+                    dmarc={{
+                        status: 'ok',
+                        record: 'v=DMARC1; p=reject',
+                        parsed: {
+                            p: 'reject',
+                            pct: 100,
+                            sp_default: true,
+                            pct_default: true,
+                            adkim: 's',
+                            aspf: 's',
+                        },
+                    }}
+                />,
+            ),
+        ).toContain('100 (default)');
+
+        expect(dmarcBadgeTone({ status: 'invalid' })).toBe('permerror');
+        expect(dmarcBadgeTone({ status: 'multiple' })).toBe('permerror');
+        expect(dmarcBadgeTone({ status: 'ok', warnings: ['partial_pct'] })).toBe('warning');
+        expect(dmarcBadgeTone({ status: 'error' })).toBe('error');
+        expect(dmarcExplanation({ status: 'invalid', reason: 'missing_p' })).toContain('p=none');
+        expect(dmarcExplanation({ status: 'invalid', reason: 'malformed' })).toContain('semicolons');
+        expect(dmarcExplanation({ status: 'error', reason: 'timeout' })).toContain('timed out');
+        expect(dmarcExplanation({ status: 'error' })).toContain("Couldn't check DMARC");
+        expect(dmarcExplanation({ status: 'none', warnings: ['weak_subdomain_policy'] })).toContain('subdomain');
+        expect(
+            dmarcExplanation({
+                status: 'ok',
+                parsed: { p: 'quarantine', pct: 100, adkim: 'r', aspf: 'r' },
+            }),
+        ).toContain('Receivers send mail that fails DMARC to spam.');
+        expect(dmarcExplanation({ status: 'invalid', reason: 'bad_pct' })).toContain('RFC 7489');
+        expect(
+            dmarcExplanation({
+                status: 'ok',
+                parsed: { p: 'reject', pct: 100, adkim: 'r', aspf: 'r' },
+            }),
+        ).toBe('Receivers reject mail that fails DMARC.');
     });
 });

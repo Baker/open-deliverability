@@ -234,6 +234,34 @@ func TestDNSHealthViewFromIncludesSPFWarnings(t *testing.T) {
 	}
 }
 
+func TestDNSHealthViewFromDMARCDefaultsMissingStatus(t *testing.T) {
+	row := &models.DomainDNSHealth{
+		Checks: db.NewJSON(models.DNSHealthChecks{
+			DMARC: models.DNSHealthDMARC{Record: "v=DMARC1; p=none"},
+		}),
+	}
+	view := models.DNSHealthViewFrom(row)
+	if view.Checks.DMARC.Status != models.DMARCStatusMissing {
+		t.Fatalf("status = %q", view.Checks.DMARC.Status)
+	}
+}
+
+func TestDNSHealthViewFromIncludesSPFRedirectIgnoredWarning(t *testing.T) {
+	row := &models.DomainDNSHealth{
+		Checks: db.NewJSON(models.DNSHealthChecks{
+			SPF: models.DNSHealthSPF{
+				Status:   models.SPFStatusOK,
+				Record:   "v=spf1 -all redirect=other.example",
+				Warnings: []string{models.SPFWarnRedirectIgnored},
+			},
+		}),
+	}
+	view := models.DNSHealthViewFrom(row)
+	if len(view.Checks.SPF.Warnings) != 1 || view.Checks.SPF.Warnings[0] != models.SPFWarnRedirectIgnored {
+		t.Fatalf("warnings = %#v", view.Checks.SPF.Warnings)
+	}
+}
+
 func TestMergeDNSHealthKeepsPriorLastGoodOnRepeatedSPFError(t *testing.T) {
 	prevAt := time.Date(2025, 2, 1, 0, 0, 0, 0, time.UTC)
 	prevSnap := &models.DNSHealthSPFSnap{Status: models.SPFStatusOK, Record: "v=spf1 -all"}
@@ -296,6 +324,110 @@ func TestMergeDNSHealthKeepsLastGoodOnMXError(t *testing.T) {
 	got := models.MergeDNSHealthChecks(prev, prevAt, next)
 	if got.MX.LastGood == nil || got.MX.LastGood.Status != models.MXStatusOK {
 		t.Fatalf("last good = %#v", got.MX.LastGood)
+	}
+}
+
+func TestDNSHealthViewFromOmitsUncheckedDMARCForLegacyRows(t *testing.T) {
+	row := &models.DomainDNSHealth{
+		Checks: db.NewJSON(models.DNSHealthChecks{
+			MX:  models.DNSHealthMX{Status: models.MXStatusOK},
+			SPF: models.DNSHealthSPF{Status: models.SPFStatusOK, Record: "v=spf1 -all"},
+		}),
+	}
+	view := models.DNSHealthViewFrom(row)
+	if view.Checks.DMARC.Status != models.DMARCStatusUnchecked {
+		t.Fatalf("dmarc = %#v", view.Checks.DMARC)
+	}
+}
+
+func TestDNSHealthViewFromFiltersDMARCWarningsForClient(t *testing.T) {
+	row := &models.DomainDNSHealth{
+		Checks: db.NewJSON(models.DNSHealthChecks{
+			DMARC: models.DNSHealthDMARC{
+				Status:   models.DMARCStatusOK,
+				Warnings: []string{models.DMARCWarnPartialPct, "not_allowed"},
+			},
+		}),
+	}
+	view := models.DNSHealthViewFrom(row)
+	if len(view.Checks.DMARC.Warnings) != 1 || view.Checks.DMARC.Warnings[0] != models.DMARCWarnPartialPct {
+		t.Fatalf("warnings = %#v", view.Checks.DMARC.Warnings)
+	}
+}
+
+func TestDNSHealthViewFromIncludesDMARCRecordCount(t *testing.T) {
+	row := &models.DomainDNSHealth{
+		Checks: db.NewJSON(models.DNSHealthChecks{
+			DMARC: models.DNSHealthDMARC{
+				Status:      models.DMARCStatusMultiple,
+				Record:      "v=DMARC1; p=none",
+				RecordCount: 2,
+			},
+		}),
+	}
+	view := models.DNSHealthViewFrom(row)
+	if view.Checks.DMARC.RecordCount != 2 {
+		t.Fatalf("record_count = %d", view.Checks.DMARC.RecordCount)
+	}
+}
+
+func TestDNSHealthViewFromIncludesDMARC(t *testing.T) {
+	row := &models.DomainDNSHealth{
+		Checks: db.NewJSON(models.DNSHealthChecks{
+			DMARC: models.DNSHealthDMARC{
+				Status: models.DMARCStatusOK,
+				Record: "v=DMARC1; p=reject",
+				Parsed: &models.DNSHealthDMARCParsed{P: "reject", Pct: 100, Adkim: "r", Aspf: "r"},
+			},
+		}),
+	}
+	view := models.DNSHealthViewFrom(row)
+	if view.Checks.DMARC.Status != models.DMARCStatusOK {
+		t.Fatalf("dmarc = %#v", view.Checks.DMARC)
+	}
+}
+
+func TestDNSHealthViewFromOmitsDMARCResolverGarbage(t *testing.T) {
+	row := &models.DomainDNSHealth{
+		Checks: db.NewJSON(models.DNSHealthChecks{
+			DMARC: models.DNSHealthDMARC{Status: models.DMARCStatusError, Reason: "not_allowed"},
+		}),
+	}
+	raw, err := json.Marshal(models.DNSHealthViewFrom(row))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(raw), "not_allowed") {
+		t.Fatalf("leaked reason: %s", raw)
+	}
+}
+
+func TestMergeDNSHealthKeepsPriorDMARCLastGoodOnRepeatedError(t *testing.T) {
+	prevAt := time.Date(2023, 5, 1, 0, 0, 0, 0, time.UTC)
+	prevSnap := &models.DNSHealthDMARCSnap{Status: models.DMARCStatusOK, Record: "v=DMARC1; p=reject"}
+	prev := models.DNSHealthChecks{
+		DMARC: models.DNSHealthDMARC{
+			Status:     models.DMARCStatusError,
+			LastGood:   prevSnap,
+			LastGoodAt: &prevAt,
+		},
+	}
+	next := models.DNSHealthChecks{DMARC: models.DNSHealthDMARC{Status: models.DMARCStatusError}}
+	got := models.MergeDNSHealthChecks(prev, prevAt, next)
+	if got.DMARC.LastGood != prevSnap {
+		t.Fatalf("last good = %#v", got.DMARC.LastGood)
+	}
+}
+
+func TestMergeDNSHealthKeepsLastGoodOnDMARCError(t *testing.T) {
+	prevAt := time.Date(2024, 1, 1, 0, 0, 0, 0, time.UTC)
+	prev := models.DNSHealthChecks{
+		DMARC: models.DNSHealthDMARC{Status: models.DMARCStatusOK, Record: "v=DMARC1; p=reject"},
+	}
+	next := models.DNSHealthChecks{DMARC: models.DNSHealthDMARC{Status: models.DMARCStatusError, Reason: models.DMARCErrorReasonTimeout}}
+	got := models.MergeDNSHealthChecks(prev, prevAt, next)
+	if got.DMARC.LastGood == nil || got.DMARC.LastGood.Record == "" {
+		t.Fatalf("last good = %#v", got.DMARC)
 	}
 }
 

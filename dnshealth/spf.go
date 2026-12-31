@@ -403,10 +403,101 @@ func spfWarnings(terms []spfTerm) []string {
 	if !hasAll && !hasRedirect {
 		warnings = append(warnings, models.SPFWarnNoAll)
 	}
+	if hasAll && hasRedirect {
+		warnings = append(warnings, models.SPFWarnRedirectIgnored)
+	}
 	return warnings
 }
 
+func spfChainChild(chain *models.DNSHealthSPFNode, domain string) *models.DNSHealthSPFNode {
+	if chain == nil {
+		return nil
+	}
+	want := strings.ToLower(strings.TrimSuffix(domain, "."))
+	for i := range chain.Children {
+		child := &chain.Children[i]
+		got := strings.ToLower(strings.TrimSuffix(child.Domain, "."))
+		if got == want {
+			return child
+		}
+	}
+	return nil
+}
+
+func spfRedirectKey(domain string) string {
+	return strings.ToLower(strings.TrimSuffix(strings.TrimSpace(domain), "."))
+}
+
+func (eval *spfEvalCtx) markRedirectLoop() {
+	if eval.permError == "" {
+		eval.permError = models.SPFPermReasonRedirectLoop
+	}
+}
+
+func (eval *spfEvalCtx) redirectWalkLimitReached(visited map[string]bool) bool {
+	if len(visited) > spfMaxDNSLookups || eval.dnsLookups > spfMaxDNSLookups {
+		if eval.permError == "" {
+			eval.permError = models.SPFPermReasonTooManyLookups
+		}
+		return true
+	}
+	return false
+}
+
+func (eval *spfEvalCtx) resolveRedirectWarningTerms(ctx context.Context, target string, chain *models.DNSHealthSPFNode, visited map[string]bool) ([]spfTerm, bool) {
+	if eval.redirectWalkLimitReached(visited) {
+		return nil, false
+	}
+	target = strings.TrimSuffix(target, ".")
+	key := spfRedirectKey(target)
+	if visited[key] {
+		eval.markRedirectLoop()
+		return nil, false
+	}
+	visited[key] = true
+	defer delete(visited, key)
+
+	var record string
+	var childChain *models.DNSHealthSPFNode
+	if child := spfChainChild(chain, target); child != nil && child.Record != "" {
+		record = child.Record
+		childChain = child
+	} else {
+		eval.noteLookup()
+		if eval.redirectWalkLimitReached(visited) {
+			return nil, false
+		}
+		txt := eval.lookup.LookupTXT(ctx, target)
+		if txt.Outcome == dnsbl.OutcomeTimeout || txt.Outcome == dnsbl.OutcomeError {
+			return nil, false
+		}
+		records := spfRecordsFromTXT(txt.Records)
+		if len(records) != 1 {
+			return nil, false
+		}
+		record = records[0]
+	}
+	terms, reason := parseSPFTerms(record)
+	if reason != "" {
+		return nil, false
+	}
+	return eval.followRedirectWarningTerms(ctx, terms, childChain, visited)
+}
+
+func (eval *spfEvalCtx) followRedirectWarningTerms(ctx context.Context, terms []spfTerm, chain *models.DNSHealthSPFNode, visited map[string]bool) ([]spfTerm, bool) {
+	if termsHaveAll(terms) {
+		return terms, true
+	}
+	for _, t := range terms {
+		if t.modifier == spfModifierRedirect && !spfDomainSpecHasMacro(t.value) {
+			return eval.resolveRedirectWarningTerms(ctx, t.value, chain, visited)
+		}
+	}
+	return terms, true
+}
+
 func effectiveSPFWarnings(eval *spfEvalCtx, ctx context.Context, domain, record string, terms []spfTerm, chain *models.DNSHealthSPFNode) []string {
+	visited := map[string]bool{spfRedirectKey(domain): true}
 	if termsHaveAll(terms) {
 		return spfWarnings(terms)
 	}
@@ -414,24 +505,10 @@ func effectiveSPFWarnings(eval *spfEvalCtx, ctx context.Context, domain, record 
 		if t.modifier != spfModifierRedirect || spfDomainSpecHasMacro(t.value) {
 			continue
 		}
-		if chain != nil && len(chain.Children) > 0 && chain.Children[0].Record != "" {
-			childTerms, reason := parseSPFTerms(chain.Children[0].Record)
-			if reason == "" {
-				return spfWarnings(childTerms)
-			}
+		if final, ok := eval.resolveRedirectWarningTerms(ctx, t.value, chain, visited); ok {
+			return spfWarnings(final)
 		}
-		childDomain := strings.TrimSuffix(t.value, ".")
-		txt := eval.lookup.LookupTXT(ctx, childDomain)
-		if txt.Outcome == dnsbl.OutcomeTimeout || txt.Outcome == dnsbl.OutcomeError {
-			return spfWarnings(terms)
-		}
-		records := spfRecordsFromTXT(txt.Records)
-		if len(records) == 1 {
-			childTerms, reason := parseSPFTerms(records[0])
-			if reason == "" {
-				return spfWarnings(childTerms)
-			}
-		}
+		break
 	}
 	return spfWarnings(terms)
 }
@@ -455,12 +532,31 @@ func (e *spfEvalCtx) checkVoidLimit() {
 	}
 }
 
+func (e *spfEvalCtx) stampIncludeHop(parent, child *models.DNSHealthSPFNode, before int) {
+	parent.LookupContribution++
+	parent.CumulativeLookups = before + 1
+	if parent.CumulativeLookups > spfMaxDNSLookups {
+		parent.ExceedsLookupLimit = true
+	}
+	if child != nil {
+		atInclude := before + 1
+		if child.CumulativeLookups < atInclude {
+			child.CumulativeLookups = atInclude
+		}
+		if child.CumulativeLookups > spfMaxDNSLookups {
+			child.ExceedsLookupLimit = true
+		}
+	}
+}
+
 func (e *spfEvalCtx) stampTerm(node *models.DNSHealthSPFNode, before, added int) {
 	if added <= 0 {
 		return
 	}
 	node.LookupContribution += added
-	node.CumulativeLookups = before + added
+	if e.dnsLookups > node.CumulativeLookups {
+		node.CumulativeLookups = e.dnsLookups
+	}
 	if node.CumulativeLookups > spfMaxDNSLookups {
 		node.ExceedsLookupLimit = true
 	}
@@ -506,9 +602,9 @@ func (e *spfEvalCtx) buildChain(ctx context.Context, domain, record string, term
 				continue
 			}
 			childDomain := strings.TrimSuffix(t.value, ".")
-			child := e.expandInclude(ctx, childDomain, domain, seen, depth+1)
+			child := e.expandInclude(ctx, childDomain, domain, seen, depth+1, spfModifierRedirect)
 			if child != nil {
-				e.stampTerm(node, before, 1)
+				e.stampIncludeHop(node, child, before)
 				if child.Error != "" {
 					e.clearLookupHop(child)
 				}
@@ -526,9 +622,9 @@ func (e *spfEvalCtx) buildChain(ctx context.Context, domain, record string, term
 				continue
 			}
 			childDomain := strings.TrimSuffix(t.value, ".")
-			child := e.expandInclude(ctx, childDomain, domain, seen, depth+1)
+			child := e.expandInclude(ctx, childDomain, domain, seen, depth+1, spfMechanismInclude)
 			if child != nil {
-				e.stampTerm(node, before, 1)
+				e.stampIncludeHop(node, child, before)
 				if child.Error != "" {
 					e.clearLookupHop(child)
 				}
@@ -548,7 +644,13 @@ func (e *spfEvalCtx) buildChain(ctx context.Context, domain, record string, term
 				d, _, _ := strings.Cut(t.value, "/")
 				target = strings.TrimSuffix(d, ".")
 			}
-			e.countA(ctx, target)
+			if void := e.countA(ctx, target); void {
+				node.Children = append(node.Children, models.DNSHealthSPFNode{
+					Domain: target,
+					Term:   t.raw,
+					Void:   true,
+				})
+			}
 			e.stampTerm(node, before, e.dnsLookups-before)
 		case t.mech == spfMechanismMX:
 			if t.value != "" && spfDomainSpecHasMacro(strings.SplitN(t.value, "/", 2)[0]) {
@@ -579,7 +681,13 @@ func (e *spfEvalCtx) buildChain(ctx context.Context, domain, record string, term
 				continue
 			}
 			target := strings.TrimSuffix(t.value, ".")
-			e.countExistsTXT(ctx, target)
+			if void := e.countExistsTXT(ctx, target); void {
+				node.Children = append(node.Children, models.DNSHealthSPFNode{
+					Domain: target,
+					Term:   t.raw,
+					Void:   true,
+				})
+			}
 			e.stampTerm(node, before, e.dnsLookups-before)
 		}
 		if redirected {
@@ -589,16 +697,20 @@ func (e *spfEvalCtx) buildChain(ctx context.Context, domain, record string, term
 	return node
 }
 
-func (e *spfEvalCtx) expandInclude(ctx context.Context, domain, parentDomain string, seen map[string]bool, depth int) *models.DNSHealthSPFNode {
+func (e *spfEvalCtx) expandInclude(ctx context.Context, domain, parentDomain string, seen map[string]bool, depth int, hop string) *models.DNSHealthSPFNode {
 	key := strings.ToLower(domain)
 	if seen[key] {
+		loopErr := models.SPFPermReasonIncludeLoop
+		if hop == spfModifierRedirect {
+			loopErr = models.SPFPermReasonRedirectLoop
+		}
 		node := &models.DNSHealthSPFNode{
 			Domain:       domain,
 			IncludedFrom: parentDomain,
-			Error:        models.SPFPermReasonIncludeLoop,
+			Error:        loopErr,
 		}
 		if e.permError == "" {
-			e.permError = models.SPFPermReasonIncludeLoop
+			e.permError = loopErr
 		}
 		return node
 	}
@@ -653,32 +765,43 @@ func (e *spfEvalCtx) expandInclude(ctx context.Context, domain, parentDomain str
 	return e.buildChain(ctx, domain, childRecord, terms, seen, depth)
 }
 
-func (e *spfEvalCtx) countExistsTXT(ctx context.Context, domain string) {
+func (e *spfEvalCtx) countExistsTXT(ctx context.Context, domain string) bool {
 	e.noteLookup()
 	txt := e.lookup.LookupTXT(ctx, domain)
 	if txt.Outcome == dnsbl.OutcomeTimeout || txt.Outcome == dnsbl.OutcomeError {
 		e.markLookupFailure(domain, txt.Outcome, txt.ErrReason)
-		return
+		return false
 	}
 	if txt.Outcome == dnsbl.OutcomeNXDomain || txt.Outcome == dnsbl.OutcomeNoData {
 		e.noteVoid()
+		return true
 	}
+	return false
 }
 
 func (e *spfEvalCtx) countPTR() {
 	e.noteLookup()
 }
 
-func (e *spfEvalCtx) countA(ctx context.Context, domain string) {
+func (e *spfEvalCtx) countA(ctx context.Context, domain string) bool {
 	e.noteLookup()
 	a := e.lookup.LookupA(ctx, domain)
 	if a.Outcome == dnsbl.OutcomeTimeout || a.Outcome == dnsbl.OutcomeError {
 		e.markLookupFailure(domain, a.Outcome, a.ErrReason)
-		return
+		return false
 	}
-	if a.Outcome == dnsbl.OutcomeNXDomain || a.Outcome == dnsbl.OutcomeNoData {
+	aaaa := e.lookup.LookupAAAA(ctx, domain)
+	if aaaa.Outcome == dnsbl.OutcomeTimeout || aaaa.Outcome == dnsbl.OutcomeError {
+		e.markLookupFailure(domain, aaaa.Outcome, aaaa.ErrReason)
+		return false
+	}
+	aEmpty := a.Outcome == dnsbl.OutcomeNXDomain || a.Outcome == dnsbl.OutcomeNoData
+	aaaaEmpty := aaaa.Outcome == dnsbl.OutcomeNXDomain || aaaa.Outcome == dnsbl.OutcomeNoData
+	if aEmpty && aaaaEmpty {
 		e.noteVoid()
+		return true
 	}
+	return false
 }
 
 func (e *spfEvalCtx) countMX(ctx context.Context, domain string) {

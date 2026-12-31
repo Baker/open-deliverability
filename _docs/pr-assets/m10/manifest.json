@@ -1,0 +1,158 @@
+[
+    {
+        "file": "before-parent-mobile-390.png",
+        "scene": "before-parent",
+        "width": 390,
+        "text": "Domains\n\nlegacy.example.com\n\nBlocklist results for this sending domain.\n\nunknown\nEdit\nRemove\nCheck now\nDNS health\n\nChecked automatically every 30 minutes and when you choose Check now.\n\nChecked 3 minutes ago\n\nMail servers (MX)\nMail servers found\n\nMail to this domain goes to the lowest priority number first.\n\nHost\n\nmx.legacy.example.com\n\nPriority\n\n10\n\nSender policy (SPF)\nSPF record found\n\nSPF tells receivers which hosts may send mail for this domain.\n\nRecord\n\nv=spf1 -all\n\nDMARC policy\nNot checked yet\n\nDMARC has not been checked on this domain yet.\n\nLatest lookups\n\nThe newest lookup on each list. Hits and failures come first.\n\nNo checks yet."
+    },
+    {
+        "file": "before-parent-desktop.png",
+        "scene": "before-parent",
+        "width": 1280,
+        "text": "Domains\n\nlegacy.example.com\n\nBlocklist results for this sending domain.\n\nunknown\nEdit\nRemove\nCheck now\nDNS health\n\nChecked automatically every 30 minutes and when you choose Check now.\n\nChecked 3 minutes ago\n\nMail servers (MX)\nMail servers found\n\nMail to this domain goes to the lowest priority number first.\n\nHost\tPriority\nmx.legacy.example.com\t10\nSender policy (SPF)\nSPF record found\n\nSPF tells receivers which hosts may send mail for this domain.\n\nRecord\n\nv=spf1 -all\n\nDMARC policy\nNot checked yet\n\nDMARC has not been checked on this domain yet.\n\nLatest lookups\n\nThe newest lookup on each list. Hits and failures come first.\n\nNo checks yet."
+    },
+    {
+        "file": "dmarc-error-last-good-mobile-390.png",
+        "scene": "dmarc-error-last-good",
+        "width": 390,
+        "text": "Domains\n\ndmarc-error.example.com\n\nBlocklist results for this sending domain.\n\nunknown\nEdit\nRemove\nCheck now\nDNS health\n\nChecked automatically every 30 minutes and when you choose Check now.\n\nChecked 3 minutes ago\n\nMail servers (MX)\nMail servers found\n\nMail to this domain goes to the lowest priority number first.\n\nHost\n\nmx.dmarc-error.example.com\n\nPriority\n\n10\n\nSender policy (SPF)\nSPF record found\n\nSPF tells receivers which hosts may send mail for this domain.\n\ndmarc-error.example.com\n\nv=spf1 -all\n\nDMARC policy\nCouldn't check\n\nCouldn't check DMARC. DNS lookup timed out. We'll retry on the next check, or choose Check now.\n\nLast successful check 2 hours ago\n\nStale\nPolicy\nquarantine (send spoofed mail to spam)\nSubdomain policy\nnot set (subdomains use p=quarantine)\nApplies to (percent of mail)\n"
+    },
+    {
+        "file": "dmarc-error-last-good-desktop.png",
+        "scene": "dmarc-error-last-good",
+        "width": 1280,
+        "text": "Domains\n\ndmarc-error.example.com\n\nBlocklist results for this sending domain.\n\nunknown\nEdit\nRemove\nCheck now\nDNS health\n\nChecked automatically every 30 minutes and when you choose Check now.\n\nChecked 3 minutes ago\n\nMail servers (MX)\nMail servers found\n\nMail to this domain goes to the lowest priority number first.\n\nHost\tPriority\nmx.dmarc-error.example.com\t10\nSender policy (SPF)\nSPF record found\n\nSPF tells receivers which hosts may send mail for this domain.\n\ndmarc-error.example.com\n\nv=spf1 -all\n\nDMARC policy\nCouldn't check\n\nCouldn't check DMARC. DNS lookup timed out. We'll retry on the next check, or choose Check now.\n\nLast successful check 2 hours ago\n\nStale\nPolicy\nquarantine (send spoofed mail to spam)\nSubdomain policy\nnot set (subdomains use p=quarantine)\nApplies to (percent of mail)\n100 "
+    },
+    {
+        "file": "dmarc-invalid-mobile-390.png",
+        "scene": "dmarc-invalid",
+        "width": 390,
+        "text": "Domains\n\ndmarc-invalid.example.com\n\nBlocklist results for this sending domain.\n\nunknown\nEdit\nRemove\nCheck now\nDNS health\n\nChecked automatically every 30 minutes and when you choose Check now.\n\nChecked 3 minutes ago\n\nMail servers (MX)\nMail servers found\n\nMail to this domain goes to the lowest priority number first.\n\nHost\n\nmx.dmarc-invalid.example.com\n\nPriority\n\n10\n\nSender policy (SPF)\nSPF record found\n\nSPF tells receivers which hosts may send mail for this domain.\n\ndmarc-invalid.example.com\n\nv=spf1 -all\n\nDMARC policy\nInvalid pct value\n\nFix the tagged values so they match the DMARC specification (RFC 7489).\n\nRecord\n\nv=DMARC1;pct=broken;p=none\n\nLatest lookups\n\nThe newest lookup on each list. Hits and failures come first.\n\nNo checks yet."
+    },
+    {
+        "file": "dmarc-invalid-desktop.png",
+        "scene": "dmarc-invalid",
+        "width": 1280,
+        "text": "Domains\n\ndmarc-invalid.example.com\n\nBlocklist results for this sending domain.\n\nunknown\nEdit\nRemove\nCheck now\nDNS health\n\nChecked automatically every 30 minutes and when you choose Check now.\n\nChecked 3 minutes ago\n\nMail servers (MX)\nMail servers found\n\nMail to this domain goes to the lowest priority number first.\n\nHost\tPriority\nmx.dmarc-invalid.example.com\t10\nSender policy (SPF)\nSPF record found\n\nSPF tells receivers which hosts may send mail for this domain.\n\ndmarc-invalid.example.com\n\nv=spf1 -all\n\nDMARC policy\nInvalid pct value\n\nFix the tagged values so they match the DMARC specification (RFC 7489).\n\nRecord\n\nv=DMARC1;pct=broken;p=none\n\nLatest lookups\n\nThe newest lookup on each list. Hits and failures come first.\n\nNo checks yet."
+    },
+    {
+        "file": "dmarc-missing-mobile-390.png",
+        "scene": "dmarc-missing",
+        "width": 390,
+        "text": "Domains\n\nmissing-dmarc.example.com\n\nBlocklist results for this sending domain.\n\nunknown\nEdit\nRemove\nCheck now\nDNS health\n\nChecked automatically every 30 minutes and when you choose Check now.\n\nChecked 3 minutes ago\n\nMail servers (MX)\nMail servers found\n\nMail to this domain goes to the lowest priority number first.\n\nHost\n\nmx.missing-dmarc.example.com\n\nPriority\n\n10\n\nSender policy (SPF)\nSPF record found\n\nSPF tells receivers which hosts may send mail for this domain.\n\nmissing-dmarc.example.com\n\nv=spf1 -all\n\nDMARC policy\nNo DMARC record\n\nNo DMARC record. Publish a TXT record at _dmarc.<domain>, starting with v=DMARC1; p=none; rua=mailto:...\n\nLatest lookups\n\nThe newest lookup on each list. Hits and failures come first.\n\nNo checks yet."
+    },
+    {
+        "file": "dmarc-missing-desktop.png",
+        "scene": "dmarc-missing",
+        "width": 1280,
+        "text": "Domains\n\nmissing-dmarc.example.com\n\nBlocklist results for this sending domain.\n\nunknown\nEdit\nRemove\nCheck now\nDNS health\n\nChecked automatically every 30 minutes and when you choose Check now.\n\nChecked 3 minutes ago\n\nMail servers (MX)\nMail servers found\n\nMail to this domain goes to the lowest priority number first.\n\nHost\tPriority\nmx.missing-dmarc.example.com\t10\nSender policy (SPF)\nSPF record found\n\nSPF tells receivers which hosts may send mail for this domain.\n\nmissing-dmarc.example.com\n\nv=spf1 -all\n\nDMARC policy\nNo DMARC record\n\nNo DMARC record. Publish a TXT record at _dmarc.<domain>, starting with v=DMARC1; p=none; rua=mailto:...\n\nLatest lookups\n\nThe newest lookup on each list. Hits and failures come first.\n\nNo checks yet."
+    },
+    {
+        "file": "dmarc-multiple-mobile-390.png",
+        "scene": "dmarc-multiple",
+        "width": 390,
+        "text": "Domains\n\ndmarc-multi.example.com\n\nBlocklist results for this sending domain.\n\nunknown\nEdit\nRemove\nCheck now\nDNS health\n\nChecked automatically every 30 minutes and when you choose Check now.\n\nChecked 3 minutes ago\n\nMail servers (MX)\nMail servers found\n\nMail to this domain goes to the lowest priority number first.\n\nHost\n\nmx.dmarc-multi.example.com\n\nPriority\n\n10\n\nSender policy (SPF)\nSPF record found\n\nSPF tells receivers which hosts may send mail for this domain.\n\ndmarc-multi.example.com\n\nv=spf1 -all\n\nDMARC policy\nMore than one DMARC record\n\nThere are 2 DMARC records at this name. Receivers ignore all of them. Merge into one v=DMARC1 record.\n\n2 DMARC records\n\nRecord 1\n\nv=DMARC1;p=none\n\nRecord 2\n\nv=DMARC1;p=reject\n\nLatest lookups\n\nThe newest lookup on each list. Hits and failures come first.\n\nN"
+    },
+    {
+        "file": "dmarc-multiple-desktop.png",
+        "scene": "dmarc-multiple",
+        "width": 1280,
+        "text": "Domains\n\ndmarc-multi.example.com\n\nBlocklist results for this sending domain.\n\nunknown\nEdit\nRemove\nCheck now\nDNS health\n\nChecked automatically every 30 minutes and when you choose Check now.\n\nChecked 3 minutes ago\n\nMail servers (MX)\nMail servers found\n\nMail to this domain goes to the lowest priority number first.\n\nHost\tPriority\nmx.dmarc-multi.example.com\t10\nSender policy (SPF)\nSPF record found\n\nSPF tells receivers which hosts may send mail for this domain.\n\ndmarc-multi.example.com\n\nv=spf1 -all\n\nDMARC policy\nMore than one DMARC record\n\nThere are 2 DMARC records at this name. Receivers ignore all of them. Merge into one v=DMARC1 record.\n\n2 DMARC records\n\nRecord 1\n\nv=DMARC1;p=none\n\nRecord 2\n\nv=DMARC1;p=reject\n\nLatest lookups\n\nThe newest lookup on each list. Hits and failures come first.\n\nNo ch"
+    },
+    {
+        "file": "dmarc-none-mobile-390.png",
+        "scene": "dmarc-none",
+        "width": 390,
+        "text": "Domains\n\ndmarc-none.example.com\n\nBlocklist results for this sending domain.\n\nunknown\nEdit\nRemove\nCheck now\nDNS health\n\nChecked automatically every 30 minutes and when you choose Check now.\n\nChecked 3 minutes ago\n\nMail servers (MX)\nMail servers found\n\nMail to this domain goes to the lowest priority number first.\n\nHost\n\nmx.dmarc-none.example.com\n\nPriority\n\n10\n\nSender policy (SPF)\nSPF record found\n\nSPF tells receivers which hosts may send mail for this domain.\n\ndmarc-none.example.com\n\nv=spf1 -all\n\nDMARC policy\nMonitor only (p=none)\n\nDMARC is set to monitor only (p=none), so receivers won't block spoofed mail. Once your reports look clean, move to p=quarantine, then p=reject.\n\nPolicy\nnone (monitor only)\nSubdomain policy\nnot set (subdomains use p=none)\nApplies to (percent of mail)\n100 (default)"
+    },
+    {
+        "file": "dmarc-none-desktop.png",
+        "scene": "dmarc-none",
+        "width": 1280,
+        "text": "Domains\n\ndmarc-none.example.com\n\nBlocklist results for this sending domain.\n\nunknown\nEdit\nRemove\nCheck now\nDNS health\n\nChecked automatically every 30 minutes and when you choose Check now.\n\nChecked 3 minutes ago\n\nMail servers (MX)\nMail servers found\n\nMail to this domain goes to the lowest priority number first.\n\nHost\tPriority\nmx.dmarc-none.example.com\t10\nSender policy (SPF)\nSPF record found\n\nSPF tells receivers which hosts may send mail for this domain.\n\ndmarc-none.example.com\n\nv=spf1 -all\n\nDMARC policy\nMonitor only (p=none)\n\nDMARC is set to monitor only (p=none), so receivers won't block spoofed mail. Once your reports look clean, move to p=quarantine, then p=reject.\n\nPolicy\nnone (monitor only)\nSubdomain policy\nnot set (subdomains use p=none)\nApplies to (percent of mail)\n100 (default)\nDKI"
+    },
+    {
+        "file": "dmarc-ok-quarantine-mobile-390.png",
+        "scene": "dmarc-ok-quarantine",
+        "width": 390,
+        "text": "Domains\n\ndmarc-quarantine.example.com\n\nBlocklist results for this sending domain.\n\nunknown\nEdit\nRemove\nCheck now\nDNS health\n\nChecked automatically every 30 minutes and when you choose Check now.\n\nChecked 3 minutes ago\n\nMail servers (MX)\nMail servers found\n\nMail to this domain goes to the lowest priority number first.\n\nHost\n\nmx.dmarc-quarantine.example.com\n\nPriority\n\n10\n\nSender policy (SPF)\nSPF record found\n\nSPF tells receivers which hosts may send mail for this domain.\n\ndmarc-quarantine.example.com\n\nv=spf1 -all\n\nDMARC policy\nDMARC enforced\n\nReceivers send mail that fails DMARC to spam.\n\nPolicy\nquarantine (send spoofed mail to spam)\nSubdomain policy\nnot set (subdomains use p=quarantine)\nApplies to (percent of mail)\n100 (default)\nDKIM alignment\nrelaxed (default)\nSPF alignment\nrelaxed (defaul"
+    },
+    {
+        "file": "dmarc-ok-quarantine-desktop.png",
+        "scene": "dmarc-ok-quarantine",
+        "width": 1280,
+        "text": "Domains\n\ndmarc-quarantine.example.com\n\nBlocklist results for this sending domain.\n\nunknown\nEdit\nRemove\nCheck now\nDNS health\n\nChecked automatically every 30 minutes and when you choose Check now.\n\nChecked 3 minutes ago\n\nMail servers (MX)\nMail servers found\n\nMail to this domain goes to the lowest priority number first.\n\nHost\tPriority\nmx.dmarc-quarantine.example.com\t10\nSender policy (SPF)\nSPF record found\n\nSPF tells receivers which hosts may send mail for this domain.\n\ndmarc-quarantine.example.com\n\nv=spf1 -all\n\nDMARC policy\nDMARC enforced\n\nReceivers send mail that fails DMARC to spam.\n\nPolicy\nquarantine (send spoofed mail to spam)\nSubdomain policy\nnot set (subdomains use p=quarantine)\nApplies to (percent of mail)\n100 (default)\nDKIM alignment\nrelaxed (default)\nSPF alignment\nrelaxed (default)\n\n"
+    },
+    {
+        "file": "dmarc-ok-reject-mobile-390.png",
+        "scene": "dmarc-ok-reject",
+        "width": 390,
+        "text": "Domains\n\ndmarc-reject.example.com\n\nBlocklist results for this sending domain.\n\nunknown\nEdit\nRemove\nCheck now\nDNS health\n\nChecked automatically every 30 minutes and when you choose Check now.\n\nChecked 3 minutes ago\n\nMail servers (MX)\nMail servers found\n\nMail to this domain goes to the lowest priority number first.\n\nHost\n\nmx.dmarc-reject.example.com\n\nPriority\n\n10\n\nSender policy (SPF)\nSPF record found\n\nSPF tells receivers which hosts may send mail for this domain.\n\ndmarc-reject.example.com\n\nv=spf1 -all\n\nDMARC policy\nDMARC enforced\n\nReceivers reject mail that fails DMARC.\n\nPolicy\nreject (block spoofed mail)\nSubdomain policy\nnot set (subdomains use p=reject)\nApplies to (percent of mail)\n100 (default)\nDKIM alignment\nrelaxed\nSPF alignment\nrelaxed\n\nAggregate reports: mailto:reports@dmarc-reject.ex"
+    },
+    {
+        "file": "dmarc-ok-reject-desktop.png",
+        "scene": "dmarc-ok-reject",
+        "width": 1280,
+        "text": "Domains\n\ndmarc-reject.example.com\n\nBlocklist results for this sending domain.\n\nunknown\nEdit\nRemove\nCheck now\nDNS health\n\nChecked automatically every 30 minutes and when you choose Check now.\n\nChecked 3 minutes ago\n\nMail servers (MX)\nMail servers found\n\nMail to this domain goes to the lowest priority number first.\n\nHost\tPriority\nmx.dmarc-reject.example.com\t10\nSender policy (SPF)\nSPF record found\n\nSPF tells receivers which hosts may send mail for this domain.\n\ndmarc-reject.example.com\n\nv=spf1 -all\n\nDMARC policy\nDMARC enforced\n\nReceivers reject mail that fails DMARC.\n\nPolicy\nreject (block spoofed mail)\nSubdomain policy\nnot set (subdomains use p=reject)\nApplies to (percent of mail)\n100 (default)\nDKIM alignment\nrelaxed\nSPF alignment\nrelaxed\n\nAggregate reports: mailto:reports@dmarc-reject.exampl"
+    },
+    {
+        "file": "dmarc-ok-warn-mobile-390.png",
+        "scene": "dmarc-ok-warn",
+        "width": 390,
+        "text": "Domains\n\ndmarc-warn.example.com\n\nBlocklist results for this sending domain.\n\nunknown\nEdit\nRemove\nCheck now\nDNS health\n\nChecked automatically every 30 minutes and when you choose Check now.\n\nChecked 3 minutes ago\n\nMail servers (MX)\nMail servers found\n\nMail to this domain goes to the lowest priority number first.\n\nHost\n\nmx.dmarc-warn.example.com\n\nPriority\n\n10\n\nSender policy (SPF)\nSPF record found\n\nSPF tells receivers which hosts may send mail for this domain.\n\ndmarc-warn.example.com\n\nv=spf1 -all\n\nDMARC policy\nDMARC enforced\n\nReceivers reject mail that fails DMARC. pct is below 100, so the policy applies only to a fraction of mail. The subdomain policy (sp) is weaker than the organizational policy (p).\n\nPolicy\nreject (block spoofed mail)\nSubdomain policy\nnone (monitor only)\nApplies to (percen"
+    },
+    {
+        "file": "dmarc-ok-warn-desktop.png",
+        "scene": "dmarc-ok-warn",
+        "width": 1280,
+        "text": "Domains\n\ndmarc-warn.example.com\n\nBlocklist results for this sending domain.\n\nunknown\nEdit\nRemove\nCheck now\nDNS health\n\nChecked automatically every 30 minutes and when you choose Check now.\n\nChecked 3 minutes ago\n\nMail servers (MX)\nMail servers found\n\nMail to this domain goes to the lowest priority number first.\n\nHost\tPriority\nmx.dmarc-warn.example.com\t10\nSender policy (SPF)\nSPF record found\n\nSPF tells receivers which hosts may send mail for this domain.\n\ndmarc-warn.example.com\n\nv=spf1 -all\n\nDMARC policy\nDMARC enforced\n\nReceivers reject mail that fails DMARC. pct is below 100, so the policy applies only to a fraction of mail. The subdomain policy (sp) is weaker than the organizational policy (p).\n\nPolicy\nreject (block spoofed mail)\nSubdomain policy\nnone (monitor only)\nApplies to (percent of"
+    },
+    {
+        "file": "dmarc-org-fallback-mobile-390.png",
+        "scene": "dmarc-org-fallback",
+        "width": 390,
+        "text": "Domains\n\nmail.sub.dmarc.test\n\nBlocklist results for this sending domain.\n\nunknown\nEdit\nRemove\nCheck now\nDNS health\n\nChecked automatically every 30 minutes and when you choose Check now.\n\nChecked 3 minutes ago\n\nMail servers (MX)\nMail servers found\n\nMail to this domain goes to the lowest priority number first.\n\nHost\n\nmx.mail.sub.dmarc.test\n\nPriority\n\n10\n\nSender policy (SPF)\nSPF record found\n\nSPF tells receivers which hosts may send mail for this domain.\n\nmail.sub.dmarc.test\n\nv=spf1 -all\n\nDMARC policy\nDMARC enforced\n\nReceivers reject mail that fails DMARC.\n\nUsing the DMARC record from dmarc.test (organizational domain).\n\nPolicy\nreject (organizational domain)\nSubdomain policy\nnot set (subdomains use p=reject), applies to this subdomain\nApplies to (percent of mail)\n100 (default)\nDKIM alignment\n"
+    },
+    {
+        "file": "dmarc-org-fallback-desktop.png",
+        "scene": "dmarc-org-fallback",
+        "width": 1280,
+        "text": "Domains\n\nmail.sub.dmarc.test\n\nBlocklist results for this sending domain.\n\nunknown\nEdit\nRemove\nCheck now\nDNS health\n\nChecked automatically every 30 minutes and when you choose Check now.\n\nChecked 3 minutes ago\n\nMail servers (MX)\nMail servers found\n\nMail to this domain goes to the lowest priority number first.\n\nHost\tPriority\nmx.mail.sub.dmarc.test\t10\nSender policy (SPF)\nSPF record found\n\nSPF tells receivers which hosts may send mail for this domain.\n\nmail.sub.dmarc.test\n\nv=spf1 -all\n\nDMARC policy\nDMARC enforced\n\nReceivers reject mail that fails DMARC.\n\nUsing the DMARC record from dmarc.test (organizational domain).\n\nPolicy\nreject (organizational domain)\nSubdomain policy\nnot set (subdomains use p=reject), applies to this subdomain\nApplies to (percent of mail)\n100 (default)\nDKIM alignment\nrela"
+    },
+    {
+        "file": "dmarc-org-fallback-sp-none-mobile-390.png",
+        "scene": "dmarc-org-fallback-sp-none",
+        "width": 390,
+        "text": "Domains\n\na.b.example.co.uk\n\nBlocklist results for this sending domain.\n\nunknown\nEdit\nRemove\nCheck now\nDNS health\n\nChecked automatically every 30 minutes and when you choose Check now.\n\nChecked 3 minutes ago\n\nMail servers (MX)\nMail servers found\n\nMail to this domain goes to the lowest priority number first.\n\nHost\n\nmx.a.b.example.co.uk\n\nPriority\n\n10\n\nSender policy (SPF)\nSPF record found\n\nSPF tells receivers which hosts may send mail for this domain.\n\na.b.example.co.uk\n\nv=spf1 -all\n\nDMARC policy\nNot enforced for this subdomain\n\nThe organizational record sets sp=none, so receivers don't block spoofed mail for this subdomain. To protect it, set sp=quarantine or sp=reject on example.co.uk, or publish a DMARC record at this subdomain.\n\nUsing the DMARC record from example.co.uk (organizational dom"
+    },
+    {
+        "file": "dmarc-org-fallback-sp-none-desktop.png",
+        "scene": "dmarc-org-fallback-sp-none",
+        "width": 1280,
+        "text": "Domains\n\na.b.example.co.uk\n\nBlocklist results for this sending domain.\n\nunknown\nEdit\nRemove\nCheck now\nDNS health\n\nChecked automatically every 30 minutes and when you choose Check now.\n\nChecked 3 minutes ago\n\nMail servers (MX)\nMail servers found\n\nMail to this domain goes to the lowest priority number first.\n\nHost\tPriority\nmx.a.b.example.co.uk\t10\nSender policy (SPF)\nSPF record found\n\nSPF tells receivers which hosts may send mail for this domain.\n\na.b.example.co.uk\n\nv=spf1 -all\n\nDMARC policy\nNot enforced for this subdomain\n\nThe organizational record sets sp=none, so receivers don't block spoofed mail for this subdomain. To protect it, set sp=quarantine or sp=reject on example.co.uk, or publish a DMARC record at this subdomain.\n\nUsing the DMARC record from example.co.uk (organizational domain)"
+    },
+    {
+        "file": "dmarc-stale-mobile-390.png",
+        "scene": "dmarc-stale",
+        "width": 390,
+        "text": "Domains\n\ndmarc-stale.example.com\n\nBlocklist results for this sending domain.\n\nunknown\nEdit\nRemove\nCheck now\nDNS health\n\nChecked automatically every 30 minutes and when you choose Check now.\n\nChecked 6 hours ago\n\nMail servers (MX)\nMail servers found\nStale\n\nMail to this domain goes to the lowest priority number first.\n\nHost\n\nmx.dmarc-stale.example.com\n\nPriority\n\n10\n\nSender policy (SPF)\nSPF record found\nStale\n\nSPF tells receivers which hosts may send mail for this domain.\n\ndmarc-stale.example.com\n\nv=spf1 -all\n\nDMARC policy\nDMARC enforced\nStale\n\nReceivers reject mail that fails DMARC.\n\nPolicy\nreject (block spoofed mail)\nSubdomain policy\nnot set (subdomains use p=reject)\nApplies to (percent of mail)\n100 (default)\nDKIM alignment\nrelaxed (default)\nSPF alignment\nrelaxed (default)\n\nAggregate report"
+    },
+    {
+        "file": "dmarc-stale-desktop.png",
+        "scene": "dmarc-stale",
+        "width": 1280,
+        "text": "Domains\n\ndmarc-stale.example.com\n\nBlocklist results for this sending domain.\n\nunknown\nEdit\nRemove\nCheck now\nDNS health\n\nChecked automatically every 30 minutes and when you choose Check now.\n\nChecked 6 hours ago\n\nMail servers (MX)\nMail servers found\nStale\n\nMail to this domain goes to the lowest priority number first.\n\nHost\tPriority\nmx.dmarc-stale.example.com\t10\nSender policy (SPF)\nSPF record found\nStale\n\nSPF tells receivers which hosts may send mail for this domain.\n\ndmarc-stale.example.com\n\nv=spf1 -all\n\nDMARC policy\nDMARC enforced\nStale\n\nReceivers reject mail that fails DMARC.\n\nPolicy\nreject (block spoofed mail)\nSubdomain policy\nnot set (subdomains use p=reject)\nApplies to (percent of mail)\n100 (default)\nDKIM alignment\nrelaxed (default)\nSPF alignment\nrelaxed (default)\n\nAggregate reports: m"
+    },
+    {
+        "file": "dmarc-txt-order-mobile-390.png",
+        "scene": "dmarc-txt-order",
+        "width": 390,
+        "text": "Domains\n\ndmarc-order.example.com\n\nBlocklist results for this sending domain.\n\nunknown\nEdit\nRemove\nCheck now\nDNS health\n\nChecked automatically every 30 minutes and when you choose Check now.\n\nChecked 3 minutes ago\n\nMail servers (MX)\nMail servers found\n\nMail to this domain goes to the lowest priority number first.\n\nHost\n\nmx.dmarc-order.example.com\n\nPriority\n\n10\n\nSender policy (SPF)\nSPF record found\n\nSPF tells receivers which hosts may send mail for this domain.\n\ndmarc-order.example.com\n\nv=spf1 -all\n\nDMARC policy\nDMARC enforced\n\nReceivers reject mail that fails DMARC.\n\nPolicy\nreject (block spoofed mail)\nSubdomain policy\nnot set (subdomains use p=reject)\nApplies to (percent of mail)\n100 (default)\nDKIM alignment\nrelaxed (default)\nSPF alignment\nrelaxed (default)\n\nAggregate reports: mailto:report"
+    },
+    {
+        "file": "dmarc-txt-order-desktop.png",
+        "scene": "dmarc-txt-order",
+        "width": 1280,
+        "text": "Domains\n\ndmarc-order.example.com\n\nBlocklist results for this sending domain.\n\nunknown\nEdit\nRemove\nCheck now\nDNS health\n\nChecked automatically every 30 minutes and when you choose Check now.\n\nChecked 3 minutes ago\n\nMail servers (MX)\nMail servers found\n\nMail to this domain goes to the lowest priority number first.\n\nHost\tPriority\nmx.dmarc-order.example.com\t10\nSender policy (SPF)\nSPF record found\n\nSPF tells receivers which hosts may send mail for this domain.\n\ndmarc-order.example.com\n\nv=spf1 -all\n\nDMARC policy\nDMARC enforced\n\nReceivers reject mail that fails DMARC.\n\nPolicy\nreject (block spoofed mail)\nSubdomain policy\nnot set (subdomains use p=reject)\nApplies to (percent of mail)\n100 (default)\nDKIM alignment\nrelaxed (default)\nSPF alignment\nrelaxed (default)\n\nAggregate reports: mailto:reports@dm"
+    }
+]

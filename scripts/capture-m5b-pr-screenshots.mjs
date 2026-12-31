@@ -99,7 +99,8 @@ const expects = {
     'spf-too-many-lookups': ['needs', 'receivers may reject', 'over the limit'],
     'spf-void-lookups': ['3 void DNS lookup'],
     'spf-include-no-spf': ['Included domain has no SPF', 'has no SPF record', 'nosp.example'],
-    'spf-include-loop': ['include loop', 'includes itself'],
+    'spf-include-loop': ['include loop', 'points back in a loop'],
+    'spf-redirect-loop': ['SPF redirect loop', 'redirects back', 'redirect='],
     'spf-macro': ['Not evaluated without a sender IP'],
     'spf-plus-all': ['Allows any sender (+all)', '+all lets any server'],
     'spf-question-all': ['Permissive ?all', '?all is unusually permissive'],
@@ -115,7 +116,9 @@ const expects = {
     'spf-all-redirect-ignored': ['SPF record found', 'v=spf1 -all redirect='],
     'spf-deep-nesting': ['l3.spf-deep.example.com', 'total 3'],
     'spf-redirect-plusall-warning': ['Allows any sender (+all)', 'plus.spf-redir-plusall'],
-    'spf-too-many-mx-names': ['Too many MX hostnames', '10 mail hosts'],
+    'spf-too-many-mx-names': ['Too many MX hostnames', '10 mail hosts', 'Sender policy (SPF)'],
+    'spf-branching-includes': ['a.spf-branch.example.com', 'b.spf-branch.example.com', 'total 2', 'DMARC enforced'],
+    'spf-a-void-hop': ['Void lookup', 'DMARC enforced'],
     'dns-check-loading': ['Updating DNS health', 'Checking', 'Sender policy (SPF)'],
 };
 
@@ -125,8 +128,14 @@ const longChainScenes = new Set([
     'spf-error-last-good',
     'spf-nested-include',
     'spf-include-loop',
+    'spf-redirect-loop',
     'spf-deep-nesting',
     'spf-mx-heavy',
+    'spf-too-many-mx-names',
+    'spf-branching-includes',
+    'spf-a-void-hop',
+    'spf-macro',
+    'spf-redirect-plusall-warning',
 ]);
 
 async function expandPageForFullScreenshot(page) {
@@ -273,12 +282,11 @@ async function shot(page, baseUrl, domainId, domainName, outPath, sceneFile, wid
     await page.goto(`${baseUrl}/monitored-domains/${domainId}`, { waitUntil: 'networkidle' });
     await page.getByRole('heading', { name: domainName, level: 1 }).waitFor();
     await page.getByRole('heading', { name: 'DNS health' }).waitFor();
+    const main = page.locator('main');
     const needles = expects[sceneFile] ?? ['DNS health'];
+    const body = await main.innerText();
     for (const needle of needles) {
-        try {
-            await page.waitForFunction((n) => document.body.innerText.includes(n), needle, { timeout: 15000 });
-        } catch {
-            const body = await page.locator('main').innerText();
+        if (!body.includes(needle)) {
             throw new Error(`scene ${sceneFile} missing ${JSON.stringify(needle)} in:\n${body.slice(0, 1200)}`);
         }
     }
@@ -292,20 +300,22 @@ async function shot(page, baseUrl, domainId, domainName, outPath, sceneFile, wid
         }
     }
     const expanded = longChainScenes.has(sceneFile) || width === 390;
-    if (expanded) {
+    const forceFullPage = sceneFile === 'spf-too-many-mx-names' && width === 1280;
+    if (expanded || forceFullPage) {
         await expandPageForFullScreenshot(page);
     }
     const shell = page.locator('[data-m5b-shell]');
-    if (expanded && (await shell.count()) > 0) {
+    if (expanded && !forceFullPage && (await shell.count()) > 0) {
         await shell.screenshot({ path: outPath });
     } else {
-        await page.screenshot({ path: outPath, fullPage: expanded });
+        await page.screenshot({ path: outPath, fullPage: expanded || forceFullPage });
     }
     return page.locator('main').innerText();
 }
 
 async function main() {
-    const scenes = loadScenes();
+    const sceneOnly = process.env.SCENE_ONLY;
+    const scenes = loadScenes().filter((s) => !sceneOnly || s.file === sceneOnly);
     const latest = readLatest();
     const dbPath = latest.database;
     const baseUrl = latest.url;

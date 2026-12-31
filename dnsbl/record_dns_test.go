@@ -887,6 +887,54 @@ func TestExchangeRecordSkipsUnreachableNameserver(t *testing.T) {
 	}
 }
 
+func TestRecordNetRejectsInvalidQName(t *testing.T) {
+	ctx := context.Background()
+	net := RecordNet{}
+	if got := net.LookupTXT(ctx, " "); got.Outcome != OutcomeError {
+		t.Fatalf("txt outcome = %v", got.Outcome)
+	}
+	if got := net.LookupMX(ctx, ""); got.Outcome != OutcomeError {
+		t.Fatalf("mx outcome = %v", got.Outcome)
+	}
+	if got := net.LookupA(ctx, "\t"); got.Outcome != OutcomeError {
+		t.Fatalf("a outcome = %v", got.Outcome)
+	}
+	if got := net.LookupAAAA(ctx, ".."); got.Outcome != OutcomeError {
+		t.Fatalf("aaaa outcome = %v", got.Outcome)
+	}
+}
+
+func TestRecordNetLookupPTRInvalidAddress(t *testing.T) {
+	got := RecordNet{}.LookupPTR(context.Background(), netip.Addr{})
+	if got.Outcome != OutcomeError {
+		t.Fatalf("outcome = %v", got.Outcome)
+	}
+}
+
+func TestParseTXTSkipsNonTXTAnswers(t *testing.T) {
+	msg := new(dns.Msg)
+	msg.Answer = []dns.RR{
+		&dns.A{Hdr: dns.RR_Header{Rrtype: dns.TypeA}, A: net.IPv4(1, 2, 3, 4).To4()},
+		&dns.TXT{Txt: []string{"hello"}},
+	}
+	out := parseTXT(msg)
+	if len(out) != 1 || out[0] != "hello" {
+		t.Fatalf("txt = %#v", out)
+	}
+}
+
+func TestParseMXSkipsNonMXAnswers(t *testing.T) {
+	msg := new(dns.Msg)
+	msg.Answer = []dns.RR{
+		&dns.A{Hdr: dns.RR_Header{Rrtype: dns.TypeA}, A: net.IPv4(1, 2, 3, 4).To4()},
+		&dns.MX{Mx: "mx.example.", Preference: 10},
+	}
+	out := parseMX(msg)
+	if len(out) != 1 || out[0].Host != "mx.example." {
+		t.Fatalf("mx = %#v", out)
+	}
+}
+
 func TestExchangeRecordAllSERVFAILReturnsLastReply(t *testing.T) {
 	zone := "allservfail.example."
 	msg := new(dns.Msg)

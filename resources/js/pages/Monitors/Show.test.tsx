@@ -22,6 +22,7 @@ function domainHealth(overrides: Partial<DNSHealth['checks']> & Pick<DNSHealth['
         checked_at: checkedAt,
         checks: {
             spf: { status: 'none' },
+            dmarc: { status: 'missing' },
             ...overrides,
         },
     };
@@ -264,6 +265,19 @@ describe('dns health', () => {
         );
 
         expect(html).toContain('check MX records');
+    });
+
+    it('shows DMARC unchecked when legacy checks omit it', () => {
+        const html = domainPage(
+            domainHealth({
+                mx: { status: 'ok', records: [{ host: 'mx.example.com', priority: 10 }] },
+                spf: { status: 'ok', record: 'v=spf1 -all' },
+                dmarc: { status: 'unchecked' },
+            }),
+        );
+        expect(html).toContain('SPF record found');
+        expect(html).toContain('DMARC policy');
+        expect(html).toContain('Not checked yet');
     });
 
     it('renders spf permerror and plus_all warning badges', () => {
