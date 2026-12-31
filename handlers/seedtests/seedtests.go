@@ -7,6 +7,7 @@ import (
 	"go.laravel.com/model"
 	"go.laravel.com/web"
 
+	"app/actions"
 	"app/models"
 )
 
@@ -45,12 +46,14 @@ func Show(r *web.Request) *web.Response {
 	}
 
 	cards := make([]map[string]any, 0, len(placements))
+	rows := make([]actions.PlacementRow, 0, len(placements))
 	for _, placement := range placements {
 		provider, address := "", ""
 		if placement.SeedInbox != nil {
 			provider = placement.SeedInbox.Provider
 			address = placement.SeedInbox.Address
 		}
+		rows = append(rows, actions.PlacementRow{Status: placement.Status, Provider: provider})
 		cards = append(cards, map[string]any{
 			"id":         placement.ID,
 			"provider":   provider,
@@ -64,7 +67,8 @@ func Show(r *web.Request) *web.Response {
 	}
 
 	return inertia.Render("Seeds/Show", inertia.Props{
-		"test":       test,
-		"placements": cards,
+		"test":               test,
+		"placements":         cards,
+		"placement_summary": actions.SummarizePlacementRows(rows),
 	})
 }

@@ -46,9 +46,24 @@ describe('pages render their main states', () => {
                     { kind: 'domain', id: 2, label: '', target: 'news.example' },
                 ]}
                 checks={[]}
-                tests={[{ id: 3, subject: '', from_address: 'a@b.c', status: 'open', received_at: '' }]}
+                tests={[
+                    {
+                        id: 3,
+                        subject: '',
+                        from_address: 'a@b.c',
+                        status: 'open',
+                        received_at: '',
+                        placement_summary: {
+                            total: 2,
+                            provisional: false,
+                            counts: { inbox: 1, spam: 1 },
+                            rates: { inbox: 50, spam: 50 },
+                        },
+                    },
+                ]}
             />,
         );
+        expect(filled).toContain('50%');
         expect(filled).toContain('/monitored-ips/1');
         expect(filled).toContain('/monitored-domains/2');
         expect(filled).toContain('(no subject)');
@@ -674,8 +689,22 @@ describe('pages render their main states', () => {
                         checked_at: null,
                     },
                 ]}
+                placement_summary={{
+                    overall: {
+                        total: 2,
+                        provisional: true,
+                        counts: { inbox: 1, pending: 1 },
+                        rates: { inbox: 50, pending: 50 },
+                    },
+                    by_provider: {
+                        gmail: { total: 1, provisional: false, counts: { inbox: 1 }, rates: { inbox: 100 } },
+                        outlook: { total: 1, provisional: true, counts: { pending: 1 }, rates: { pending: 100 } },
+                    },
+                }}
             />,
         );
+        expect(show).toContain('Placement overall');
+        expect(show).toContain('50%');
         expect(show).toContain('pass');
         expect(show).toContain('fail');
         expect(show).toContain('Not seen yet');

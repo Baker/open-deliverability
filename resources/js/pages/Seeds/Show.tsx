@@ -2,6 +2,7 @@ import { Link } from '@inertiajs/react';
 import type { ReactNode } from 'react';
 
 import { pageLayout } from '../../components/Layout';
+import { PlacementSummaryPanel, type PlacementSummaryData } from '../../components/PlacementSummary';
 import Status from '../../components/Status';
 import { Time } from '../../components/TimeCell';
 
@@ -35,9 +36,16 @@ type Placement = {
     checked_at: string | null;
 };
 
-type Props = { test: SeedTest; placements: Placement[] };
+type SeedTestPlacementSummary = {
+    overall: PlacementSummaryData;
+    by_provider: Record<string, PlacementSummaryData>;
+};
 
-export default function Show({ test, placements }: Props) {
+type Props = { test: SeedTest; placements: Placement[]; placement_summary: SeedTestPlacementSummary };
+
+const providerOrder = ['gmail', 'outlook', 'imap'];
+
+export default function Show({ test, placements, placement_summary }: Props) {
     const auth = test.authentication_results ?? {};
 
     return (
@@ -55,7 +63,21 @@ export default function Show({ test, placements }: Props) {
                         {test.from_address} · <span className="font-mono">{test.message_id}</span>
                     </p>
                 </div>
-                <Status value={test.status} />
+                <span className="flex flex-wrap items-center gap-2">
+                    {placement_summary.overall.provisional && (
+                        <span className="rounded-full bg-sky-100 px-2 py-0.5 text-xs font-medium text-sky-900 dark:bg-sky-950 dark:text-sky-200">
+                            Provisional
+                        </span>
+                    )}
+                    <Status value={test.status} />
+                </span>
+            </div>
+
+            <div className="mt-8 flex flex-col gap-4">
+                <PlacementSummaryPanel summary={placement_summary.overall} title="Placement overall" />
+                {providerSections(placement_summary.by_provider).map(([provider, summary]) => (
+                    <PlacementSummaryPanel key={provider} summary={summary} title={`Placement · ${provider}`} />
+                ))}
             </div>
 
             <article className="mt-8 rounded-lg border border-stone-200 bg-white p-5 dark:border-stone-800 dark:bg-stone-900 dark:inset-ring dark:inset-ring-white/5">
@@ -125,6 +147,13 @@ function Auth({ label, value }: { label: string; value: string }) {
             <dd className="font-medium">{value}</dd>
         </div>
     );
+}
+
+function providerSections(byProvider: Record<string, PlacementSummaryData>): [string, PlacementSummaryData][] {
+    const keys = Object.keys(byProvider);
+    const ordered = providerOrder.filter((provider) => keys.includes(provider));
+    const rest = keys.filter((provider) => !providerOrder.includes(provider)).sort();
+    return [...ordered, ...rest].map((provider) => [provider, byProvider[provider]]);
 }
 
 function Headers({ headers }: { headers: Record<string, string[]> | null }) {

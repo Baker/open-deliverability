@@ -5,6 +5,7 @@ import { pageLayout } from '../components/Layout';
 import Status from '../components/Status';
 import TimeCell, { Time } from '../components/TimeCell';
 import { displayName } from '../displayName';
+import { placementSummaryText, type PlacementSummaryData } from '../components/PlacementSummary';
 
 type SeedTest = {
     id: number;
@@ -14,6 +15,7 @@ type SeedTest = {
     received_at: string;
     placements_count?: number;
     placements?: Record<string, number>;
+    placement_summary?: PlacementSummaryData;
 };
 
 type Listed = { kind: string; id: number; label: string; target: string };
@@ -185,7 +187,8 @@ export default function Dashboard({ counts, listed, checks, tests }: Props) {
                         </Link>
                     </div>
                     <p className="max-w-[56ch] text-base/7 text-pretty text-stone-600 sm:text-sm/6 dark:text-stone-400">
-                        Mail that reached a trigger address. Counts show inbox, spam, missing, and the other folders.
+                        Mail that reached a trigger address. Each row shows inbox, spam, missing, and the other folders
+                        as counts and shares of every seed inbox on that test.
                     </p>
                 </div>
                 {tests.length === 0 ? (
@@ -214,7 +217,12 @@ export default function Dashboard({ counts, listed, checks, tests }: Props) {
                                             )}
                                         </p>
                                     </div>
-                                    <span className="shrink-0">
+                                    <span className="flex shrink-0 flex-wrap items-center justify-end gap-2">
+                                        {test.placement_summary?.provisional && (
+                                            <span className="rounded-full bg-sky-100 px-2 py-0.5 text-xs font-medium text-sky-900 dark:bg-sky-950 dark:text-sky-200">
+                                                Provisional
+                                            </span>
+                                        )}
                                         <Status value={test.status} />
                                     </span>
                                 </li>
@@ -285,24 +293,13 @@ function listedDetail(count: number): string {
     return `${count.toLocaleString('en-US')} listed.`;
 }
 
-const placementOrder = ['inbox', 'spam', 'promotions', 'social', 'updates', 'missing', 'pending', 'error'];
-
 function seedMeta(test: SeedTest): string {
     const parts = [test.from_address];
-    const summary = placementSummary(test.placements);
+    const summary = placementSummaryText(test.placement_summary);
     if (summary) {
         parts.push(summary);
-    } else if (typeof test.placements_count === 'number') {
+    } else if (typeof test.placements_count === 'number' && test.placements_count > 0) {
         parts.push(test.placements_count === 1 ? '1 seed inbox' : `${test.placements_count} seed inboxes`);
     }
     return parts.filter(Boolean).join(' · ');
-}
-
-function placementSummary(placements: Record<string, number> | undefined): string {
-    if (!placements) return '';
-    const known = placementOrder.filter((status) => placements[status]);
-    const rest = Object.keys(placements)
-        .filter((status) => placements[status] && !placementOrder.includes(status))
-        .sort();
-    return [...known, ...rest].map((status) => `${placements[status]} ${status}`).join(', ');
 }
