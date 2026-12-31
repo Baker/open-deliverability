@@ -586,6 +586,52 @@ func TestCheckSPFExpModifierAllowed(t *testing.T) {
 	}
 }
 
+func TestCheckSPFRedirectEmptyTargetFails(t *testing.T) {
+	stub := &recordDNSStub{}
+	server := startRecordDNSStub(t, stub)
+	t.Setenv("DNSBL_NAMESERVER", server)
+	root := "redirempty.example."
+	stub.set(root, dns.TypeTXT, spfTXT(root, "v=spf1 redirect= -all"))
+
+	got := CheckSPF(context.Background(), dnsbl.RecordNet{}, "redirempty.example")
+	if got.Status != models.SPFStatusPermError || got.Reason != models.SPFPermReasonSyntax {
+		t.Fatalf("got = %+v", got)
+	}
+}
+
+func TestCheckSPFIncludeBadDomainLabelFails(t *testing.T) {
+	stub := &recordDNSStub{}
+	server := startRecordDNSStub(t, stub)
+	t.Setenv("DNSBL_NAMESERVER", server)
+	root := "badlabel.example."
+	stub.set(root, dns.TypeTXT, spfTXT(root, "v=spf1 include:..bad.example -all"))
+
+	got := CheckSPF(context.Background(), dnsbl.RecordNet{}, "badlabel.example")
+	if got.Status != models.SPFStatusPermError || got.Reason != models.SPFPermReasonSyntax {
+		t.Fatalf("got = %+v", got)
+	}
+}
+
+func TestCheckSPFMechanismSlashOnlySuffix(t *testing.T) {
+	stub := &recordDNSStub{}
+	server := startRecordDNSStub(t, stub)
+	t.Setenv("DNSBL_NAMESERVER", server)
+	root := "aslash.example."
+	stub.set(root, dns.TypeTXT, spfTXT(root, "v=spf1 a/24 -all"))
+	stub.set(root, dns.TypeA, dnsReply{
+		rcode: dns.RcodeSuccess,
+		answers: []dns.RR{&dns.A{
+			Hdr: dns.RR_Header{Name: root, Rrtype: dns.TypeA, Class: dns.ClassINET},
+			A:   net.IPv4(203, 0, 113, 9).To4(),
+		}},
+	})
+
+	got := CheckSPF(context.Background(), dnsbl.RecordNet{}, "aslash.example")
+	if got.Status == models.SPFStatusOK && got.LookupCount < 1 {
+		t.Fatalf("got = %+v", got)
+	}
+}
+
 func TestCheckSPFQualifierOnlyTokenFails(t *testing.T) {
 	stub := &recordDNSStub{}
 	server := startRecordDNSStub(t, stub)
