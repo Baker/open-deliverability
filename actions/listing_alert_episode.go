@@ -174,4 +174,3 @@ func upsertListingAlertDeliveryPartial(ctx context.Context, key listingEventKey,
 		AnnouncedListingEventID: announcedListingEventID,
 	})
 }
-
