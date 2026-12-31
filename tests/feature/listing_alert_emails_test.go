@@ -809,13 +809,14 @@ func TestListingAlertScopeWithCooldownAndSkipsDelivery(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if err := model.Create(client.Context(), &models.BlocklistCheck{
-		TargetType:  watched.MorphName(),
-		TargetID:    watched.ID,
-		BlocklistID: zen.ID,
-		Status:      "clean",
-		CheckedAt:   now,
-	}); err != nil {
+	dns := &scriptedDNS{hosts: nil}
+	services.From(client.Context()).DNS = dns
+	client.Travel(61 * time.Minute)
+	if err := actions.CheckIP(client.Context(), &watched); err != nil {
+		t.Fatal(err)
+	}
+	client.Travel(31 * time.Minute)
+	if err := actions.CheckIP(client.Context(), &watched); err != nil {
 		t.Fatal(err)
 	}
 
@@ -855,6 +856,13 @@ func TestListingAlertScopeOutOfScopeSurvivesStaleClaimReclaim(t *testing.T) {
 	if err != nil || reloaded.NotifiedAt == nil {
 		t.Fatal("stale reclaim must not resurrect permanently suppressed rows")
 	}
+	deliveries, err := model.Query[models.ListingAlertDelivery]().
+		WhereEq("target_id", ignored.ID).
+		WhereEq("blocklist_id", zen.ID).
+		Count(client.Context())
+	if err != nil || deliveries != 0 {
+		t.Fatalf("out-of-scope must not create listing_alert_deliveries rows: %d", deliveries)
+	}
 }
 
 func TestListingAlertScopeChangeToAllDoesNotRetroSend(t *testing.T) {
@@ -893,6 +901,12 @@ func TestListingAlertScopeChangeToAllDoesNotRetroSend(t *testing.T) {
 		if event.DigestSentAt == nil {
 			t.Fatalf("event %d should stay finished while scope is all", event.ID)
 		}
+	}
+	ignoredDeliveries, err := model.Query[models.ListingAlertDelivery]().
+		WhereEq("target_id", ignored.ID).
+		Count(client.Context())
+	if err != nil || ignoredDeliveries != 0 {
+		t.Fatalf("suppressed out-of-scope events must never upsert delivery state: %d rows", ignoredDeliveries)
 	}
 }
 
@@ -945,10 +959,14 @@ func TestListingAlertScopeHeldCooldownOutOfScopeNeverSentLater(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	if err := model.Create(client.Context(), &models.BlocklistCheck{
-		TargetType: watched.MorphName(), TargetID: watched.ID, BlocklistID: zen.ID,
-		Status: "clean", CheckedAt: now,
-	}); err != nil {
+	dns := &scriptedDNS{hosts: nil}
+	services.From(client.Context()).DNS = dns
+	client.Travel(61 * time.Minute)
+	if err := actions.CheckIP(client.Context(), &watched); err != nil {
+		t.Fatal(err)
+	}
+	client.Travel(31 * time.Minute)
+	if err := actions.CheckIP(client.Context(), &watched); err != nil {
 		t.Fatal(err)
 	}
 	client.Attempt(jobs.NotifyListingEvents{}).AssertSucceeded()
