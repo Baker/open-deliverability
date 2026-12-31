@@ -259,3 +259,91 @@ describe('dns health', () => {
         expect(html).toContain('No DNS health check yet.');
     });
 });
+
+const longPtr = 'mail-relay-hostname-with-many-labels.example.com';
+
+function ipReversePage(reverse_dns: NonNullable<Parameters<typeof Show>[0]['reverse_dns']>) {
+    return renderToStaticMarkup(
+        <Show
+            kind="ip"
+            monitor={{ id: 3, label: 'edge', address: '203.0.113.10', last_status: 'unknown' }}
+            checks={[]}
+            reverse_dns={reverse_dns}
+        />,
+    );
+}
+
+describe('reverse dns', () => {
+    it('shows empty copy before the first check', () => {
+        const html = renderToStaticMarkup(
+            <Show
+                kind="ip"
+                monitor={{ id: 3, label: 'edge', address: '203.0.113.10', last_status: 'unknown' }}
+                checks={[]}
+                reverse_dns={null}
+            />,
+        );
+
+        expect(html).toContain('No reverse DNS check yet.');
+    });
+
+    it('renders forward confirmed with stacked mobile ptr cards', () => {
+        const html = ipReversePage({
+            checked_at: checkedAt,
+            status: 'forward_confirmed',
+            label: 'Reverse DNS confirmed',
+            detail: longPtr,
+            confirmed: longPtr,
+            names: [longPtr, 'alt.example.com'],
+        });
+
+        expect(html).toContain('Reverse DNS confirmed');
+        expect(html).toContain(longPtr);
+        expect(html).toContain('(confirmed)');
+        expect(html).toContain('sm:hidden');
+    });
+
+    it('renders missing, mismatch, error, skipped, and partial labels', () => {
+        const missing = ipReversePage({
+            checked_at: checkedAt,
+            status: 'missing',
+            label: 'No reverse DNS (PTR) record',
+            detail: 'No PTR record was published for this address.',
+        });
+        expect(missing).toContain('No reverse DNS (PTR) record');
+
+        const mismatch = ipReversePage({
+            checked_at: checkedAt,
+            status: 'mismatch',
+            label: 'Reverse DNS does not match this IP',
+            detail: 'PTR points to mail.example.com, which resolves to 203.0.113.99, not 203.0.113.10',
+        });
+        expect(mismatch).toContain('Reverse DNS does not match this IP');
+        expect(mismatch).toContain('203.0.113.99');
+
+        const error = ipReversePage({
+            checked_at: checkedAt,
+            status: 'error',
+            label: 'Could not check reverse DNS',
+            detail: 'DNS lookup timed out',
+        });
+        expect(error).toContain('Could not check reverse DNS');
+
+        const skipped = ipReversePage({
+            checked_at: checkedAt,
+            status: 'skipped',
+            label: 'Not checked: private or local IP',
+            detail: 'This is a private (RFC 1918) address.',
+        });
+        expect(skipped).toContain('Not checked: private or local IP');
+
+        const partial = ipReversePage({
+            checked_at: checkedAt,
+            status: 'error',
+            label: 'Could not check reverse DNS',
+            detail: 'only the first 10 PTR names were checked',
+            truncated: true,
+        });
+        expect(partial).toContain('only the first 10 PTR names were checked');
+    });
+});
