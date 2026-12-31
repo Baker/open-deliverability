@@ -21,7 +21,7 @@ func QueryList(ctx context.Context, list models.Blocklist, target string) dnsbl.
 }
 
 func queryListMonitor(ctx context.Context, resolver dnsbl.Resolver, kind, zone, queryZone, target string) dnsbl.Result {
-	return dnsbl.Query(ctx, resolver, kind, monitorLookupZone(zone, queryZone), queryZone, target)
+	return dnsbl.Query(ctx, resolver, kind, zone, queryZone, target)
 }
 
 func monitorLookupZone(zone, queryZone string) string {

@@ -1,6 +1,7 @@
 package feature_test
 
 import (
+	"net/url"
 	"testing"
 
 	"go.laravel.com/model"
@@ -28,5 +29,27 @@ func TestSeededBlocklistTestTargetsMatchKind(t *testing.T) {
 	}
 	if zen.TestTarget != "::ffff:7f00:2" {
 		t.Fatalf("zen ipv6 test_target = %q", zen.TestTarget)
+	}
+}
+
+func TestSeededBlocklistsSaveUnchangedThroughEdit(t *testing.T) {
+	client := tests.New(t)
+	admin, _ := member(client, true)
+	lists, err := model.Query[models.Blocklist]().Get(client.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, list := range lists {
+		values := url.Values{
+			"name":        {list.Name},
+			"zone":        {list.Zone},
+			"kind":        {list.Kind},
+			"test_target": {list.TestTarget},
+		}
+		if list.DelistURL != nil {
+			values.Set("delist_url", *list.DelistURL)
+		}
+		client.ActingAs(&admin).Post("/admin/blocklists/"+itoa(list.ID)+"/edit", values).
+			AssertRedirect("/admin/blocklists")
 	}
 }

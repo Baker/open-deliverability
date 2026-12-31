@@ -25,6 +25,15 @@ func TestValidateTestTargetRejectsNegativeProbes(t *testing.T) {
 	}
 }
 
+func TestRepairTestTargetUpgradesGenericTestToDocumentedDomain(t *testing.T) {
+	if got := catalog.RepairTestTarget("dbl.spamhaus.org", "domain", "TEST"); got != "dbltest.com" {
+		t.Fatalf("dbl repair = %q", got)
+	}
+	if got := catalog.RepairTestTarget("dbl.suomispam.net", "domain", "TEST"); got != "TEST" {
+		t.Fatalf("fallback domain = %q", got)
+	}
+}
+
 func TestValidateTestTargetAcceptsDocumentedEntries(t *testing.T) {
 	if err := catalog.ValidateTestTarget("ipv4", "127.0.0.2"); err != nil {
 		t.Fatal(err)

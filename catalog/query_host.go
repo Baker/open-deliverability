@@ -52,7 +52,11 @@ func QueryHost(kind, zone, target string) (string, error) {
 }
 
 func domainTestHostname(value string) bool {
-	value = strings.ToLower(strings.TrimSpace(value))
+	value = strings.TrimSpace(value)
+	if strings.EqualFold(value, rfc5782TestDomain) {
+		return true
+	}
+	value = strings.ToLower(value)
 	if value == "" || len(value) > 253 || !strings.Contains(value, ".") || strings.Contains(value, "..") {
 		return false
 	}

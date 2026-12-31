@@ -90,7 +90,10 @@ func ProbeZoneHealth(ctx context.Context, list *models.Blocklist) error {
 		list.TestTarget = target
 	}
 	positive := QueryZoneHealthProbe(ctx, *list, target)
-	negative := QueryZoneHealthProbe(ctx, *list, catalog.NegativeTestTarget(list.Zone, list.Kind))
+	negative := dnsbl.Result{Status: dnsbl.Clean}
+	if positive.Status == dnsbl.Listed {
+		negative = QueryZoneHealthProbe(ctx, *list, catalog.NegativeTestTarget(list.Zone, list.Kind))
+	}
 	status, reason := ClassifyZoneHealthProbes(list.Zone, positive, negative)
 	now := date.Now(ctx)
 	values := db.Values{

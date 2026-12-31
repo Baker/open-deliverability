@@ -50,6 +50,10 @@ func ValidateTestTarget(kind, target string) error {
 func RepairTestTarget(zone, kind, current string) string {
 	current = strings.TrimSpace(current)
 	if current != "" && ValidateTestTarget(kind, current) == nil {
+		defaultTarget := DefaultTestTarget(zone, kind)
+		if kind == "domain" && strings.EqualFold(current, rfc5782TestDomain) && !strings.EqualFold(defaultTarget, rfc5782TestDomain) {
+			return defaultTarget
+		}
 		return current
 	}
 	return DefaultTestTarget(zone, kind)

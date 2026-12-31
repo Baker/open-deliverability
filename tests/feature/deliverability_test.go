@@ -1056,11 +1056,13 @@ func TestDomainPageShowsListingHistory(t *testing.T) {
 }
 
 type scriptedDNS struct {
-	hosts map[string][]netip.Addr
-	fail  map[string]error
+	hosts   map[string][]netip.Addr
+	fail    map[string]error
+	lookups int
 }
 
 func (s *scriptedDNS) Lookup(_ context.Context, host string) ([]netip.Addr, error) {
+	s.lookups++
 	if err, ok := s.fail[host]; ok {
 		return nil, err
 	}
