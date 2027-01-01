@@ -99,9 +99,9 @@ func ListingAlertPendingEventIDsForUserForTest(ctx context.Context, userID int64
 	return listingAlertPendingEventIDsForUser(ctx, userID, eventIDs)
 }
 
-func UpsertListingAlertDeliveryForTest(ctx context.Context, targetType string, targetID, blocklistID int64, state string, deliveredAt time.Time, announcedListingEventID *int64) error {
+func UpsertListingAlertDeliveryForTest(ctx context.Context, targetType string, targetID, blocklistID int64, state string, deliveredAt time.Time) error {
 	key := listingEventKey{targetType: targetType, targetID: targetID, blocklistID: blocklistID}
-	return upsertListingAlertDelivery(ctx, key, state, deliveredAt, announcedListingEventID)
+	return upsertListingAlertDelivery(ctx, key, state, deliveredAt)
 }
 
 func CurrentListStateForTest(ctx context.Context, targetType string, targetID, blocklistID int64) (string, error) {
@@ -154,40 +154,4 @@ func SyncListingAlertDeliveryForScopeSuppressedForTest(ctx context.Context, even
 func UpdateListingAlertDeliveryStateForTest(ctx context.Context, targetType string, targetID, blocklistID int64, state string) error {
 	key := listingEventKey{targetType: targetType, targetID: targetID, blocklistID: blocklistID}
 	return updateListingAlertDeliveryState(ctx, key, state)
-}
-
-func ListingEpisodeAnnouncedForTest(ctx context.Context, targetType string, targetID, blocklistID int64) (bool, error) {
-	key := listingEventKey{targetType: targetType, targetID: targetID, blocklistID: blocklistID}
-	return listingEpisodeAnnounced(ctx, key)
-}
-
-func UpsertListingAlertDeliveryPartialForTest(ctx context.Context, targetType string, targetID, blocklistID int64, state string, announcedListingEventID *int64) error {
-	key := listingEventKey{targetType: targetType, targetID: targetID, blocklistID: blocklistID}
-	return upsertListingAlertDeliveryPartial(ctx, key, state, announcedListingEventID)
-}
-
-func SyncListingAlertDeliveryAfterRecipientSendForTest(ctx context.Context, now time.Time, recordClearState bool) error {
-	return syncListingAlertDeliveryAfterRecipientSend(ctx, nil, now, recordClearState)
-}
-
-func SyncListingAlertDeliveryAfterRecipientSendPlanForTest(
-	ctx context.Context,
-	targetType string,
-	targetID, blocklistID, listingEventID int64,
-	state string,
-	now time.Time,
-	recordClearState bool,
-) error {
-	id := listingEventID
-	plan := bucketPlan{
-		key:         listingEventKey{targetType: targetType, targetID: targetID, blocklistID: blocklistID},
-		shouldSend:  true,
-		recordState: true,
-		lastState:   state,
-		send: []models.ListingEvent{{
-			ID: id, TargetType: targetType, TargetID: targetID, BlocklistID: blocklistID,
-			Kind: models.ListingEventListed, Source: models.ListingEventSourceLive,
-		}},
-	}
-	return syncListingAlertDeliveryAfterRecipientSend(ctx, []bucketPlan{plan}, now, recordClearState)
 }
