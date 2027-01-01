@@ -7,5 +7,8 @@ import (
 )
 
 var Team = factory.New(func(fake *factory.Faker) models.Team {
-	return models.Team{Name: fake.Company()}
+	return models.Team{
+		Name:              fake.Company(),
+		ListingAlertScope: models.ListingAlertScopeAll,
+	}
 })

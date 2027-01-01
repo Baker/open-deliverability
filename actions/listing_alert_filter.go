@@ -24,7 +24,7 @@ func listingEventKeyFor(event models.ListingEvent) listingEventKey {
 	}
 }
 
-func prepareTeamListingAlerts(ctx context.Context, events []models.ListingEvent, monitors monitorLookup, now time.Time) (listed, initial, delisted, changes []mails.ListingAlertLine, send, suppress []models.ListingEvent, deliveries []bucketPlan, err error) {
+func prepareTeamListingAlerts(ctx context.Context, events []models.ListingEvent, monitors monitorLookup, now time.Time, scopeClosingKeys map[listingEventKey]struct{}) (listed, initial, delisted, changes []mails.ListingAlertLine, send, suppress []models.ListingEvent, deliveries []bucketPlan, err error) {
 	grouped := make(map[listingEventKey][]models.ListingEvent)
 	for _, event := range events {
 		key := listingEventKeyFor(event)
@@ -32,7 +32,8 @@ func prepareTeamListingAlerts(ctx context.Context, events []models.ListingEvent,
 	}
 
 	for key, bucket := range grouped {
-		plan, err := planListingAlertBucket(ctx, key, bucket, monitors, now)
+		_, scopeClosing := scopeClosingKeys[key]
+		plan, err := planListingAlertBucket(ctx, key, bucket, monitors, now, scopeClosing)
 		if err != nil {
 			return nil, nil, nil, nil, nil, nil, nil, err
 		}

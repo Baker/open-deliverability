@@ -55,6 +55,18 @@ func MarkSuppressedForTest(ctx context.Context, events []models.ListingEvent, no
 	return markSuppressed(ctx, events, now)
 }
 
+func SplitScopeSkippedForTest(ctx context.Context, skipped []models.ListingEvent) (suppress []models.ListingEvent, closingDelists []models.ListingEvent, err error) {
+	return splitScopeSkipped(ctx, skipped)
+}
+
+func ListingScopeIncludesForTest(ctx context.Context, team models.Team, event models.ListingEvent) (bool, error) {
+	scope, err := loadListingAlertScope(ctx, team)
+	if err != nil {
+		return false, err
+	}
+	return scope.includes(event), nil
+}
+
 func ReleaseListingEventClaimsForTest(ctx context.Context, ids []int64) error {
 	return releaseListingEventClaims(ctx, ids)
 }
@@ -124,7 +136,7 @@ func PlanListingAlertBucketForTest(
 		lookup[key] = monitorRef{teamID: ref.TeamID, target: ref.Target, display: ref.Display}
 	}
 	planKey := listingEventKey{targetType: targetType, targetID: targetID, blocklistID: blocklistID}
-	plan, err := planListingAlertBucket(ctx, planKey, bucket, lookup, now)
+	plan, err := planListingAlertBucket(ctx, planKey, bucket, lookup, now, false)
 	if err != nil {
 		return false, "", 0, "", err
 	}
@@ -133,4 +145,13 @@ func PlanListingAlertBucketForTest(
 		headline = plan.changes[0].Headline
 	}
 	return plan.shouldSend, headline, len(plan.send), plan.lastState, nil
+}
+
+func SyncListingAlertDeliveryForScopeSuppressedForTest(ctx context.Context, events []models.ListingEvent) error {
+	return syncListingAlertDeliveryForScopeSuppressed(ctx, events)
+}
+
+func UpdateListingAlertDeliveryStateForTest(ctx context.Context, targetType string, targetID, blocklistID int64, state string) error {
+	key := listingEventKey{targetType: targetType, targetID: targetID, blocklistID: blocklistID}
+	return updateListingAlertDeliveryState(ctx, key, state)
 }
