@@ -14,7 +14,7 @@ These fit the current monitors and seed tests. Most of the data is already on th
 
 Every monitor product in this folder treats a new listing as something that should reach a person. HetrixTools, BlacklistMaster, 250ok, GlockApps, and MXToolbox all do this. Our sweep runs every 30 minutes and then waits for someone to open the dashboard.
 
-Ship email on new list and on delist, scoped to a monitor or a group. Add a webhook next. Slack can wait. (partly: [#28](https://github.com/Baker/open-deliverability/pull/28), [#32](https://github.com/Baker/open-deliverability/pull/32))
+Ship email on new list and on delist, ~~scoped to a monitor or a group~~ ([#46](https://github.com/Baker/open-deliverability/pull/46)). Add a webhook next. Slack can wait. (partly: [#28](https://github.com/Baker/open-deliverability/pull/28), [#32](https://github.com/Baker/open-deliverability/pull/32), [#46](https://github.com/Baker/open-deliverability/pull/46))
 
 This reopens a README exception. Alerts were left out on purpose. A blocklist monitor without a notification is a log.
 
