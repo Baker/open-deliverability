@@ -235,8 +235,8 @@ importers:
         specifier: ^26.6.12
         version: 26.6.12
       '@vgpu/wgsl':
-        specifier: ^0.6.0
-        version: 0.6.0(@vgpu/adapter-node@0.6.0(supports-color@11.0.0))
+        specifier: ^0.7.1
+        version: 0.7.1(@vgpu/adapter-node@0.6.0(supports-color@11.0.0))
       '@vitest/coverage-v8':
         specifier: 5.1.2
         version: 5.1.2(@vitest/browser@5.1.2)(vitest@5.1.2)
@@ -935,10 +935,21 @@ packages:
   '@vgpu/wgsl-std@0.6.0':
     resolution: {integrity: sha512-C2C52G40p+54FKPAVzaXlffi4hLKK5xViTuINVH/CfBWb70qOL2WJ7cBiEpY5guvXAWHCJ1wyg+n6RSy92XnsA==}
 
+  '@vgpu/wgsl-std@0.7.1':
+    resolution: {integrity: sha512-W9aoVpXEKNlkg30IOaWxDCLweTWbIrVpyb5mgdGDaDZU3em21d0cs8MZ0r3V040fXXid7I0OpDpjzcjd/bdNJg==}
+
   '@vgpu/wgsl@0.6.0':
     resolution: {integrity: sha512-/TlncdEz8hS5JvUI4lKDOK4irYgnfWrrox9sspc5Kt8xl6E3nqHjWfJw9iaAT9nDir8RuzPUNSxrCV8t3IDNmw==}
     peerDependencies:
       '@vgpu/adapter-node': '>=0.1.6 <1.0.0 || ^0.5.0-rc.0 || ^0.6.0-rc.0'
+    peerDependenciesMeta:
+      '@vgpu/adapter-node':
+        optional: true
+
+  '@vgpu/wgsl@0.7.1':
+    resolution: {integrity: sha512-s9DHJiMWfltMGj9zlLIcBXAJBOW96Wh+6hEjLwHQtlJKljKnhVCaup1STI0M/pzj3+bAQH5LWKKLCVWc+Ey4IQ==}
+    peerDependencies:
+      '@vgpu/adapter-node': '>=0.1.6 <1.0.0 || ^0.5.0-rc.0 || ^0.6.0-rc.0 || ^0.7.0-rc.0'
     peerDependenciesMeta:
       '@vgpu/adapter-node':
         optional: true
@@ -2157,9 +2168,17 @@ snapshots:
 
   '@vgpu/wgsl-std@0.6.0': {}
 
+  '@vgpu/wgsl-std@0.7.1': {}
+
   '@vgpu/wgsl@0.6.0(@vgpu/adapter-node@0.6.0(supports-color@11.0.0))':
     dependencies:
       '@vgpu/wgsl-std': 0.6.0
+    optionalDependencies:
+      '@vgpu/adapter-node': 0.6.0(supports-color@11.0.0)
+
+  '@vgpu/wgsl@0.7.1(@vgpu/adapter-node@0.6.0(supports-color@11.0.0))':
+    dependencies:
+      '@vgpu/wgsl-std': 0.7.1
     optionalDependencies:
       '@vgpu/adapter-node': 0.6.0(supports-color@11.0.0)
 
