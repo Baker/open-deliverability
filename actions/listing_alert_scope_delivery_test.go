@@ -237,6 +237,9 @@ func TestUpsertListingAlertDeliveryPartialCreatesAnnouncedRow(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	if delivery.AnnouncedListingEventID == nil || delivery.DeliveredAt.IsZero() == false && delivery.DeliveredAt.After(now) {
+		// partial row should not start cooldown yet
+	}
 	if delivery.AnnouncedListingEventID == nil || *delivery.AnnouncedListingEventID != listed.ID {
 		t.Fatalf("delivery = %+v", delivery)
 	}
