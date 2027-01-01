@@ -225,8 +225,8 @@ importers:
         specifier: ^7.1.2
         version: 7.1.2
       vgpu:
-        specifier: ^0.6.0
-        version: 0.6.0(supports-color@11.0.0)
+        specifier: ^0.7.1
+        version: 0.7.1(supports-color@11.0.0)
       vite:
         specifier: npm:@voidzero-dev/vite-plus-core@8.4.5000
         version: '@voidzero-dev/vite-plus-core@8.4.5000(@types/node@26.6.12)(jiti@2.7.0)(typescript@7.1.2)'
@@ -236,7 +236,7 @@ importers:
         version: 26.6.12
       '@vgpu/wgsl':
         specifier: ^0.6.0
-        version: 0.6.0(@vgpu/adapter-node@0.6.0(supports-color@11.0.0))
+        version: 0.6.0(@vgpu/adapter-node@0.7.1(supports-color@11.0.0))
       '@vitest/coverage-v8':
         specifier: 5.1.2
         version: 5.1.2(@vitest/browser@5.1.2)(vitest@5.1.2)
@@ -923,22 +923,33 @@ packages:
     cpu: [x64]
     os: [win32]
 
-  '@vgpu/adapter-mock@0.6.0':
-    resolution: {integrity: sha512-xLzDbi0satAaY1z8a+9mVLBX5XXsoaGFiyPqR+T/QWKTXeYWLKloMHzJ2eIhHWeGEJJmpqhpYM/TMssjZjXbNA==}
+  '@vgpu/adapter-mock@0.7.1':
+    resolution: {integrity: sha512-A9SXOp6Yvs98g+4eZSmazYBrG7RjAd+p7mMdLL1bwS9BqK2USEYOTf4+KeULqtnA7yy+phwLpqm5+ZnoAGHf5Q==}
 
-  '@vgpu/adapter-node@0.6.0':
-    resolution: {integrity: sha512-A/ZvkZV+vWMQOtaKyK+G2VlYWMwr7hce2AlpnkVouLKfsJ3TR+VeIKZC/OXgDYtEQ6fANmHEmHuTFge5kjSyaA==}
+  '@vgpu/adapter-node@0.7.1':
+    resolution: {integrity: sha512-t933oqkTyw3jR9H521h3x+e2DjObCtCU+wRVD5DLME4JgqiCUvCV2DoW4Kz57w2L02xJ6qUjbBn8jJ2+0VjI+Q==}
 
-  '@vgpu/core@0.6.0':
-    resolution: {integrity: sha512-0ihBJl1kiFl5sBidv4dmoDepR7TCCaeSxy+EzJWz8zX/C4lw4jDGsN/ThgO/p79QGRUgRSW5J21erG2a6AtuWg==}
+  '@vgpu/core@0.7.1':
+    resolution: {integrity: sha512-FFPhypnljvrUXehC+qD9TeXEFy1RhpMR4BZgA8rSp+Zf5vjdgYiseEwW9kXkxScKsXOwxRZhX0p3B03qHZ+iTg==}
 
   '@vgpu/wgsl-std@0.6.0':
     resolution: {integrity: sha512-C2C52G40p+54FKPAVzaXlffi4hLKK5xViTuINVH/CfBWb70qOL2WJ7cBiEpY5guvXAWHCJ1wyg+n6RSy92XnsA==}
+
+  '@vgpu/wgsl-std@0.7.1':
+    resolution: {integrity: sha512-W9aoVpXEKNlkg30IOaWxDCLweTWbIrVpyb5mgdGDaDZU3em21d0cs8MZ0r3V040fXXid7I0OpDpjzcjd/bdNJg==}
 
   '@vgpu/wgsl@0.6.0':
     resolution: {integrity: sha512-/TlncdEz8hS5JvUI4lKDOK4irYgnfWrrox9sspc5Kt8xl6E3nqHjWfJw9iaAT9nDir8RuzPUNSxrCV8t3IDNmw==}
     peerDependencies:
       '@vgpu/adapter-node': '>=0.1.6 <1.0.0 || ^0.5.0-rc.0 || ^0.6.0-rc.0'
+    peerDependenciesMeta:
+      '@vgpu/adapter-node':
+        optional: true
+
+  '@vgpu/wgsl@0.7.1':
+    resolution: {integrity: sha512-s9DHJiMWfltMGj9zlLIcBXAJBOW96Wh+6hEjLwHQtlJKljKnhVCaup1STI0M/pzj3+bAQH5LWKKLCVWc+Ey4IQ==}
+    peerDependencies:
+      '@vgpu/adapter-node': '>=0.1.6 <1.0.0 || ^0.5.0-rc.0 || ^0.6.0-rc.0 || ^0.7.0-rc.0'
     peerDependenciesMeta:
       '@vgpu/adapter-node':
         optional: true
@@ -1598,8 +1609,8 @@ packages:
   undici-types@8.9.0:
     resolution: {integrity: sha512-KTDyRTYX8sWmKXAikPHHSyc63CRPETMctyjKFupcC6OBLXT3xsN0e9aF7m+mIXutFWpUXuedtowG7iLOzp0kQg==}
 
-  vgpu@0.6.0:
-    resolution: {integrity: sha512-st7Sc40nNnRHoWFguP7sGOeziLtO/bF+YL/Tn1fn2h9cGmSpWq4gxEQp0/T6Z7Xz3zH66ZS3qBp+ZLMBrUSxug==}
+  vgpu@0.7.1:
+    resolution: {integrity: sha512-nVP/R+yUupLwEE2tFT0p9ER5BwCiUtApxwYxf4j09NOXCOTWtIBJb8MeROllvqyX1AreOmncwVfYnUQKog9zgA==}
     hasBin: true
     peerDependencies:
       three: '>=0.180.0 <0.200.0'
@@ -2136,32 +2147,40 @@ snapshots:
   '@typescript/typescript-win32-x64@7.1.2':
     optional: true
 
-  '@vgpu/adapter-mock@0.6.0(@vgpu/adapter-node@0.6.0(supports-color@11.0.0))':
+  '@vgpu/adapter-mock@0.7.1(@vgpu/adapter-node@0.7.1(supports-color@11.0.0))':
     dependencies:
-      '@vgpu/core': 0.6.0(@vgpu/adapter-node@0.6.0(supports-color@11.0.0))
+      '@vgpu/core': 0.7.1(@vgpu/adapter-node@0.7.1(supports-color@11.0.0))
     transitivePeerDependencies:
       - '@vgpu/adapter-node'
 
-  '@vgpu/adapter-node@0.6.0(supports-color@11.0.0)':
+  '@vgpu/adapter-node@0.7.1(supports-color@11.0.0)':
     dependencies:
-      '@vgpu/core': 0.6.0(@vgpu/adapter-node@0.6.0(supports-color@11.0.0))
+      '@vgpu/core': 0.7.1(@vgpu/adapter-node@0.7.1(supports-color@11.0.0))
       webgpu: 0.4.0(supports-color@11.0.0)
     transitivePeerDependencies:
       - supports-color
 
-  '@vgpu/core@0.6.0(@vgpu/adapter-node@0.6.0(supports-color@11.0.0))':
+  '@vgpu/core@0.7.1(@vgpu/adapter-node@0.7.1(supports-color@11.0.0))':
     dependencies:
-      '@vgpu/wgsl': 0.6.0(@vgpu/adapter-node@0.6.0(supports-color@11.0.0))
+      '@vgpu/wgsl': 0.7.1(@vgpu/adapter-node@0.7.1(supports-color@11.0.0))
     transitivePeerDependencies:
       - '@vgpu/adapter-node'
 
   '@vgpu/wgsl-std@0.6.0': {}
 
-  '@vgpu/wgsl@0.6.0(@vgpu/adapter-node@0.6.0(supports-color@11.0.0))':
+  '@vgpu/wgsl-std@0.7.1': {}
+
+  '@vgpu/wgsl@0.6.0(@vgpu/adapter-node@0.7.1(supports-color@11.0.0))':
     dependencies:
       '@vgpu/wgsl-std': 0.6.0
     optionalDependencies:
-      '@vgpu/adapter-node': 0.6.0(supports-color@11.0.0)
+      '@vgpu/adapter-node': 0.7.1(supports-color@11.0.0)
+
+  '@vgpu/wgsl@0.7.1(@vgpu/adapter-node@0.7.1(supports-color@11.0.0))':
+    dependencies:
+      '@vgpu/wgsl-std': 0.7.1
+    optionalDependencies:
+      '@vgpu/adapter-node': 0.7.1(supports-color@11.0.0)
 
   '@vitejs/plugin-react@6.3.1(@voidzero-dev/vite-plus-core@8.4.5000(@types/node@26.6.12)(jiti@2.7.0)(typescript@7.1.2))':
     dependencies:
@@ -2705,14 +2724,14 @@ snapshots:
 
   undici-types@8.9.0: {}
 
-  vgpu@0.6.0(supports-color@11.0.0):
+  vgpu@0.7.1(supports-color@11.0.0):
     dependencies:
       '@modelcontextprotocol/server': 2.5.0
-      '@vgpu/adapter-mock': 0.6.0(@vgpu/adapter-node@0.6.0(supports-color@11.0.0))
-      '@vgpu/adapter-node': 0.6.0(supports-color@11.0.0)
-      '@vgpu/core': 0.6.0(@vgpu/adapter-node@0.6.0(supports-color@11.0.0))
-      '@vgpu/wgsl': 0.6.0(@vgpu/adapter-node@0.6.0(supports-color@11.0.0))
-      '@vgpu/wgsl-std': 0.6.0
+      '@vgpu/adapter-mock': 0.7.1(@vgpu/adapter-node@0.7.1(supports-color@11.0.0))
+      '@vgpu/adapter-node': 0.7.1(supports-color@11.0.0)
+      '@vgpu/core': 0.7.1(@vgpu/adapter-node@0.7.1(supports-color@11.0.0))
+      '@vgpu/wgsl': 0.7.1(@vgpu/adapter-node@0.7.1(supports-color@11.0.0))
+      '@vgpu/wgsl-std': 0.7.1
       '@webgpu/types': 0.1.74
       pixelmatch: 7.2.0
       pngjs: 7.0.0
