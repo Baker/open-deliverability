@@ -1,3 +1,4 @@
+import { ChartBarIcon, PauseIcon, PencilIcon, PlayIcon } from '@heroicons/react/16/solid';
 import { Form } from '@inertiajs/react';
 import {
     useEffect,
@@ -14,8 +15,19 @@ import {
 import ConfirmDelete from '../../components/ConfirmDelete';
 import ConfirmSubmit from '../../components/ConfirmSubmit';
 import { pageLayout } from '../../components/Layout';
+import SelectChevron from '../../components/SelectChevron';
 import TimeCell from '../../components/TimeCell';
 import Tip, { iconButtonClass } from '../../components/Tip';
+import {
+    compactPrimaryButtonClass,
+    compactSecondaryButtonClass,
+    dialogLgClass,
+    fieldClass,
+    iconClass,
+    pageTitleClass,
+    primaryButtonClass,
+    sectionTitleClass,
+} from '../../ui';
 
 type List = {
     id: number;
@@ -86,14 +98,11 @@ const ranges: { value: Range; label: string; caption: string }[] = [
     { value: 'month', label: '30 days', caption: 'Last 30 days.' },
 ];
 
-const fieldClass =
-    'w-full rounded-md bg-white px-3 py-2 text-base ring-1 ring-stone-950/10 outline-none focus-visible:-outline-offset-1 focus-visible:outline-2 focus-visible:outline-blue-500 sm:text-sm dark:bg-stone-950 dark:ring-white/10';
+const primaryButton = primaryButtonClass;
 
-const primaryButton =
-    'rounded-md bg-stone-900 px-3 py-2 text-sm text-white hover:bg-stone-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-500 disabled:opacity-60 dark:bg-stone-100 dark:text-stone-900 dark:hover:bg-stone-300';
+const compactPrimaryButton = `relative ${compactPrimaryButtonClass}`;
 
-const secondaryButton =
-    'relative rounded-md px-3 py-1 text-sm text-stone-800 ring-1 ring-stone-950/10 hover:bg-stone-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-500 dark:text-stone-200 dark:ring-white/10 dark:hover:bg-stone-800';
+const secondaryButton = `relative ${compactSecondaryButtonClass}`;
 
 export type FilterStatus = 'all' | 'enabled' | 'disabled' | 'failing';
 
@@ -170,7 +179,7 @@ export default function Blocklists({
         <div className="flex flex-col gap-10">
             <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
                 <div className="min-w-0">
-                    <h1 className="font-serif text-3xl tracking-tight text-balance">Blocklists</h1>
+                    <h1 className={pageTitleClass}>Blocklists</h1>
                     <p className="mt-2 max-w-[56ch] text-base/7 text-pretty text-stone-600 sm:text-sm/6 dark:text-stone-400">
                         These lists apply to every account. A disabled list is left out of the next check.
                     </p>
@@ -181,7 +190,7 @@ export default function Blocklists({
             <section ref={chartsRef} className="flex scroll-mt-6 flex-col gap-6">
                 <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
                     <div className="min-w-0">
-                        <h2 className="font-serif text-2xl tracking-tight text-balance">Lookup health</h2>
+                        <h2 className={sectionTitleClass}>Lookup health</h2>
                         <p className="mt-2 max-w-[56ch] text-base/7 text-pretty text-stone-600 sm:text-sm/6 dark:text-stone-400">
                             Latency is the average lookup time. The error rate counts lookups that failed. A list gets
                             its own line when 30% of its lookups failed, or when it takes at least twice as long as the
@@ -261,7 +270,7 @@ export default function Blocklists({
 
             <section className="flex flex-col gap-4">
                 <div className="flex flex-col gap-2">
-                    <h2 className="font-serif text-2xl tracking-tight text-balance">Recent problems</h2>
+                    <h2 className={sectionTitleClass}>Recent problems</h2>
                     <p className="max-w-[56ch] text-base/7 text-pretty text-stone-600 sm:text-sm/6 dark:text-stone-400">
                         Errors, and lookups that took at least a second.
                     </p>
@@ -782,8 +791,8 @@ function Trend({
 
 function ProblemTable({ rows }: { rows: Problem[] }) {
     return (
-        <div className="-mx-6 -my-2 overflow-x-auto whitespace-nowrap">
-            <div className="inline-block min-w-full px-6 py-2 align-middle">
+        <div className="-mx-4 -my-2 overflow-x-auto whitespace-nowrap sm:-mx-6">
+            <div className="inline-block min-w-full px-4 py-2 align-middle sm:px-6">
                 <table className="w-full text-left">
                     <thead>
                         <tr>
@@ -839,13 +848,13 @@ function AddList() {
             <dialog
                 ref={dialog}
                 aria-labelledby={titleId}
-                className="fixed! top-1/2! right-auto! bottom-auto! left-1/2! m-0! h-fit! w-[min(36rem,calc(100vw-2rem))]! -translate-x-1/2 -translate-y-1/2 rounded-lg bg-white p-6 text-stone-900 shadow-lg ring-1 ring-stone-950/10 backdrop:bg-stone-900/40 dark:bg-stone-900 dark:text-stone-100 dark:shadow-none dark:ring-white/10 dark:backdrop:bg-black/60 dark:inset-ring dark:inset-ring-white/5"
+                className={dialogLgClass}
                 onClick={(event) => {
                     if (event.target === dialog.current) dialog.current?.close();
                 }}
             >
                 <div className="flex flex-col gap-4">
-                    <h3 id={titleId} className="font-serif text-2xl tracking-tight text-balance">
+                    <h3 id={titleId} className={sectionTitleClass}>
                         Add a list
                     </h3>
                     <p className="max-w-[48ch] text-base/7 text-pretty text-stone-600 sm:text-sm/6 dark:text-stone-400">
@@ -907,8 +916,9 @@ function AddBody({
                     type="button"
                     disabled={processing}
                     onClick={() => submitForm(dialog, formId)}
-                    className={primaryButton}
+                    className={compactPrimaryButton}
                 >
+                    <HitArea />
                     Add list
                 </button>
             </div>
@@ -942,16 +952,7 @@ function ListFields({
                         <option value="ipv6">IPv6</option>
                         <option value="domain">Domain</option>
                     </select>
-                    <svg
-                        viewBox="0 0 8 5"
-                        width="8"
-                        height="5"
-                        fill="none"
-                        aria-hidden="true"
-                        className="pointer-events-none col-start-2 row-start-1 place-self-center"
-                    >
-                        <path d="M.5.5 4 4 7.5.5" className="stroke-stone-500 dark:stroke-stone-400" />
-                    </svg>
+                    <SelectChevron />
                 </span>
                 {errors.kind && <p className="text-red-700 dark:text-red-300">{errors.kind}</p>}
             </label>
@@ -1008,7 +1009,7 @@ function ListFilter({
                 onChange={(event) => onQuery(event.target.value)}
                 placeholder="Name or zone"
                 aria-label="Filter lists"
-                className="w-full rounded-md bg-white px-3 py-2 text-base ring-1 ring-stone-950/10 outline-none focus-visible:-outline-offset-1 focus-visible:outline-2 focus-visible:outline-blue-500 sm:max-w-xs sm:text-sm dark:bg-stone-950 dark:ring-white/10"
+                className={`${fieldClass} sm:max-w-xs`}
             />
             <div className="flex gap-1 overflow-x-auto">
                 {statuses.map((option) => {
@@ -1057,7 +1058,7 @@ function ListGroup({
     return (
         <section className="@container flex flex-col gap-4">
             <div className="flex items-baseline gap-3">
-                <h2 className="font-serif text-2xl tracking-tight text-balance">{title}</h2>
+                <h2 className={sectionTitleClass}>{title}</h2>
                 {filtered && (
                     <p className="text-base text-stone-500 tabular-nums sm:text-sm dark:text-stone-400">
                         {lists.length}
@@ -1099,7 +1100,13 @@ function ListGroup({
                                     label={list.enabled ? 'Disable' : 'Enable'}
                                     confirm={list.enabled ? 'Disable' : 'Enable'}
                                     danger={list.enabled}
-                                    icon={list.enabled ? <PauseIcon /> : <PlayIcon />}
+                                    icon={
+                                        list.enabled ? (
+                                            <PauseIcon aria-hidden="true" className={iconClass} />
+                                        ) : (
+                                            <PlayIcon aria-hidden="true" className={iconClass} />
+                                        )
+                                    }
                                     fields={{ enabled: list.enabled ? 'false' : 'true' }}
                                 >
                                     <p>
@@ -1154,7 +1161,7 @@ function ChartList({ list, pressed, onChart }: { list: List; pressed: boolean; o
                 className={`${iconButtonClass()} relative focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-500 ${pressed ? 'bg-stone-100 text-stone-900 dark:bg-stone-800 dark:text-stone-100' : ''}`}
             >
                 <HitArea />
-                <ChartIcon />
+                <ChartBarIcon aria-hidden="true" className={iconClass} />
             </button>
         </Tip>
     );
@@ -1175,19 +1182,19 @@ function EditList({ list }: { list: List }) {
                     className={`${iconButtonClass()} relative focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-500`}
                 >
                     <HitArea />
-                    <PencilIcon />
+                    <PencilIcon aria-hidden="true" className={iconClass} />
                 </button>
             </Tip>
             <dialog
                 ref={dialog}
                 aria-labelledby={titleId}
-                className="fixed! top-1/2! right-auto! bottom-auto! left-1/2! m-0! h-fit! w-[min(36rem,calc(100vw-2rem))]! -translate-x-1/2 -translate-y-1/2 rounded-lg bg-white p-6 text-stone-900 shadow-lg ring-1 ring-stone-950/10 backdrop:bg-stone-900/40 dark:bg-stone-900 dark:text-stone-100 dark:shadow-none dark:ring-white/10 dark:backdrop:bg-black/60 dark:inset-ring dark:inset-ring-white/5"
+                className={dialogLgClass}
                 onClick={(event) => {
                     if (event.target === dialog.current) dialog.current?.close();
                 }}
             >
                 <div className="flex flex-col gap-4">
-                    <h3 id={titleId} className="font-serif text-2xl tracking-tight text-balance">
+                    <h3 id={titleId} className={sectionTitleClass}>
                         Edit {list.name}?
                     </h3>
                     <p className="max-w-[48ch] text-base/7 text-pretty text-stone-600 sm:text-sm/6 dark:text-stone-400">
@@ -1257,8 +1264,9 @@ function EditBody({
                     type="button"
                     disabled={processing}
                     onClick={() => submitForm(dialog, formId)}
-                    className={primaryButton}
+                    className={compactPrimaryButton}
                 >
+                    <HitArea />
                     Save
                 </button>
             </div>
@@ -1470,60 +1478,6 @@ function rowPad(index: number, count: number): string {
     if (index === 0) return 'pb-4';
     if (index === count - 1) return 'pt-4';
     return 'py-4';
-}
-
-function Icon({ children }: { children: ReactNode }) {
-    return (
-        <svg
-            viewBox="0 0 24 24"
-            fill="none"
-            strokeWidth="1.5"
-            aria-hidden="true"
-            className="size-5 shrink-0 stroke-current"
-        >
-            {children}
-        </svg>
-    );
-}
-
-function ChartIcon() {
-    return (
-        <Icon>
-            <path strokeLinecap="round" strokeLinejoin="round" d="M3.75 19.25h16.5M6 16.5l3.2-4.2 2.6 2.2L16.5 7.5" />
-        </Icon>
-    );
-}
-
-function PencilIcon() {
-    return (
-        <Icon>
-            <path
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                d="m16.862 4.487 1.687-1.688a1.875 1.875 0 1 1 2.652 2.652L10.582 16.07a4.5 4.5 0 0 1-1.897 1.13L6 18l.8-2.685a4.5 4.5 0 0 1 1.13-1.897l8.932-8.931Zm0 0L19.5 7.125M18 14v4.75A2.25 2.25 0 0 1 15.75 21H5.25A2.25 2.25 0 0 1 3 18.75V8.25A2.25 2.25 0 0 1 5.25 6H10"
-            />
-        </Icon>
-    );
-}
-
-function PauseIcon() {
-    return (
-        <Icon>
-            <path strokeLinecap="round" strokeLinejoin="round" d="M15.75 5.25v13.5m-7.5-13.5v13.5" />
-        </Icon>
-    );
-}
-
-function PlayIcon() {
-    return (
-        <Icon>
-            <path
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                d="M5.25 5.653c0-.856.917-1.398 1.667-.986l11.54 6.347a1.125 1.125 0 0 1 0 1.972l-11.54 6.347a1.125 1.125 0 0 1-1.667-.986V5.653Z"
-            />
-        </Icon>
-    );
 }
 
 Blocklists.layout = (page: ReactNode) => pageLayout(page);

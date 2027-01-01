@@ -1,6 +1,6 @@
 # Group membership
 
-Group membership lets a signed-in person put a saved IP into a group, take it out, and see that membership on the group list. The monitor Edit dialog saves the checked groups. An import row can attach the new addresses to a group.
+Group membership lets a signed-in person put a saved IP from the current team into a group, take it out, and see that address on the group page. The group list shows the member count. The monitor Edit dialog saves the checked groups. An import row can attach the new addresses to a group.
 
 ## Sub-features
 
@@ -16,7 +16,10 @@ Group membership lets a signed-in person put a saved IP into a group, take it ou
 - Open a group from `Groups`, choose `Choose an IP`, pick the address, and choose `Add IP`.
 - On that group page, choose the member `Remove` to take the IP out.
 - Open a saved IP, choose `Edit`, check the group, and save.
-- On an import review, select a ready row, open the cog, and save a group. The import attaches that group.
+- On an import review, select a ready row, open the pencil, and save a group. The import attaches that group.
+- Open a group, choose `Choose a domain`, pick the domain, and add it. The same page removes a domain member.
+- Open a saved domain, choose `Edit`, check the group, and save.
+- On a domain import review, select a ready row, open the pencil, and save a group. The import attaches that group.
 
 ## Driving it with control-open-deliverability
 
@@ -46,4 +49,5 @@ Preconditions:
 - The stored group name is `outbound`. The page shows `Outbound`.
 - The first saved IP is `/monitored-ips/1` and the first group is `/groups/1` only on a fresh database.
 - Domain membership uses `Choose a domain` on the same group page. This recipe covers the IP paths.
-- The import cog is named `Edit 203.0.113.8/30`. `203.0.113.10` is already monitored, so that address stays off the import. The other three range addresses join `Outbound` beside `203.0.113.10`.
+- Adding or removing a member, and saving groups from Edit, show a toast such as `IP added.` or `IP updated.` The group page and the database row are the proof.
+- The import pencil is named `Edit 203.0.113.8/30`. `203.0.113.10` is already monitored, so that address stays off the import. The other three range addresses join `Outbound` beside `203.0.113.10`.

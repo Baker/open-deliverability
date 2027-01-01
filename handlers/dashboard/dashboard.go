@@ -2,12 +2,12 @@ package dashboard
 
 import (
 	"context"
-	"net/http"
 	"slices"
 	"strconv"
 	"strings"
 	"time"
 
+	"go.laravel.com/auth"
 	"go.laravel.com/db"
 	"go.laravel.com/inertia"
 	"go.laravel.com/model"
@@ -45,10 +45,17 @@ type recentTest struct {
 }
 
 func Show(r *web.Request) *web.Response {
-	teamID, ok := models.CurrentUser(r).TeamID()
-	if !ok {
-		return web.Abort(http.StatusForbidden)
+	user := models.CurrentUser(r)
+	if err := actions.EnsureCurrentTeam(r, user); err != nil {
+		return web.Fail(err)
 	}
+	if err := auth.Authorize(r, models.UseTeam()); err != nil {
+		if _, ok := user.ActiveTeamID(r); !ok {
+			return web.RedirectRoute("team.show")
+		}
+		return web.Fail(err)
+	}
+	teamID, _ := models.CurrentUser(r).ActiveTeamID(r)
 
 	listedIPs, err := model.Query[models.MonitoredIP]().WhereEq("team_id", teamID).WhereEq("last_status", "listed").Count(r)
 	if err != nil {

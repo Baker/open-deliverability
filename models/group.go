@@ -1,6 +1,11 @@
 package models
 
-import "time"
+import (
+	"context"
+	"time"
+
+	"go.laravel.com/auth"
+)
 
 type Group struct {
 	ID          int64     `json:"id"`
@@ -15,4 +20,18 @@ type Group struct {
 	Domains      []MonitoredDomain `json:"domains,omitzero" model:"belongs_to_many"`
 	IPsCount     *int              `json:"ips_count,omitzero" model:"count"`
 	DomainsCount *int              `json:"domains_count,omitzero" model:"count"`
+}
+
+func ViewGroup(group *Group) auth.Ability[User] {
+	return func(ctx context.Context, user *User) error {
+		return belongsToTeam(ctx, user, group.TeamID)
+	}
+}
+
+func UpdateGroup(group *Group) auth.Ability[User] {
+	return ViewGroup(group)
+}
+
+func DeleteGroup(group *Group) auth.Ability[User] {
+	return ViewGroup(group)
 }

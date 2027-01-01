@@ -21,8 +21,9 @@ func TestDevUsersCreatesAnAdminAndARegularUser(t *testing.T) {
 		AssertOutputContains("password").
 		AssertOutputContains("user@example.com")
 
-	client.AssertDatabaseHas("users", db.Values{"email": "admin@example.com", "is_admin": true, "role": "owner"})
-	client.AssertDatabaseHas("users", db.Values{"email": "user@example.com", "is_admin": false, "role": "owner"})
+	client.AssertDatabaseHas("users", db.Values{"email": "admin@example.com", "is_admin": true})
+	client.AssertDatabaseHas("users", db.Values{"email": "user@example.com", "is_admin": false})
+	client.AssertDatabaseCount("team_memberships", 2)
 	client.AssertDatabaseCount("users", 2)
 	client.AssertDatabaseCount("teams", 2)
 	client.AssertDatabaseCount("seed_addresses", 8)

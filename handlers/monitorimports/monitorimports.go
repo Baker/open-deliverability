@@ -1,9 +1,9 @@
 package monitorimports
 
 import (
-	"net/http"
 	"strconv"
 
+	"go.laravel.com/auth"
 	"go.laravel.com/inertia"
 	"go.laravel.com/model"
 	"go.laravel.com/web"
@@ -12,10 +12,10 @@ import (
 )
 
 func Index(r *web.Request) *web.Response {
-	teamID, ok := models.CurrentUser(r).TeamID()
-	if !ok {
-		return web.Abort(http.StatusForbidden)
+	if err := auth.Authorize(r, models.UseTeam()); err != nil {
+		return web.Fail(err)
 	}
+	teamID, _ := models.CurrentUser(r).ActiveTeamID(r)
 	imports, err := model.Query[models.MonitorImport]().
 		WhereEq("team_id", teamID).
 		Latest("created_at").

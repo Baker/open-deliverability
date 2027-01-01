@@ -3,6 +3,7 @@ package monitoredips
 import (
 	"net/http"
 
+	"go.laravel.com/auth"
 	"go.laravel.com/inertia"
 	"go.laravel.com/model"
 	"go.laravel.com/validation"
@@ -27,10 +28,10 @@ func (f *StoreIP) Rules() validation.Rules {
 }
 
 func Index(r *web.Request) *web.Response {
-	teamID, ok := models.CurrentUser(r).TeamID()
-	if !ok {
-		return web.Abort(http.StatusForbidden)
+	if err := auth.Authorize(r, models.UseTeam()); err != nil {
+		return web.Fail(err)
 	}
+	teamID, _ := models.CurrentUser(r).ActiveTeamID(r)
 	ips, err := model.Query[models.MonitoredIP]().WhereEq("team_id", teamID).OrderBy("address").OrderBy("id").Paginate(r, r.Page(50))
 	if err != nil {
 		return web.Fail(err)
@@ -43,10 +44,10 @@ func Index(r *web.Request) *web.Response {
 }
 
 func Store(r *web.Request) *web.Response {
-	teamID, ok := models.CurrentUser(r).TeamID()
-	if !ok {
-		return web.Abort(http.StatusForbidden)
+	if err := auth.Authorize(r, models.UseTeam()); err != nil {
+		return web.Fail(err)
 	}
+	teamID, _ := models.CurrentUser(r).ActiveTeamID(r)
 	form, err := r.Validate[StoreIP]()
 	if err != nil {
 		return web.Fail(err)
@@ -128,6 +129,9 @@ func Update(r *web.Request) *web.Response {
 	if failed != nil {
 		return failed
 	}
+	if err := auth.Authorize(r, models.UpdateMonitoredIP(&ip)); err != nil {
+		return web.Fail(err)
+	}
 	form, err := r.Validate[UpdateIP]()
 	if err != nil {
 		return web.Fail(err)
@@ -174,6 +178,9 @@ func Destroy(r *web.Request) *web.Response {
 	if failed != nil {
 		return failed
 	}
+	if err := auth.Authorize(r, models.DeleteMonitoredIP(&ip)); err != nil {
+		return web.Fail(err)
+	}
 	if err := model.Delete(r, &ip); err != nil {
 		return web.Fail(err)
 	}
@@ -182,12 +189,15 @@ func Destroy(r *web.Request) *web.Response {
 }
 
 func findIP(r *web.Request) (models.MonitoredIP, *web.Response) {
-	teamID, ok := models.CurrentUser(r).TeamID()
-	if !ok {
-		return models.MonitoredIP{}, web.Abort(http.StatusForbidden)
+	if err := auth.Authorize(r, models.UseTeam()); err != nil {
+		return models.MonitoredIP{}, web.Fail(err)
 	}
+	teamID, _ := models.CurrentUser(r).ActiveTeamID(r)
 	ip, err := model.Query[models.MonitoredIP]().WhereEq("team_id", teamID).FromRoute(r, "monitored_ip")
 	if err != nil {
+		return models.MonitoredIP{}, web.Fail(err)
+	}
+	if err := auth.Authorize(r, models.ViewMonitoredIP(&ip)); err != nil {
 		return models.MonitoredIP{}, web.Fail(err)
 	}
 	return ip, nil

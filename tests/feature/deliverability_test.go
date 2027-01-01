@@ -36,14 +36,18 @@ func TestRegistrationCreatesATeamAndTriggerAddress(t *testing.T) {
 	client := tests.New(t)
 
 	client.Post("/register", url.Values{
-		"name":                  {"Ada Lovelace"},
+		"first_name":            {"Ada"},
+		"last_name":             {"Lovelace"},
+		"company_name":          {"  Analytical   Engines  "},
 		"email":                 {"ada@example.com"},
 		"password":              {"password123"},
 		"password_confirmation": {"password123"},
-	}).AssertRedirect("/dashboard")
+	}).AssertRedirect("/email/verify")
 
-	client.AssertDatabaseHas("users", db.Values{"email": "ada@example.com", "is_admin": true, "role": "owner"})
+	client.AssertDatabaseHas("users", db.Values{"email": "ada@example.com", "is_admin": true})
 	client.AssertDatabaseCount("teams", 1)
+	client.AssertDatabaseHas("teams", db.Values{"name": "Analytical Engines"})
+	client.AssertDatabaseHas("team_memberships", db.Values{"role": "owner"})
 	client.AssertDatabaseCount("seed_addresses", 4)
 }
 
@@ -564,16 +568,10 @@ func TestBrandAdminsCanRotateATriggerAddress(t *testing.T) {
 	webhook(client).PostJSON("/api/webhooks/inbound-parse", seedPayload(active[0].Address, "<fresh@example.com>", "New trigger")).AssertNoContent()
 	client.AssertDatabaseCount("seed_tests", 1)
 
-	if err := model.Update(client.Context(), &owner, db.Values{"role": models.RoleAdmin}); err != nil {
-		t.Fatal(err)
-	}
-	owner.Role = models.RoleAdmin
+	setRole(t, client, owner, team, models.RoleAdmin)
 	client.ActingAs(&owner).Post("/seed-addresses/"+itoa(active[1].ID)+"/rotations", nil).AssertRedirect("/seed-list")
 
-	if err := model.Update(client.Context(), &owner, db.Values{"role": models.RoleMember}); err != nil {
-		t.Fatal(err)
-	}
-	owner.Role = models.RoleMember
+	setRole(t, client, owner, team, models.RoleMember)
 	client.ActingAs(&owner).Post("/seed-addresses/"+itoa(active[2].ID)+"/rotations", nil).AssertForbidden()
 	client.ActingAs(&owner).Get("/seed-list").AssertOK().AssertProp("can_rotate", false)
 	client.ActingAs(&other).Post("/seed-addresses/"+itoa(active[2].ID)+"/rotations", nil).AssertNotFound()
@@ -650,10 +648,7 @@ func TestBrandAdminsCanRotateEveryTriggerAddress(t *testing.T) {
 		t.Fatalf("other team retired address %d active=%v err=%v", active[0].ID, kept.Active, err)
 	}
 
-	if err := model.Update(client.Context(), &owner, db.Values{"role": models.RoleMember}); err != nil {
-		t.Fatal(err)
-	}
-	owner.Role = models.RoleMember
+	setRole(t, client, owner, team, models.RoleMember)
 	client.ActingAs(&owner).Post("/seed-address-rotations", nil).AssertForbidden()
 	client.Post("/seed-address-rotations", nil).AssertRedirect("/login")
 }
@@ -674,7 +669,29 @@ func member(client *laraveltest.Client, admin bool) (models.User, models.Team) {
 		user.CurrentTeamID = &team.ID
 		user.IsAdmin = admin
 	})
+	attach(client, user, team)
 	return user, team
+}
+
+func attach(client *laraveltest.Client, user models.User, team models.Team) {
+	membership := models.TeamMembership{TeamID: team.ID, UserID: user.ID, Role: models.RoleOwner}
+	if err := model.Create(client.Context(), &membership); err != nil {
+		panic(err)
+	}
+}
+
+func setRole(t *testing.T, client *laraveltest.Client, user models.User, team models.Team, role string) {
+	t.Helper()
+	membership, err := model.Query[models.TeamMembership]().
+		WhereEq("team_id", team.ID).
+		WhereEq("user_id", user.ID).
+		First(client.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := model.Update(client.Context(), &membership, db.Values{"role": role}); err != nil {
+		t.Fatal(err)
+	}
 }
 
 func itoa(id int64) string {

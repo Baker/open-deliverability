@@ -2,9 +2,9 @@ package monitoreddomainchecks
 
 import (
 	"errors"
-	"net/http"
 	"strconv"
 
+	"go.laravel.com/auth"
 	"go.laravel.com/inertia"
 	"go.laravel.com/model"
 	"go.laravel.com/queue"
@@ -16,12 +16,15 @@ import (
 )
 
 func Store(r *web.Request) *web.Response {
-	teamID, ok := models.CurrentUser(r).TeamID()
-	if !ok {
-		return web.Abort(http.StatusForbidden)
+	if err := auth.Authorize(r, models.UseTeam()); err != nil {
+		return web.Fail(err)
 	}
+	teamID, _ := models.CurrentUser(r).ActiveTeamID(r)
 	domain, err := model.Query[models.MonitoredDomain]().WhereEq("team_id", teamID).FromRoute(r, "monitored_domain")
 	if err != nil {
+		return web.Fail(err)
+	}
+	if err := auth.Authorize(r, models.ViewMonitoredDomain(&domain)); err != nil {
 		return web.Fail(err)
 	}
 	limit := rate.PerMinute(1)

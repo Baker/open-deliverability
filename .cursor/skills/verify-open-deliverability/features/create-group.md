@@ -1,11 +1,11 @@
 # Create a group
 
-Create a group lets a signed-in person name a set of monitors and open that set. A second group with the same name is refused. A new group has no members.
+Create a group lets a signed-in person name a set of monitors on the current team and open that set. A second group with the same name is refused on the Groups form. An import row reuses an existing name. A new group has no members.
 
 ## Sub-features
 
 - `group-empty` shows the empty list.
-- `group-save` stores a name and description and shows the group on the list and its own page.
+- `group-save` stores a required name and an optional description, then shows the group on the list and its own page.
 - `group-duplicate` refuses a second group with the same name.
 
 ## How to get to it (user POV)
@@ -13,6 +13,7 @@ Create a group lets a signed-in person name a set of monitors and open that set.
 - Choose `Groups` in the sidebar, under `Monitors`.
 - Open `/groups`.
 - On a monitor page with no groups yet, choose `Edit`, then choose `Create one`.
+- On an import review, select a ready row, open the pencil, choose `Add a group`, and save a `New group` name.
 
 ## Driving it with control-open-deliverability
 
@@ -35,6 +36,8 @@ Preconditions:
 
 ## Gotchas
 
-- The stored name is lowercased and trimmed. The page capitalizes the first letter. Assert `Outbound` on screen and `outbound` in the database.
+- The stored name is lowercased and trimmed. The page capitalizes the first letter. Assert `Outbound` on screen and `outbound` in the database. Name uniqueness is per team.
+- The Groups form refuses a second `Outbound`. An import row that saves `New group` `Outbound` reuses the existing group.
 - Description is a textbox named `Description`, not a separate role. Its stored value keeps the capitalization the person typed.
 - `groups` is the table name. The query above is the second view of the name, together with the group page.
+- The toast reads `Group created.` The group page and the database row are the proof that it was saved.

@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
 
 import { pageLayout } from '../../components/Layout';
+import { leadClass, pageClass, pageHeaderClass, pageTitleClass } from '../../ui';
 import {
     AddMonitor,
     ImportBannerNotice,
@@ -15,13 +16,11 @@ type IP = { id: number; label: string; address: string; last_status: string };
 
 export default function IPs({ ips, import: latest }: { ips: Paginator<IP>; import: ImportBanner | null }) {
     return (
-        <div>
+        <div className={pageClass}>
             <div className="flex items-start justify-between gap-4">
-                <div>
-                    <h1 className="font-serif text-3xl">IP addresses</h1>
-                    <p className="mt-2 text-sm text-stone-600 dark:text-stone-400">
-                        Sending IPs checked against the public blocklist catalog.
-                    </p>
+                <div className={pageHeaderClass}>
+                    <h1 className={pageTitleClass}>IP addresses</h1>
+                    <p className={leadClass}>Sending IPs checked against the public blocklist catalog.</p>
                 </div>
                 <ImportButton action="/monitored-ips/import" title="Import IP addresses" />
             </div>

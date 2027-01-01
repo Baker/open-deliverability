@@ -92,15 +92,19 @@ func TestRegistrationStopsAfterFiveAttempts(t *testing.T) {
 	for i := range 5 {
 		email := "limit-" + itoa(int64(i)) + "@example.com"
 		client.Post("/register", url.Values{
-			"name":                  {"Limit"},
+			"first_name":            {"Limit"},
+			"last_name":             {"User"},
+			"company_name":          {"Limit Co"},
 			"email":                 {email},
 			"password":              {"password"},
 			"password_confirmation": {"password"},
-		}).AssertRedirect("/dashboard")
+		}).AssertRedirect("/email/verify")
 		client.Post("/logout", nil).AssertRedirect("/login")
 	}
 	client.Post("/register", url.Values{
-		"name":                  {"Limit"},
+		"first_name":            {"Limit"},
+		"last_name":             {"User"},
+		"company_name":          {"Limit Co"},
 		"email":                 {"limit-over@example.com"},
 		"password":              {"password"},
 		"password_confirmation": {"password"},

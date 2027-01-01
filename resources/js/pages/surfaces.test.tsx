@@ -1,12 +1,31 @@
 import { renderToStaticMarkup } from 'react-dom/server';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
+
+vi.mock('@inertiajs/react', async () => {
+    const actual = await vi.importActual<typeof import('@inertiajs/react')>('@inertiajs/react');
+    return {
+        ...actual,
+        usePage: () => ({ props: { errors: {} } }),
+    };
+});
 
 import SeedInboxes from './Admin/SeedInboxes';
+import ConfirmPassword from './Auth/ConfirmPassword';
+import ForgotPassword from './Auth/ForgotPassword';
 import Login from './Auth/Login';
 import Register from './Auth/Register';
+import ResetPassword from './Auth/ResetPassword';
+import TwoFactorChallenge from './Auth/TwoFactorChallenge';
 import Dashboard from './Dashboard';
+import VerifyEmail from './Auth/VerifyEmail';
+import Security from './User/Security';
+import Settings from './User/Settings';
+import UserTeams from './User/Teams';
 import ErrorPage from './Error';
 import Groups from './Groups/Index';
+import TeamShow from './Team/Show';
+import TeamMembers from './Team/Members';
+import TeamAccept from './Team/Accept';
 import GroupShow from './Groups/Show';
 import MonitorDomains from './Monitors/Domains';
 import MonitorImport from './Monitors/Import';
@@ -21,11 +40,92 @@ import SeedShow from './Seeds/Show';
 import Status from '../components/Status';
 import Welcome from './Welcome';
 
+const securityOff = {
+    enabled: false,
+    setup: null,
+    recoveryCodes: null,
+    recoveryCodesGeneratedAt: null,
+    recoveryCodesFilename: null,
+    recoveryCodesRemaining: null,
+};
+
+const securityReveal = {
+    enabled: true,
+    setup: null,
+    recoveryCodes: ['aaaa-bbbb', 'cccc-dddd'],
+    recoveryCodesGeneratedAt: '2026-12-28T05:00:00Z',
+    recoveryCodesFilename: 'open-deliverability-ada@example.com-2026-12-28.txt',
+    recoveryCodesRemaining: 2,
+};
+
+const securityHidden = {
+    enabled: true,
+    setup: null,
+    recoveryCodes: null,
+    recoveryCodesGeneratedAt: '2026-12-28T05:00:00Z',
+    recoveryCodesFilename: 'open-deliverability-ada@example.com-2026-12-28.txt',
+    recoveryCodesRemaining: 8,
+};
+
 describe('pages render their main states', () => {
     it('renders the public and account pages', () => {
         expect(renderToStaticMarkup(<Welcome laravelVersion="0.3.0" />)).toContain('Laravel Go 0.3.0');
         expect(renderToStaticMarkup(<Login />)).toContain('Log in');
-        expect(renderToStaticMarkup(<Register />)).toContain('Create an account');
+        expect(renderToStaticMarkup(<Login />)).toContain('Forgot password?');
+        expect(renderToStaticMarkup(<ForgotPassword />)).toContain('Email reset link');
+        expect(renderToStaticMarkup(<ResetPassword token="reset-token" email="ada@example.com" />)).toContain(
+            'Reset password',
+        );
+        expect(renderToStaticMarkup(<Register />)).toContain('First name');
+        expect(renderToStaticMarkup(<Register />)).toContain('Last name');
+        expect(renderToStaticMarkup(<Register />)).toContain('Company name');
+        expect(renderToStaticMarkup(<ConfirmPassword />)).toContain('Confirm your password');
+        expect(renderToStaticMarkup(<TwoFactorChallenge />)).toContain('Two-factor authentication');
+        expect(
+            renderToStaticMarkup(<Settings email="ada@example.com" verified first_name="Ada" last_name="Lovelace" />),
+        ).toContain('Update name');
+        expect(
+            renderToStaticMarkup(<Settings email="ada@example.com" verified first_name="Ada" last_name="Lovelace" />),
+        ).toContain('>Name</h2>');
+        expect(
+            renderToStaticMarkup(<Settings email="ada@example.com" verified first_name="Ada" last_name="Lovelace" />),
+        ).toContain('>Email</h2>');
+        expect(renderToStaticMarkup(<Security {...securityOff} />)).toContain('>Password</h2>');
+        expect(
+            renderToStaticMarkup(<Settings email="ada@example.com" verified first_name="Ada" last_name="Lovelace" />),
+        ).toContain('href="/user/security"');
+        expect(renderToStaticMarkup(<Security {...securityOff} />)).toContain('href="/user/settings"');
+        expect(
+            renderToStaticMarkup(<Settings email="ada@example.com" verified first_name="Ada" last_name="Lovelace" />),
+        ).toContain('Update email');
+        expect(
+            renderToStaticMarkup(
+                <Settings email="ada@example.com" verified={false} first_name={null} last_name={null} />,
+            ),
+        ).toContain('Resend confirmation link');
+        expect(renderToStaticMarkup(<VerifyEmail email="ada@example.com" />)).toContain('Confirm your email');
+        expect(renderToStaticMarkup(<VerifyEmail email="ada@example.com" />)).toContain(
+            'Open it to confirm this address.',
+        );
+        expect(renderToStaticMarkup(<Security {...securityOff} />)).toContain('Enable two-factor authentication');
+        expect(
+            renderToStaticMarkup(<Security {...securityOff} setup={{ qrCode: '<svg></svg>', key: 'SETUPKEY' }} />),
+        ).toContain('SETUPKEY');
+        expect(
+            renderToStaticMarkup(<Security {...securityOff} setup={{ qrCode: '<svg></svg>', key: 'SETUPKEY' }} />),
+        ).toContain('Cancel setup?');
+        expect(renderToStaticMarkup(<Security {...securityReveal} />)).toContain('aaaa-bbbb');
+        expect(renderToStaticMarkup(<Security {...securityReveal} />)).toContain('Copy recovery codes');
+        expect(renderToStaticMarkup(<Security {...securityReveal} />)).toContain('Download recovery codes');
+        expect(renderToStaticMarkup(<Security {...securityReveal} />)).toContain('Disable two-factor authentication?');
+        expect(renderToStaticMarkup(<Security {...securityReveal} />)).toContain('Generate new recovery codes?');
+        expect(renderToStaticMarkup(<Security {...securityHidden} />)).toContain('8 recovery codes remain.');
+        expect(renderToStaticMarkup(<Security {...securityHidden} />)).toContain('Recovery codes last generated');
+        expect(renderToStaticMarkup(<Security {...securityHidden} />)).not.toContain('aaaa-bbbb');
+        expect(renderToStaticMarkup(<Security {...securityHidden} recoveryCodesRemaining={0} />)).toContain(
+            'No recovery codes remain',
+        );
+        expect(renderToStaticMarkup(<Security {...securityOff} />)).toContain('Update password');
         expect(renderToStaticMarkup(<ErrorPage error={{ status: 404, message: 'Not found' }} />)).toContain(
             'Not found',
         );
@@ -370,7 +470,7 @@ describe('pages render their main states', () => {
         expect(review).toContain('Group');
         expect(review).toContain('Invalid address');
         expect(review).toContain('Warmup');
-        expect(review).toContain('Remove');
+        expect(review).toContain('Remove 203.0.113.8/30?');
         expect(
             renderToStaticMarkup(
                 <MonitorImport
@@ -563,6 +663,277 @@ describe('pages render their main states', () => {
         expect(groups).toContain('Shared senders');
         expect(groups).toContain('2 IPs and 1 domain');
         expect(renderToStaticMarkup(<Groups groups={[]} />)).toContain('No groups yet.');
+        expect(
+            renderToStaticMarkup(<TeamShow team={{ id: 1, name: 'Northwind', role: 'owner' }} can_manage />),
+        ).toContain('Overview');
+        expect(
+            renderToStaticMarkup(<TeamShow team={{ id: 1, name: 'Northwind', role: 'owner' }} can_manage />),
+        ).toContain('href="/team/members"');
+        expect(
+            renderToStaticMarkup(<TeamShow team={{ id: 1, name: 'Northwind', role: 'owner' }} can_manage />),
+        ).not.toContain('Create a team');
+        expect(
+            renderToStaticMarkup(<TeamShow team={{ id: 1, name: 'Northwind', role: 'owner' }} can_manage />),
+        ).not.toContain('Leave team');
+        expect(
+            renderToStaticMarkup(
+                <TeamMembers
+                    team={{ id: 1, name: 'Northwind', role: 'owner' }}
+                    members={[
+                        {
+                            id: 1,
+                            display_name: 'Ada - Lovelace',
+                            email: 'ada@example.com',
+                            role: 'owner',
+                            two_factor: false,
+                        },
+                    ]}
+                    invitations={[]}
+                    can_manage
+                />,
+            ),
+        ).toContain('Invite Member');
+        expect(
+            renderToStaticMarkup(
+                <TeamMembers
+                    team={{ id: 1, name: 'Northwind', role: 'owner' }}
+                    members={[
+                        {
+                            id: 1,
+                            display_name: 'Ada - Lovelace',
+                            email: 'ada@example.com',
+                            role: 'owner',
+                            two_factor: false,
+                        },
+                    ]}
+                    invitations={[]}
+                    can_manage
+                />,
+            ),
+        ).toContain('ada@example.com · Owner');
+        expect(
+            renderToStaticMarkup(
+                <TeamMembers
+                    team={{ id: 1, name: 'Northwind', role: 'owner' }}
+                    members={[
+                        {
+                            id: 1,
+                            display_name: 'Ada - Lovelace',
+                            email: 'ada@example.com',
+                            role: 'owner',
+                            two_factor: false,
+                        },
+                    ]}
+                    invitations={[]}
+                    can_manage
+                />,
+            ),
+        ).toContain('aria-label="Remove Ada - Lovelace"');
+        expect(
+            renderToStaticMarkup(
+                <TeamMembers
+                    team={{ id: 1, name: 'Northwind', role: 'owner' }}
+                    members={[
+                        {
+                            id: 1,
+                            display_name: 'Ada - Lovelace',
+                            email: 'ada@example.com',
+                            role: 'owner',
+                            two_factor: false,
+                        },
+                    ]}
+                    invitations={[]}
+                    can_manage
+                />,
+            ),
+        ).toContain('Remove Ada - Lovelace?');
+        expect(
+            renderToStaticMarkup(
+                <TeamMembers
+                    team={{ id: 1, name: 'Northwind', role: 'owner' }}
+                    members={[
+                        {
+                            id: 1,
+                            display_name: 'Ada - Lovelace',
+                            email: 'ada@example.com',
+                            role: 'owner',
+                            two_factor: false,
+                        },
+                    ]}
+                    invitations={[]}
+                    can_manage
+                />,
+            ),
+        ).toContain('No pending invitations.');
+        expect(
+            renderToStaticMarkup(
+                <TeamMembers
+                    team={{ id: 1, name: 'Northwind', role: 'owner' }}
+                    members={[
+                        {
+                            id: 1,
+                            display_name: 'Ada - Lovelace',
+                            email: 'ada@example.com',
+                            role: 'owner',
+                            two_factor: false,
+                        },
+                    ]}
+                    invitations={[
+                        {
+                            id: 9,
+                            email: 'pat@example.com',
+                            role: 'member',
+                            expires_label: 'Expires in 7 days',
+                        },
+                    ]}
+                    can_manage
+                />,
+            ),
+        ).toContain('Cancel invitation for pat@example.com');
+        expect(
+            renderToStaticMarkup(
+                <TeamMembers
+                    team={{ id: 1, name: 'Northwind', role: 'owner' }}
+                    members={[
+                        {
+                            id: 1,
+                            display_name: 'Ada - Lovelace',
+                            email: 'ada@example.com',
+                            role: 'owner',
+                            two_factor: false,
+                        },
+                    ]}
+                    invitations={[
+                        {
+                            id: 9,
+                            email: 'pat@example.com',
+                            role: 'member',
+                            expires_label: 'Expires in 7 days',
+                        },
+                    ]}
+                    can_manage
+                />,
+            ),
+        ).toContain('Cancel invitation for pat@example.com?');
+        expect(
+            renderToStaticMarkup(
+                <TeamMembers
+                    team={{ id: 1, name: 'Northwind', role: 'owner' }}
+                    members={[
+                        {
+                            id: 1,
+                            display_name: 'Ada - Lovelace',
+                            email: 'ada@example.com',
+                            role: 'owner',
+                            two_factor: false,
+                        },
+                    ]}
+                    invitations={[
+                        {
+                            id: 9,
+                            email: 'pat@example.com',
+                            role: 'member',
+                            expires_label: 'Expires in 7 days',
+                        },
+                    ]}
+                    can_manage
+                />,
+            ),
+        ).toContain('Member · Expires in 7 days');
+        expect(
+            renderToStaticMarkup(
+                <TeamMembers
+                    team={{ id: 1, name: 'Northwind', role: 'member' }}
+                    members={[
+                        {
+                            id: 1,
+                            display_name: 'Ada - Lovelace',
+                            email: 'ada@example.com',
+                            role: 'owner',
+                            two_factor: false,
+                        },
+                    ]}
+                    invitations={[
+                        {
+                            id: 9,
+                            email: 'pat@example.com',
+                            role: 'member',
+                            expires_label: 'Expires in 7 days',
+                        },
+                    ]}
+                    can_manage={false}
+                />,
+            ),
+        ).not.toContain('Pending invitations');
+        expect(
+            renderToStaticMarkup(
+                <TeamAccept token="abc" team_name="Northwind" role="member" email="ada@example.com" matches />,
+            ),
+        ).toContain('as Member');
+        expect(
+            renderToStaticMarkup(
+                <TeamAccept token="abc" team_name="Northwind" role="member" email="ada@example.com" matches={false} />,
+            ),
+        ).toContain('Sign in as ada@example.com to accept this invitation.');
+        expect(renderToStaticMarkup(<TeamShow team={null} can_manage={false} />)).toContain('You are not on a team.');
+        expect(
+            renderToStaticMarkup(<TeamShow team={{ id: 1, name: 'Northwind', role: 'member' }} can_manage={false} />),
+        ).toContain('href="/team/members"');
+        expect(
+            renderToStaticMarkup(<TeamShow team={{ id: 1, name: 'Northwind', role: 'member' }} can_manage={false} />),
+        ).not.toContain('Save name');
+        expect(
+            renderToStaticMarkup(
+                <UserTeams teams={[{ id: 2, name: 'Contoso', role: 'member', current: false }]} invitations={[]} />,
+            ),
+        ).toContain('Member');
+        expect(
+            renderToStaticMarkup(
+                <UserTeams teams={[{ id: 2, name: 'Contoso', role: 'member', current: false }]} invitations={[]} />,
+            ),
+        ).not.toContain('· Current');
+        expect(
+            renderToStaticMarkup(
+                <UserTeams
+                    teams={[{ id: 1, name: 'Northwind', role: 'owner', current: true }]}
+                    invitations={[{ token: 'abc', team_name: 'Contoso', role: 'member' }]}
+                />,
+            ),
+        ).toContain('Northwind');
+        expect(
+            renderToStaticMarkup(
+                <UserTeams
+                    teams={[{ id: 1, name: 'Northwind', role: 'owner', current: true }]}
+                    invitations={[{ token: 'abc', team_name: 'Contoso', role: 'member' }]}
+                />,
+            ),
+        ).toContain('Leave Northwind');
+        expect(
+            renderToStaticMarkup(
+                <UserTeams
+                    teams={[{ id: 1, name: 'Northwind', role: 'owner', current: true }]}
+                    invitations={[{ token: 'abc', team_name: 'Contoso', role: 'member' }]}
+                />,
+            ),
+        ).toContain('Leave Northwind?');
+        expect(
+            renderToStaticMarkup(
+                <UserTeams
+                    teams={[{ id: 1, name: 'Northwind', role: 'owner', current: true }]}
+                    invitations={[{ token: 'abc', team_name: 'Contoso', role: 'member' }]}
+                />,
+            ),
+        ).toContain('You will lose access to Northwind&#x27;s monitors, groups, and seed addresses.');
+        expect(
+            renderToStaticMarkup(
+                <UserTeams
+                    teams={[{ id: 1, name: 'Northwind', role: 'owner', current: true }]}
+                    invitations={[{ token: 'abc', team_name: 'Contoso', role: 'member' }]}
+                />,
+            ),
+        ).toContain('href="/team-invitations/abc"');
+        expect(renderToStaticMarkup(<UserTeams teams={[]} invitations={[]} />)).toContain('You are not on a team.');
+        expect(renderToStaticMarkup(<UserTeams teams={[]} invitations={[]} />)).toContain('No pending invitations.');
 
         const group = renderToStaticMarkup(
             <GroupShow

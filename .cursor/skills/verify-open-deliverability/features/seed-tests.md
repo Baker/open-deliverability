@@ -18,7 +18,7 @@ Seed tests lists the team's placement tests. On a fresh verification server the 
 Preconditions:
 
 - The verification server is healthy.
-- Signed in as `user@example.com`.
+- Signed in as `user@example.com`, who owns the `Regular` team.
 - No seed test exists. This harness has no Inbound Parse and no mailbox.
 - `doctor` reports the expected URL and isolated database.
 

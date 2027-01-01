@@ -734,7 +734,7 @@ describe('row actions', () => {
         ]);
     });
 
-    it('edits a group description and a monitor membership from the cog', () => {
+    it('edits a group description and a monitor membership from the pencil', () => {
         render(
             <GroupShow
                 group={{ id: 4, name: 'Warmup', description: 'Shared senders', ips: [], domains: [] }}
@@ -1061,7 +1061,10 @@ describe('row actions', () => {
         act(() => {
             edit?.click();
         });
-        expect(host.querySelector('dialog')?.hasAttribute('open')).toBe(true);
+        const editDialog = [...host.querySelectorAll('dialog')].find((dialog) =>
+            dialog.textContent?.includes('Edit 203.0.113.10'),
+        );
+        expect(editDialog?.hasAttribute('open')).toBe(true);
         expect(host.textContent).toContain('Edit 203.0.113.10');
         const group = host.querySelector('select[aria-label="Group"]') as HTMLSelectElement;
         expect(group.value).toBe('4');
@@ -1070,15 +1073,19 @@ describe('row actions', () => {
             group.dispatchEvent(new Event('change', { bubbles: true }));
         });
         expect(host.textContent).toContain('New group');
-        const cancel = [...host.querySelectorAll('button')].find((button) => button.textContent === 'Cancel');
+        const cancel = [...(editDialog?.querySelectorAll('button') ?? [])].find(
+            (button) => button.textContent === 'Cancel',
+        );
         act(() => {
             cancel?.click();
         });
-        expect(host.querySelector('dialog')?.hasAttribute('open')).toBe(false);
+        expect(editDialog?.hasAttribute('open')).toBe(false);
         act(() => {
-            host.querySelector('dialog')?.dispatchEvent(new Event('close'));
+            editDialog?.dispatchEvent(new Event('close'));
         });
-        expect(host.querySelector('dialog')).toBeNull();
+        expect(
+            [...host.querySelectorAll('dialog')].some((dialog) => dialog.textContent?.includes('Edit 203.0.113.10')),
+        ).toBe(false);
         act(() => {
             select.click();
         });

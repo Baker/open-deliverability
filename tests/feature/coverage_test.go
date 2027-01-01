@@ -30,18 +30,34 @@ func TestLoginLogoutAndTheRateLimit(t *testing.T) {
 	client.Get("/login").AssertOK().AssertInertia("Auth/Login")
 	client.Get("/register").AssertOK().AssertInertia("Auth/Register")
 	client.Post("/register", url.Values{
-		"name":                  {"Ada Lovelace"},
+		"first_name":            {"Ada"},
+		"last_name":             {"Lovelace"},
 		"email":                 {"not-an-email"},
 		"password":              {"short"},
 		"password_confirmation": {"different"},
-	}).AssertInvalid("email", "password")
+	}).AssertInvalid("email", "password", "company_name")
 
 	client.Post("/register", url.Values{
-		"name":                  {"Ada Lovelace"},
+		"first_name":            {"Ada"},
+		"last_name":             {"Lovelace"},
+		"company_name":          {"  Analytical   Engines  "},
 		"email":                 {"ada@example.com"},
 		"password":              {"password"},
 		"password_confirmation": {"password"},
-	}).AssertRedirect("/dashboard")
+	}).AssertRedirect("/email/verify")
+
+	registered, err := model.Query[models.User]().WhereEq("email", "ada@example.com").First(client.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if registered.FirstName == nil || *registered.FirstName != "Ada" || registered.LastName == nil || *registered.LastName != "Lovelace" {
+		t.Fatal("expected the signup name")
+	}
+	client.AssertDatabaseHas("teams", db.Values{"id": *registered.CurrentTeamID, "name": "Analytical Engines"})
+	if registered.HasVerifiedEmail() {
+		t.Fatal("expected a new account to start unverified")
+	}
+	client.Get("/dashboard").AssertRedirect("/email/verify")
 
 	client.Post("/logout", nil).AssertRedirect("/login")
 	client.Get("/dashboard").AssertRedirect("/login")
@@ -51,6 +67,7 @@ func TestLoginLogoutAndTheRateLimit(t *testing.T) {
 		"password": {"password"},
 		"remember": {"1"},
 	}).AssertRedirect("/dashboard")
+	client.Get("/dashboard").AssertRedirect("/email/verify")
 	client.Post("/logout", nil).AssertRedirect("/login")
 
 	client.Post("/login", url.Values{"email": {"ada@example.com"}}).AssertInvalid("password")
@@ -71,7 +88,10 @@ func TestAUserWithoutATeamIsRefused(t *testing.T) {
 	client := tests.New(t)
 	user := client.Create(factories.User)
 	alone := client.ActingAs(&user)
-	alone.Get("/dashboard").AssertForbidden()
+	alone.Get("/dashboard").AssertRedirect("/team")
+	alone.Get("/team").AssertOK().AssertInertia("Team/Show")
+	alone.Get("/user/teams").AssertOK().AssertInertia("User/Teams")
+	alone.Get("/team/members").AssertRedirect("/team")
 	alone.Get("/monitored-ips").AssertForbidden()
 	alone.Get("/monitored-domains").AssertForbidden()
 	alone.Get("/seed-list").AssertForbidden()
@@ -378,7 +398,7 @@ func (deletingDNS) Lookup(ctx context.Context, host string) ([]netip.Addr, error
 
 func TestADuplicateSignupAndAMissingMailboxFailThePoll(t *testing.T) {
 	client := tests.New(t)
-	form := actions.Registration{Name: "Ada", Email: "ada@example.com", Password: "password"}
+	form := actions.Registration{FirstName: "Ada", LastName: "Lovelace", CompanyName: "Analytical Engines", Email: "ada@example.com", Password: "password"}
 	user, err := actions.Register(client.Context(), form)
 	if err != nil {
 		t.Fatal(err)

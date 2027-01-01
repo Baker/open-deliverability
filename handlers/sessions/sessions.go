@@ -1,12 +1,8 @@
 package sessions
 
 import (
-	"errors"
-	"strings"
-
 	"go.laravel.com/auth"
 	"go.laravel.com/inertia"
-	"go.laravel.com/rate"
 	"go.laravel.com/validation"
 	"go.laravel.com/validation/rule"
 	"go.laravel.com/web"
@@ -26,7 +22,9 @@ func (f *Login) Rules() validation.Rules {
 }
 
 func Create(r *web.Request) *web.Response {
-	return inertia.Render("Auth/Login", nil)
+	return inertia.Render("Auth/Login", inertia.Props{
+		"status": r.Session().Get("status"),
+	})
 }
 
 func Store(r *web.Request) *web.Response {
@@ -35,20 +33,9 @@ func Store(r *web.Request) *web.Response {
 		return web.Fail(err)
 	}
 
-	limit := rate.PerMinute(5)
-	key := "login:" + strings.ToLower(form.Email) + "|" + r.IP()
-	if _, err := rate.Attempt(r, key, limit); err != nil {
-		var tooMany *rate.TooManyAttemptsError
-		if errors.As(err, &tooMany) {
-			return web.Fail(tooMany.On("email", "Too many login attempts. Please try again later."))
-		}
-		return web.Fail(err)
-	}
-
 	if err := auth.Attempt(r, form.Email, form.Password, form.Remember); err != nil {
 		return web.Fail(err)
 	}
-	_ = rate.Clear(r, key)
 
 	return auth.RedirectIntendedRoute("dashboard")
 }

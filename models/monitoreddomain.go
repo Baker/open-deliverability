@@ -1,6 +1,11 @@
 package models
 
-import "time"
+import (
+	"context"
+	"time"
+
+	"go.laravel.com/auth"
+)
 
 type MonitoredDomain struct {
 	ID         int64     `json:"id"`
@@ -19,3 +24,17 @@ type MonitoredDomain struct {
 func (*MonitoredDomain) blocklistTarget() {}
 
 func (MonitoredDomain) MorphName() string { return "monitored_domain" }
+
+func ViewMonitoredDomain(domain *MonitoredDomain) auth.Ability[User] {
+	return func(ctx context.Context, user *User) error {
+		return belongsToTeam(ctx, user, domain.TeamID)
+	}
+}
+
+func UpdateMonitoredDomain(domain *MonitoredDomain) auth.Ability[User] {
+	return ViewMonitoredDomain(domain)
+}
+
+func DeleteMonitoredDomain(domain *MonitoredDomain) auth.Ability[User] {
+	return ViewMonitoredDomain(domain)
+}

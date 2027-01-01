@@ -44,3 +44,4 @@ Preconditions:
 - This recipe opens history from the sidebar. The import page link, the upload page link, and `/imports` are other ways in.
 - History paginates at 25 imports. This recipe creates three, so `Previous` and `Next` stay hidden.
 - Dismissing the list banner does not remove that import from history.
+- Starting an import shows the toast `Import started.` History itself does not show that toast. Toast `Dismiss` and banner `Dismiss` share a name.

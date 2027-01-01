@@ -4,6 +4,7 @@ import type { ReactNode } from 'react';
 import { pageLayout } from '../../components/Layout';
 import Status from '../../components/Status';
 import { Time } from '../../components/TimeCell';
+import { backLinkClass, bodyTextClass, leadClass, mutedClass, pageClass, pageTitleClass, panelClass } from '../../ui';
 
 type SeedTest = {
     id: number;
@@ -41,51 +42,47 @@ export default function Show({ test, placements }: Props) {
     const auth = test.authentication_results ?? {};
 
     return (
-        <div>
-            <Link
-                href="/seed-tests"
-                className="text-sm text-stone-500 hover:text-stone-800 dark:text-stone-400 dark:hover:text-stone-200"
-            >
-                Seed tests
-            </Link>
-            <div className="mt-3 flex flex-wrap items-start justify-between gap-4">
-                <div>
-                    <h1 className="font-serif text-3xl">{test.subject || '(no subject)'}</h1>
-                    <p className="mt-2 text-sm text-stone-600 dark:text-stone-400">
-                        {test.from_address} · <span className="font-mono">{test.message_id}</span>
-                    </p>
+        <div className={pageClass}>
+            <div className="flex flex-col gap-3">
+                <Link href="/seed-tests" className={backLinkClass}>
+                    Seed tests
+                </Link>
+                <div className="flex flex-wrap items-start justify-between gap-4">
+                    <div className="flex flex-col gap-2">
+                        <h1 className={pageTitleClass}>{test.subject || '(no subject)'}</h1>
+                        <p className={leadClass}>
+                            {test.from_address} · <span className="font-mono">{test.message_id}</span>
+                        </p>
+                    </div>
+                    <Status value={test.status} />
                 </div>
-                <Status value={test.status} />
             </div>
 
-            <article className="mt-8 rounded-lg border border-stone-200 bg-white p-5 dark:border-stone-800 dark:bg-stone-900 dark:inset-ring dark:inset-ring-white/5">
+            <article className={`${panelClass} flex flex-col gap-4`}>
                 <h2 className="font-medium">Received at the seed MX</h2>
-                <dl className="mt-4 grid gap-3 text-sm sm:grid-cols-4">
+                <dl className={`grid gap-3 ${bodyTextClass} sm:grid-cols-4`}>
                     <Auth label="SPF" value={authValue(auth.spf)} />
                     <Auth label="DKIM" value={authValue(auth.dkim)} />
                     <Auth label="DKIM2" value={authValue(auth.dkim2)} />
                     <Auth label="DMARC" value={authValue(auth.dmarc)} />
                 </dl>
                 {test.text_preview && (
-                    <p className="mt-4 text-sm whitespace-pre-wrap text-stone-700 dark:text-stone-300">
+                    <p className={`${bodyTextClass} whitespace-pre-wrap text-stone-700 dark:text-stone-300`}>
                         {test.text_preview}
                     </p>
                 )}
                 <Headers headers={test.headers} />
             </article>
 
-            <div className="mt-6 grid gap-4">
+            <div className="flex flex-col gap-4">
                 {placements.map((placement) => (
-                    <article
-                        key={placement.id}
-                        className="rounded-lg border border-stone-200 bg-white p-5 dark:border-stone-800 dark:bg-stone-900 dark:inset-ring dark:inset-ring-white/5"
-                    >
+                    <article key={placement.id} className={`${panelClass} flex flex-col gap-4`}>
                         <div className="flex items-center justify-between gap-4">
-                            <div>
+                            <div className="flex flex-col gap-1">
                                 <h2 className="font-medium">
                                     {placement.provider} · {placement.address}
                                 </h2>
-                                <p className="mt-1 text-sm text-stone-500 dark:text-stone-400">
+                                <p className={mutedClass}>
                                     {placement.folder ?? 'Not seen yet'}
                                     {placement.metadata?.size ? ` · ${placement.metadata.size} bytes` : ''}
                                     {placement.metadata?.flags?.length
@@ -131,9 +128,9 @@ function Headers({ headers }: { headers: Record<string, string[]> | null }) {
     const lines = Object.entries(headers ?? {}).flatMap(([key, values]) => values.map((value) => `${key}: ${value}`));
     if (lines.length === 0) return null;
     return (
-        <details className="mt-4">
-            <summary className="cursor-pointer text-sm text-stone-500 dark:text-stone-400">Headers</summary>
-            <pre className="mt-3 overflow-x-auto rounded-md bg-stone-50 p-3 text-xs leading-relaxed text-stone-800 dark:text-stone-200 dark:bg-stone-950">
+        <details>
+            <summary className={`cursor-pointer ${bodyTextClass} text-stone-500 dark:text-stone-400`}>Headers</summary>
+            <pre className="mt-3 overflow-x-auto rounded-md bg-stone-100 p-3 text-xs leading-relaxed text-stone-800 dark:bg-stone-950 dark:text-stone-200">
                 {lines.join('\n')}
             </pre>
         </details>
