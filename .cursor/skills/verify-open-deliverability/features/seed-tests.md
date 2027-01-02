@@ -1,6 +1,6 @@
 # Seed tests
 
-Seed tests lists the team's placement tests. On a fresh verification server the list is empty, and the page points at the seed list.
+Seed tests lists the team's placement tests, newest first, fifty per page with standard list paging when more than fifty exist. On a fresh verification server the list is empty, and the page points at the seed list.
 
 ## Sub-features
 
@@ -30,5 +30,6 @@ Preconditions:
 
 ## Gotchas
 
+- Pagination only appears once a team has more than fifty seed tests. The empty-server recipe above still proves the baseline page.
 - A completed placement needs Inbound Parse and a mailbox. This harness has neither. Do not invent a webhook call to stand in for either system.
 - The empty sentence is the baseline, not a failure.
