@@ -29,12 +29,6 @@ type recentTarget struct {
 	CheckedAt time.Time
 }
 
-type latestScanRow struct {
-	ID        int64     `db:"id"`
-	Target    string    `db:"target"`
-	CheckedAt time.Time `db:"checked_at"`
-}
-
 func RecentScans(ctx context.Context, teamID int64, limit int) ([]RecentScan, error) {
 	if limit < 1 {
 		limit = 8

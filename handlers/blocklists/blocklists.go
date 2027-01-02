@@ -378,13 +378,6 @@ type listActivity struct {
 	duration  int64
 }
 
-type lookupSample struct {
-	BlocklistID int64
-	CheckedAt   time.Time
-	DurationMS  int64
-	Status      string
-}
-
 type bucketStats struct {
 	queries  int
 	errors   int
@@ -521,39 +514,6 @@ func (w *trendWindow) addAggregate(row trendAggregate, enabled bool) {
 	if row.Errors > 0 {
 		stats.Errors += row.Errors
 		rows[row.Bucket].errors += row.Errors
-	}
-}
-
-func (w *trendWindow) add(sample lookupSample, enabled bool) {
-	index := int(sample.CheckedAt.Sub(w.start) / w.step)
-	if index < 0 || index >= w.buckets {
-		return
-	}
-	if enabled {
-		point := &w.points[index]
-		point.Queries++
-		point.DurationMS += sample.DurationMS
-		if sample.Status == dnsbl.Error {
-			point.Errors++
-		}
-	}
-	stats := w.lists[sample.BlocklistID]
-	if stats == nil {
-		stats = &listActivity{}
-		w.lists[sample.BlocklistID] = stats
-	}
-	stats.Queries++
-	stats.duration += sample.DurationMS
-	rows := w.rows[sample.BlocklistID]
-	if rows == nil {
-		rows = make([]bucketStats, w.buckets)
-		w.rows[sample.BlocklistID] = rows
-	}
-	rows[index].queries++
-	rows[index].duration += sample.DurationMS
-	if sample.Status == dnsbl.Error {
-		stats.Errors++
-		rows[index].errors++
 	}
 }
 
