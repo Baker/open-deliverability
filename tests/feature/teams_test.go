@@ -335,6 +335,64 @@ func TestAnInvitationAcceptsAMixedCaseAccountEmail(t *testing.T) {
 	client.AssertDatabaseHas("team_memberships", db.Values{"team_id": team.ID, "user_id": guest.ID, "role": models.RoleMember})
 }
 
+func TestAnInvitationCanBeOpenedAndAcceptedByID(t *testing.T) {
+	client := tests.New(t)
+	owner, team := member(client, false)
+	guest, _ := member(client, false)
+	stranger, _ := member(client, false)
+	expiredGuest, _ := member(client, false)
+	invitation := models.TeamInvitation{
+		TeamID: team.ID, Email: guest.Email, Role: models.RoleMember,
+		Token: actions.HashToken("id-token"), InvitedBy: owner.ID, ExpiresAt: time.Now().Add(time.Hour),
+	}
+	if err := model.Create(client.Context(), &invitation); err != nil {
+		t.Fatal(err)
+	}
+	expired := models.TeamInvitation{
+		TeamID: team.ID, Email: expiredGuest.Email, Role: models.RoleAdmin,
+		Token: actions.HashToken("id-expired"), InvitedBy: owner.ID, ExpiresAt: time.Now().Add(-time.Hour),
+	}
+	if err := model.Create(client.Context(), &expired); err != nil {
+		t.Fatal(err)
+	}
+
+	client.ActingAs(&guest).Get("/user/invitations/" + itoa(invitation.ID)).
+		AssertOK().
+		AssertInertia("Team/Accept").
+		AssertSee(team.Name)
+	client.ActingAs(&stranger).Get("/user/invitations/" + itoa(invitation.ID)).AssertNotFound()
+	client.ActingAs(&stranger).Post("/user/invitations/"+itoa(invitation.ID), nil).AssertNotFound()
+	client.ActingAs(&expiredGuest).Get("/user/invitations/" + itoa(expired.ID)).AssertNotFound()
+	client.ActingAs(&guest).Get("/user/invitations/999999").AssertNotFound()
+	client.ActingAs(&guest).Post("/user/invitations/"+itoa(invitation.ID), nil).AssertRedirect("/dashboard")
+	client.AssertDatabaseHas("team_memberships", db.Values{"team_id": team.ID, "user_id": guest.ID, "role": models.RoleMember})
+	client.AssertDatabaseMissing("team_invitations", db.Values{"id": invitation.ID})
+}
+
+func TestInvitationTokenBackfillHashesPlaintextRows(t *testing.T) {
+	client := tests.New(t)
+	owner, team := member(client, false)
+	plain := models.TeamInvitation{
+		TeamID: team.ID, Email: "plain@example.com", Role: models.RoleMember,
+		Token: "plaintext-invite-token", InvitedBy: owner.ID, ExpiresAt: time.Now().Add(time.Hour),
+	}
+	hashed := models.TeamInvitation{
+		TeamID: team.ID, Email: "hashed@example.com", Role: models.RoleMember,
+		Token: actions.HashToken("already-hashed"), InvitedBy: owner.ID, ExpiresAt: time.Now().Add(time.Hour),
+	}
+	if err := model.Create(client.Context(), &plain); err != nil {
+		t.Fatal(err)
+	}
+	if err := model.Create(client.Context(), &hashed); err != nil {
+		t.Fatal(err)
+	}
+	if err := migrations.HashExistingInvitationTokens(client.Context()); err != nil {
+		t.Fatal(err)
+	}
+	client.AssertDatabaseHas("team_invitations", db.Values{"id": plain.ID, "token": actions.HashToken("plaintext-invite-token")})
+	client.AssertDatabaseHas("team_invitations", db.Values{"id": hashed.ID, "token": actions.HashToken("already-hashed")})
+}
+
 func TestExpiredInvitationsAreGone(t *testing.T) {
 	client := tests.New(t)
 	owner, team := member(client, false)

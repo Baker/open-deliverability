@@ -63,7 +63,7 @@ func databaseAuditHardening(ctx context.Context) error {
 		return err
 	}
 
-	return hashExistingInvitationTokens(ctx)
+	return HashExistingInvitationTokens(ctx)
 }
 
 func addSetNullForeignKeys(ctx context.Context) error {
@@ -78,7 +78,7 @@ func addSetNullForeignKeys(ctx context.Context) error {
 	})
 }
 
-func hashExistingInvitationTokens(ctx context.Context) error {
+func HashExistingInvitationTokens(ctx context.Context) error {
 	invites, err := model.Query[models.TeamInvitation]().Get(ctx)
 	if err != nil {
 		return err
