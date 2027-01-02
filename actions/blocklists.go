@@ -36,37 +36,39 @@ func checkTarget(ctx context.Context, kind, target string, parent any) error {
 	}
 
 	results := queryLists(ctx, kind, target, lists)
-	now := date.Now(ctx)
-	statuses := make([]string, 0, len(results))
-	for _, result := range results {
-		statuses = append(statuses, result.outcome.Status)
-		check := models.BlocklistCheck{
-			BlocklistID: result.list.ID,
-			Status:      result.outcome.Status,
-			DurationMS:  result.outcome.Duration.Milliseconds(),
-			CheckedAt:   now,
+	return db.Transaction(ctx, func(ctx context.Context) error {
+		now := date.Now(ctx)
+		statuses := make([]string, 0, len(results))
+		for _, result := range results {
+			statuses = append(statuses, result.outcome.Status)
+			check := models.BlocklistCheck{
+				BlocklistID: result.list.ID,
+				Status:      result.outcome.Status,
+				DurationMS:  result.outcome.Duration.Milliseconds(),
+				CheckedAt:   now,
+			}
+			if result.outcome.ReturnCode != "" {
+				check.ReturnCode = &result.outcome.ReturnCode
+			}
+			if result.outcome.Error != "" {
+				reason := result.outcome.Error
+				check.Error = &reason
+			}
+			if err := createCheck(ctx, parent, &check); err != nil {
+				return err
+			}
 		}
-		if result.outcome.ReturnCode != "" {
-			check.ReturnCode = &result.outcome.ReturnCode
-		}
-		if result.outcome.Error != "" {
-			reason := result.outcome.Error
-			check.Error = &reason
-		}
-		if err := createCheck(ctx, parent, &check); err != nil {
-			return err
-		}
-	}
 
-	rollup := dnsbl.Rollup(statuses)
-	switch record := parent.(type) {
-	case *models.MonitoredIP:
-		return model.Update(ctx, record, db.Values{"last_status": rollup})
-	case *models.MonitoredDomain:
-		return model.Update(ctx, record, db.Values{"last_status": rollup})
-	default:
-		return nil
-	}
+		rollup := dnsbl.Rollup(statuses)
+		switch record := parent.(type) {
+		case *models.MonitoredIP:
+			return model.Update(ctx, record, db.Values{"last_status": rollup})
+		case *models.MonitoredDomain:
+			return model.Update(ctx, record, db.Values{"last_status": rollup})
+		default:
+			return nil
+		}
+	})
 }
 
 type listResult struct {

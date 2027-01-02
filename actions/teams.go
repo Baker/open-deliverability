@@ -85,10 +85,11 @@ func SwitchTeam(ctx context.Context, user *models.User, teamID int64) error {
 
 func InviteToTeam(ctx context.Context, team models.Team, inviter *models.User, email, role string) (models.TeamInvitation, error) {
 	email = strings.ToLower(strings.TrimSpace(email))
-	token, err := invitationToken()
+	rawToken, err := invitationToken()
 	if err != nil {
 		return models.TeamInvitation{}, err
 	}
+	token := HashToken(rawToken)
 	expires := date.Now(ctx).AddDate(0, 0, InvitationDays)
 
 	existing, err := model.Query[models.TeamInvitation]().
@@ -110,7 +111,7 @@ func InviteToTeam(ctx context.Context, team models.Team, inviter *models.User, e
 		existing.Token = token
 		existing.Role = role
 		existing.ExpiresAt = expires
-		if err := sendInvitation(ctx, team, existing); err != nil {
+		if err := sendInvitation(ctx, team, existing, rawToken); err != nil {
 			return models.TeamInvitation{}, err
 		}
 		return existing, nil
@@ -127,10 +128,14 @@ func InviteToTeam(ctx context.Context, team models.Team, inviter *models.User, e
 	if err := model.Create(ctx, &invitation); err != nil {
 		return models.TeamInvitation{}, err
 	}
-	if err := sendInvitation(ctx, team, invitation); err != nil {
+	if err := sendInvitation(ctx, team, invitation, rawToken); err != nil {
 		return models.TeamInvitation{}, err
 	}
 	return invitation, nil
+}
+
+func FindTeamInvitationByToken(ctx context.Context, rawToken string) (models.TeamInvitation, error) {
+	return model.Query[models.TeamInvitation]().WhereEq("token", HashToken(rawToken)).First(ctx)
 }
 
 func AcceptInvitation(ctx context.Context, user *models.User, invitation *models.TeamInvitation) error {
@@ -197,8 +202,8 @@ func LeaveTeam(ctx context.Context, user *models.User, membership *models.TeamMe
 	return err
 }
 
-func sendInvitation(ctx context.Context, team models.Team, invitation models.TeamInvitation) error {
-	link, err := urls.Route(ctx, "team-invitations.show", invitation.Token)
+func sendInvitation(ctx context.Context, team models.Team, invitation models.TeamInvitation, rawToken string) error {
+	link, err := urls.Route(ctx, "team-invitations.show", rawToken)
 	if err != nil {
 		return err
 	}

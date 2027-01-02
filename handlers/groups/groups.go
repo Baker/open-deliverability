@@ -10,6 +10,7 @@ import (
 	"go.laravel.com/validation/rule"
 	"go.laravel.com/web"
 
+	"app/actions"
 	"app/models"
 )
 
@@ -98,6 +99,7 @@ func Show(r *web.Request) *web.Response {
 		WhereDoesntHaveRelationEq("groups", "id", group.ID).
 		OrderBy("address").
 		OrderBy("id").
+		Limit(actions.MaxAvailableGroupMonitors).
 		Get(r)
 	if err != nil {
 		return web.Fail(err)
@@ -107,6 +109,7 @@ func Show(r *web.Request) *web.Response {
 		WhereDoesntHaveRelationEq("groups", "id", group.ID).
 		OrderBy("domain").
 		OrderBy("id").
+		Limit(actions.MaxAvailableGroupMonitors).
 		Get(r)
 	if err != nil {
 		return web.Fail(err)

@@ -64,7 +64,7 @@ func Index(r *web.Request) *web.Response {
 			return web.Fail(err)
 		}
 		pending = append(pending, map[string]any{
-			"token":     invite.Token,
+			"id":        invite.ID,
 			"team_name": team.Name,
 			"role":      invite.Role,
 		})

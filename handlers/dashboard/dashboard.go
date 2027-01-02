@@ -2,9 +2,6 @@ package dashboard
 
 import (
 	"context"
-	"slices"
-	"strconv"
-	"strings"
 	"time"
 
 	"go.laravel.com/auth"
@@ -14,7 +11,6 @@ import (
 	"go.laravel.com/web"
 
 	"app/actions"
-	"app/dnsbl"
 	"app/models"
 )
 
@@ -23,15 +19,6 @@ type listedMonitor struct {
 	ID     int64  `json:"id"`
 	Label  string `json:"label"`
 	Target string `json:"target"`
-}
-
-type recentScan struct {
-	Target    string    `json:"target"`
-	Href      string    `json:"href"`
-	Listed    int       `json:"listed"`
-	Total     int       `json:"total"`
-	Status    string    `json:"status"`
-	CheckedAt time.Time `json:"checked_at"`
 }
 
 type recentTest struct {
@@ -86,7 +73,7 @@ func Show(r *web.Request) *web.Response {
 	if err != nil {
 		return web.Fail(err)
 	}
-	scans, err := recentScans(r, teamID)
+	scans, err := actions.RecentScans(r, teamID, 8)
 	if err != nil {
 		return web.Fail(err)
 	}
@@ -194,95 +181,4 @@ func listedNow(r *web.Request, teamID int64) ([]listedMonitor, error) {
 		listed = append(listed, listedMonitor{Kind: "domain", ID: domain.ID, Label: domain.Label, Target: domain.Domain})
 	}
 	return listed, nil
-}
-
-func recentScans(r *web.Request, teamID int64) ([]recentScan, error) {
-	ips, err := model.Query[models.MonitoredIP]().WhereEq("team_id", teamID).Get(r)
-	if err != nil {
-		return nil, err
-	}
-	domains, err := model.Query[models.MonitoredDomain]().WhereEq("team_id", teamID).Get(r)
-	if err != nil {
-		return nil, err
-	}
-
-	type candidate struct {
-		kind   string
-		id     int64
-		target string
-		href   string
-		when   time.Time
-	}
-	found := make([]candidate, 0, 16)
-	collect := func(kind string, id int64, target, href string) error {
-		check, err := model.Query[models.BlocklistCheck]().
-			WhereEq("target_type", kind).
-			WhereEq("target_id", id).
-			Latest("checked_at").
-			OrderByDesc("id").
-			First(r)
-		if db.IsNotFound(err) {
-			return nil
-		}
-		if err != nil {
-			return err
-		}
-		found = append(found, candidate{kind: kind, id: id, target: target, href: href, when: check.CheckedAt})
-		return nil
-	}
-	for _, ip := range ips {
-		if err := collect(ip.MorphName(), ip.ID, ip.Address, "/monitored-ips/"+strconv.FormatInt(ip.ID, 10)); err != nil {
-			return nil, err
-		}
-	}
-	for _, domain := range domains {
-		if err := collect(domain.MorphName(), domain.ID, domain.Domain, "/monitored-domains/"+strconv.FormatInt(domain.ID, 10)); err != nil {
-			return nil, err
-		}
-	}
-	slices.SortFunc(found, func(a, b candidate) int {
-		if a.when.Equal(b.when) {
-			return strings.Compare(a.target, b.target)
-		}
-		if a.when.After(b.when) {
-			return -1
-		}
-		return 1
-	})
-	if len(found) > 8 {
-		found = found[:8]
-	}
-
-	scans := make([]recentScan, 0, len(found))
-	for _, item := range found {
-		scan, ok, err := latestScan(r, item.kind, item.id, item.target, item.href)
-		if err != nil {
-			return nil, err
-		}
-		if ok {
-			scans = append(scans, scan)
-		}
-	}
-	return scans, nil
-}
-
-func latestScan(ctx context.Context, kind string, id int64, target, href string) (recentScan, bool, error) {
-	statuses, when, ok, err := actions.EnabledScan(ctx, kind, id)
-	if err != nil || !ok {
-		return recentScan{}, false, err
-	}
-	listed := 0
-	for _, status := range statuses {
-		if status == dnsbl.Listed {
-			listed++
-		}
-	}
-	return recentScan{
-		Target:    target,
-		Href:      href,
-		Listed:    listed,
-		Total:     len(statuses),
-		Status:    dnsbl.Rollup(statuses),
-		CheckedAt: when,
-	}, true, nil
 }

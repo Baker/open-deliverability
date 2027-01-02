@@ -18,11 +18,12 @@ func Index(r *web.Request) *web.Response {
 		WhereEq("team_id", teamID).
 		WithCount("placements").
 		Latest("created_at").
-		Get(r)
+		OrderByDesc("id").
+		Paginate(r, r.Page(50))
 	if err != nil {
 		return web.Fail(err)
 	}
-	return inertia.Render("Seeds/Index", inertia.Props{"tests": tests})
+	return inertia.Render("Seeds/Index", inertia.Props{"tests": tests.WithQueryString()})
 }
 
 func Show(r *web.Request) *web.Response {

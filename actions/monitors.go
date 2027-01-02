@@ -10,6 +10,8 @@ import (
 
 const MaxMonitorsPerTeam = 65536
 
+const MaxAvailableGroupMonitors = 500
+
 func TeamIPCount(ctx context.Context, teamID int64) (int, error) {
 	return model.Query[models.MonitoredIP]().WhereEq("team_id", teamID).Count(ctx)
 }

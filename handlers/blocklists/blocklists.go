@@ -378,13 +378,6 @@ type listActivity struct {
 	duration  int64
 }
 
-type lookupSample struct {
-	BlocklistID int64
-	CheckedAt   time.Time
-	DurationMS  int64
-	Status      string
-}
-
 type bucketStats struct {
 	queries  int
 	errors   int
@@ -415,24 +408,9 @@ type trendWindow struct {
 
 func lookupTrends(ctx context.Context, now time.Time, labels map[int64]listLabel) (map[string][]trendPoint, map[string]map[int64]listActivity, map[string][]standout, map[string]map[int64]standout, error) {
 	windows := openWindows(now)
-	earliest := windows[0].start
-	for _, window := range windows[1:] {
-		if window.start.Before(earliest) {
-			earliest = window.start
-		}
-	}
-	var samples []lookupSample
-	err := db.Table("blocklist_checks").
-		Select("blocklist_id", "checked_at", "duration_ms", "status").
-		WhereGe("checked_at", earliest).
-		GetInto(ctx, &samples)
-	if err != nil {
-		return nil, nil, nil, nil, err
-	}
-	for _, sample := range samples {
-		enabled := labels[sample.BlocklistID].Enabled
-		for _, window := range windows {
-			window.add(sample, enabled)
+	for _, window := range windows {
+		if err := window.loadAggregates(ctx, labels); err != nil {
+			return nil, nil, nil, nil, err
 		}
 	}
 	trends := make(map[string][]trendPoint, len(windows))
@@ -474,36 +452,68 @@ func openWindows(now time.Time) []*trendWindow {
 	return windows
 }
 
-func (w *trendWindow) add(sample lookupSample, enabled bool) {
-	index := int(sample.CheckedAt.Sub(w.start) / w.step)
-	if index < 0 || index >= w.buckets {
+type trendAggregate struct {
+	BlocklistID int64 `db:"blocklist_id"`
+	Bucket      int   `db:"bucket"`
+	Queries     int   `db:"queries"`
+	DurationMS  int64 `db:"duration_ms"`
+	Errors      int   `db:"errors"`
+}
+
+func (w *trendWindow) loadAggregates(ctx context.Context, labels map[int64]listLabel) error {
+	end := w.start.Add(w.step * time.Duration(w.buckets))
+	startUnix := w.start.Unix()
+	stepSec := int64(w.step.Seconds())
+	if stepSec < 1 {
+		stepSec = 1
+	}
+	var rows []trendAggregate
+	err := db.Table("blocklist_checks").
+		Select("blocklist_id").
+		SelectRaw("(cast(strftime('%s', checked_at) as integer) - ?) / ? as bucket", startUnix, stepSec).
+		SelectRaw("count(*) as queries").
+		SelectRaw("sum(duration_ms) as duration_ms").
+		SelectRaw("sum(case when status = ? then 1 else 0 end) as errors", dnsbl.Error).
+		WhereGe("checked_at", w.start).
+		WhereLt("checked_at", end).
+		GroupBy("blocklist_id", "bucket").
+		GetInto(ctx, &rows)
+	if err != nil {
+		return err
+	}
+	for _, row := range rows {
+		w.addAggregate(row, labels[row.BlocklistID].Enabled)
+	}
+	return nil
+}
+
+func (w *trendWindow) addAggregate(row trendAggregate, enabled bool) {
+	if row.Bucket < 0 || row.Bucket >= w.buckets {
 		return
 	}
 	if enabled {
-		point := &w.points[index]
-		point.Queries++
-		point.DurationMS += sample.DurationMS
-		if sample.Status == dnsbl.Error {
-			point.Errors++
-		}
+		point := &w.points[row.Bucket]
+		point.Queries += row.Queries
+		point.DurationMS += row.DurationMS
+		point.Errors += row.Errors
 	}
-	stats := w.lists[sample.BlocklistID]
+	stats := w.lists[row.BlocklistID]
 	if stats == nil {
 		stats = &listActivity{}
-		w.lists[sample.BlocklistID] = stats
+		w.lists[row.BlocklistID] = stats
 	}
-	stats.Queries++
-	stats.duration += sample.DurationMS
-	rows := w.rows[sample.BlocklistID]
+	stats.Queries += row.Queries
+	stats.duration += row.DurationMS
+	rows := w.rows[row.BlocklistID]
 	if rows == nil {
 		rows = make([]bucketStats, w.buckets)
-		w.rows[sample.BlocklistID] = rows
+		w.rows[row.BlocklistID] = rows
 	}
-	rows[index].queries++
-	rows[index].duration += sample.DurationMS
-	if sample.Status == dnsbl.Error {
-		stats.Errors++
-		rows[index].errors++
+	rows[row.Bucket].queries += row.Queries
+	rows[row.Bucket].duration += row.DurationMS
+	if row.Errors > 0 {
+		stats.Errors += row.Errors
+		rows[row.Bucket].errors += row.Errors
 	}
 }
 

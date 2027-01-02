@@ -23,7 +23,7 @@ type Team = {
 };
 
 type Invitation = {
-    token: string;
+    id: number;
     team_name: string;
     role: string;
 };
@@ -79,12 +79,12 @@ export default function Teams({ teams, invitations }: Props) {
                 ) : (
                     <ul className={listClass}>
                         {invitations.map((invitation) => (
-                            <li key={invitation.token} className={listRowStackClass}>
+                            <li key={invitation.id} className={listRowStackClass}>
                                 <p className="text-base sm:text-sm">
                                     {invitation.team_name} · {displayName(invitation.role)}
                                 </p>
                                 <Link
-                                    href={`/team-invitations/${invitation.token}`}
+                                    href={`/user/invitations/${invitation.id}`}
                                     className="text-base text-stone-800 underline-offset-2 hover:underline sm:text-sm dark:text-stone-200"
                                 >
                                     View invitation

@@ -22,6 +22,7 @@ type MonitorImport struct {
 	Imported  int              `json:"imported" db:",default"`
 	Skipped   int              `json:"skipped" db:",default"`
 	Failure   *string          `json:"failure,omitzero"`
+	ClaimedAt *time.Time       `json:"claimed_at,omitzero"`
 	CreatedAt time.Time        `json:"created_at"`
 	UpdatedAt time.Time        `json:"updated_at"`
 

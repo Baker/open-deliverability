@@ -1,10 +1,12 @@
 package monitoreddomains
 
 import (
+	"context"
 	"net/http"
 	"strings"
 
 	"go.laravel.com/auth"
+	"go.laravel.com/db"
 	"go.laravel.com/inertia"
 	"go.laravel.com/model"
 	"go.laravel.com/validation"
@@ -55,13 +57,6 @@ func Store(r *web.Request) *web.Response {
 	}
 
 	name := strings.Trim(form.Domain, ".")
-	count, err := actions.TeamDomainCount(r, teamID)
-	if err != nil {
-		return web.Fail(err)
-	}
-	if count >= actions.MaxMonitorsPerTeam {
-		return web.Invalid("domain", "This team already has the maximum number of domains.")
-	}
 	taken, err := actions.TeamHasDomain(r, teamID, name)
 	if err != nil {
 		return web.Fail(err)
@@ -75,8 +70,22 @@ func Store(r *web.Request) *web.Response {
 		Domain:     name,
 		LastStatus: "unknown",
 	}
-	if err := model.Create(r, &domain); err != nil {
+	capReached := false
+	if err := db.Transaction(r, func(ctx context.Context) error {
+		count, err := actions.TeamDomainCount(ctx, teamID)
+		if err != nil {
+			return err
+		}
+		if count >= actions.MaxMonitorsPerTeam {
+			capReached = true
+			return nil
+		}
+		return model.Create(ctx, &domain)
+	}); err != nil {
 		return web.Fail(err)
+	}
+	if capReached {
+		return web.Invalid("domain", "This team already has the maximum number of domains.")
 	}
 	inertia.Flash(r, "toast", "Domain added.")
 	return web.RedirectRoute("monitored-domains.index")
@@ -87,13 +96,7 @@ func Show(r *web.Request) *web.Response {
 	if failed != nil {
 		return failed
 	}
-	checks, err := model.Query[models.BlocklistCheck]().
-		With("blocklist").
-		WhereEq("target_type", domain.MorphName()).
-		WhereEq("target_id", domain.ID).
-		Oldest("checked_at").
-		OrderBy("id").
-		Get(r)
+	checks, err := actions.MonitorListingChecks(r, domain.MorphName(), domain.ID)
 	if err != nil {
 		return web.Fail(err)
 	}
@@ -184,7 +187,12 @@ func Destroy(r *web.Request) *web.Response {
 	if err := auth.Authorize(r, models.DeleteMonitoredDomain(&domain)); err != nil {
 		return web.Fail(err)
 	}
-	if err := model.Delete(r, &domain); err != nil {
+	if err := db.Transaction(r, func(ctx context.Context) error {
+		if err := actions.DeleteMonitorChecks(ctx, domain.MorphName(), domain.ID); err != nil {
+			return err
+		}
+		return model.Delete(ctx, &domain)
+	}); err != nil {
 		return web.Fail(err)
 	}
 	inertia.Flash(r, "toast", "Domain removed.")
