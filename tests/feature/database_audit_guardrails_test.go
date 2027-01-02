@@ -40,6 +40,97 @@ func TestMonitorDeleteRemovesChecks(t *testing.T) {
 	client.AssertDatabaseMissing("blocklist_checks", db.Values{"id": check.ID})
 }
 
+func TestMonitorListingChecksReturnsOldestFirst(t *testing.T) {
+	client := tests.New(t)
+	client.Seed("blocklists")
+	_, team := member(client, false)
+	ip := models.MonitoredIP{TeamID: team.ID, Kind: "ipv4", Address: "203.0.113.77", LastStatus: "unknown"}
+	if err := model.Create(client.Context(), &ip); err != nil {
+		t.Fatal(err)
+	}
+	list, err := model.Query[models.Blocklist]().WhereEq("enabled", true).WhereEq("kind", "ipv4").First(client.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	now := date.Now(client.Context())
+	for _, offset := range []time.Duration{2 * time.Hour, time.Hour, 0} {
+		check := models.BlocklistCheck{
+			BlocklistID: list.ID, TargetType: ip.MorphName(), TargetID: ip.ID,
+			Status: "clean", CheckedAt: now.Add(-offset),
+		}
+		if err := model.Create(client.Context(), &check); err != nil {
+			t.Fatal(err)
+		}
+	}
+	checks, err := actions.MonitorListingChecks(client.Context(), ip.MorphName(), ip.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(checks) != 3 {
+		t.Fatalf("expected 3 checks, got %d", len(checks))
+	}
+	if !checks[0].CheckedAt.Before(checks[1].CheckedAt) || !checks[1].CheckedAt.Before(checks[2].CheckedAt) {
+		t.Fatal("monitor listing checks must be oldest-first for listing history")
+	}
+	if checks[0].Blocklist == nil {
+		t.Fatal("expected blocklist relation on listing checks")
+	}
+}
+
+func TestRecentScansCoversMixedMonitorsAndDefaultLimit(t *testing.T) {
+	client := tests.New(t)
+	client.Seed("blocklists")
+	_, team := member(client, false)
+	now := date.Now(client.Context())
+	listIP, err := model.Query[models.Blocklist]().WhereEq("enabled", true).WhereEq("kind", "ipv4").First(client.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	listDomain, err := model.Query[models.Blocklist]().WhereEq("enabled", true).WhereEq("kind", "domain").First(client.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	ip := models.MonitoredIP{TeamID: team.ID, Kind: "ipv4", Address: "203.0.113.99", LastStatus: "unknown"}
+	if err := model.Create(client.Context(), &ip); err != nil {
+		t.Fatal(err)
+	}
+	domainA := models.MonitoredDomain{TeamID: team.ID, Domain: "aaa-recent.example.com", LastStatus: "unknown"}
+	domainZ := models.MonitoredDomain{TeamID: team.ID, Domain: "zzz-recent.example.com", LastStatus: "unknown"}
+	if err := model.Create(client.Context(), &domainA); err != nil {
+		t.Fatal(err)
+	}
+	if err := model.Create(client.Context(), &domainZ); err != nil {
+		t.Fatal(err)
+	}
+	if err := model.Create(client.Context(), &models.BlocklistCheck{
+		BlocklistID: listIP.ID, TargetType: ip.MorphName(), TargetID: ip.ID, Status: "clean", CheckedAt: now,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	tie := now.Add(-time.Minute)
+	for _, domain := range []models.MonitoredDomain{domainA, domainZ} {
+		if err := model.Create(client.Context(), &models.BlocklistCheck{
+			BlocklistID: listDomain.ID, TargetType: domain.MorphName(), TargetID: domain.ID,
+			Status: "clean", CheckedAt: tie,
+		}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	scans, err := actions.RecentScans(client.Context(), team.ID, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(scans) < 3 {
+		t.Fatalf("expected recent scans for IP and domains, got %d", len(scans))
+	}
+	if scans[0].Href != "/monitored-ips/"+itoa(ip.ID) {
+		t.Fatalf("expected newest IP scan first, href=%q", scans[0].Href)
+	}
+	if scans[1].Target != domainA.Domain || scans[2].Target != domainZ.Domain {
+		t.Fatalf("expected tied domains sorted by name, got %q then %q", scans[1].Target, scans[2].Target)
+	}
+}
+
 func TestRecentScansDoesNotScaleWithEveryMonitor(t *testing.T) {
 	client := tests.New(t)
 	client.Seed("blocklists")
