@@ -12,25 +12,21 @@ import (
 const MaxMonitorListingChecks = 4096
 
 func MonitorListingChecks(ctx context.Context, kind string, monitorID int64) ([]models.BlocklistCheck, error) {
-	ids, err := model.Query[models.BlocklistCheck]().
+	checks, err := model.Query[models.BlocklistCheck]().
+		With("blocklist").
 		WhereEq("target_type", kind).
 		WhereEq("target_id", monitorID).
 		Latest("checked_at").
 		OrderByDesc("id").
 		Limit(MaxMonitorListingChecks).
-		Pluck[int64](ctx, "id")
+		Get(ctx)
 	if err != nil {
 		return nil, err
 	}
-	if len(ids) == 0 {
-		return nil, nil
+	for i, j := 0, len(checks)-1; i < j; i, j = i+1, j-1 {
+		checks[i], checks[j] = checks[j], checks[i]
 	}
-	return model.Query[models.BlocklistCheck]().
-		With("blocklist").
-		WhereIn("id", ids).
-		Oldest("checked_at").
-		OrderBy("id").
-		Get(ctx)
+	return checks, nil
 }
 
 func DeleteMonitorChecks(ctx context.Context, kind string, monitorID int64) error {
