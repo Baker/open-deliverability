@@ -10,6 +10,7 @@ import (
 	"net/netip"
 	"net/url"
 	"strings"
+	"time"
 	"unicode/utf8"
 
 	"golang.org/x/net/idna"
@@ -381,20 +382,11 @@ func errorRow(line int, raw, category, message string) ParsedImportRow {
 
 const MaxDraftImportsPerTeam = 20
 
+const importRunLease = 30 * time.Minute
+
 var ErrTooManyDraftImports = errors.New("too many draft imports")
 
 func SaveMonitorImport(ctx context.Context, teamID, userID int64, kind, filename string, parsed ParsedImport) (models.MonitorImport, error) {
-	drafts, err := model.Query[models.MonitorImport]().
-		WhereEq("team_id", teamID).
-		WhereEq("kind", kind).
-		WhereEq("status", ImportDraft).
-		Count(ctx)
-	if err != nil {
-		return models.MonitorImport{}, err
-	}
-	if drafts >= MaxDraftImportsPerTeam {
-		return models.MonitorImport{}, ErrTooManyDraftImports
-	}
 	imp := models.MonitorImport{
 		TeamID:   teamID,
 		UserID:   userID,
@@ -405,7 +397,18 @@ func SaveMonitorImport(ctx context.Context, teamID, userID int64, kind, filename
 		Ready:    parsed.Ready,
 		Skipped:  parsed.Skipped,
 	}
-	err = db.Transaction(ctx, func(ctx context.Context) error {
+	err := db.Transaction(ctx, func(ctx context.Context) error {
+		drafts, err := model.Query[models.MonitorImport]().
+			WhereEq("team_id", teamID).
+			WhereEq("kind", kind).
+			WhereEq("status", ImportDraft).
+			Count(ctx)
+		if err != nil {
+			return err
+		}
+		if drafts >= MaxDraftImportsPerTeam {
+			return ErrTooManyDraftImports
+		}
 		if err := model.Create(ctx, &imp); err != nil {
 			return err
 		}
@@ -472,13 +475,22 @@ func RunMonitorImport(ctx context.Context, importID int64) error {
 	if err != nil {
 		return err
 	}
-	if imp.Status == ImportCompleted || imp.Status == ImportRunning {
+	if imp.Status == ImportCompleted {
 		return nil
 	}
+	now := date.Now(ctx)
+	staleBefore := now.Add(-importRunLease)
 	claimed, err := db.Table("monitor_imports").
 		WhereEq("id", imp.ID).
-		WhereIn("status", []string{ImportQueued, ImportFailed}).
-		Update(ctx, db.Values{"status": ImportRunning, "failure": nil, "updated_at": date.Now(ctx)})
+		WhereGroup(func(q *db.Query) *db.Query {
+			return q.WhereIn("status", []string{ImportQueued, ImportFailed}).
+				OrWhereGroup(func(q *db.Query) *db.Query {
+					return q.WhereEq("status", ImportRunning).
+						WhereNull("claimed_at").
+						OrWhereLt("claimed_at", staleBefore)
+				})
+		}).
+		Update(ctx, db.Values{"status": ImportRunning, "failure": nil, "claimed_at": now, "updated_at": now})
 	if err != nil {
 		return err
 	}
@@ -487,6 +499,7 @@ func RunMonitorImport(ctx context.Context, importID int64) error {
 	}
 	imp.Status = ImportRunning
 	imp.Failure = nil
+	imp.ClaimedAt = &now
 
 	groups, err := importGroups(ctx, imp)
 	if err != nil {
@@ -570,38 +583,40 @@ func importOneRow(ctx context.Context, imp *models.MonitorImport, row *models.Mo
 		return model.Save(ctx, row)
 	}
 
-	count, err := TeamIPCount(ctx, imp.TeamID)
-	if imp.Kind == ImportKindDomain {
-		count, err = TeamDomainCount(ctx, imp.TeamID)
-	}
-	if err != nil {
-		return err
-	}
-	if count >= MaxMonitorsPerTeam {
-		category := CategoryAlreadyMonitored
-		message := "This team already has the maximum number of monitors."
-		row.Status = RowSkipped
-		row.ErrorCategory = &category
-		row.ErrorMessage = &message
-		imp.Skipped++
-		return model.Save(ctx, row)
-	}
-
-	if imp.Kind == ImportKindIP {
-		kind, err := ipKind(row.Canonical)
+	err := db.Transaction(ctx, func(ctx context.Context) error {
+		count, err := TeamIPCount(ctx, imp.TeamID)
+		if imp.Kind == ImportKindDomain {
+			count, err = TeamDomainCount(ctx, imp.TeamID)
+		}
 		if err != nil {
 			return err
 		}
-		ip := models.MonitoredIP{TeamID: imp.TeamID, Label: label, Address: row.Canonical, Kind: kind, LastStatus: "unknown"}
-		if err := model.Create(ctx, &ip); err != nil {
-			return err
+		if count >= MaxMonitorsPerTeam {
+			category := CategoryAlreadyMonitored
+			message := "This team already has the maximum number of monitors."
+			row.Status = RowSkipped
+			row.ErrorCategory = &category
+			row.ErrorMessage = &message
+			imp.Skipped++
+			return model.Save(ctx, row)
 		}
-		for _, group := range groups {
-			if err := model.AttachTo(ctx, &ip, "groups", group.ID); err != nil {
+
+		if imp.Kind == ImportKindIP {
+			kind, err := ipKind(row.Canonical)
+			if err != nil {
 				return err
 			}
+			ip := models.MonitoredIP{TeamID: imp.TeamID, Label: label, Address: row.Canonical, Kind: kind, LastStatus: "unknown"}
+			if err := model.Create(ctx, &ip); err != nil {
+				return err
+			}
+			for _, group := range groups {
+				if err := model.AttachTo(ctx, &ip, "groups", group.ID); err != nil {
+					return err
+				}
+			}
+			return nil
 		}
-	} else {
 		domain := models.MonitoredDomain{TeamID: imp.TeamID, Label: label, Domain: row.Canonical, LastStatus: "unknown"}
 		if err := model.Create(ctx, &domain); err != nil {
 			return err
@@ -611,6 +626,13 @@ func importOneRow(ctx context.Context, imp *models.MonitorImport, row *models.Mo
 				return err
 			}
 		}
+		return nil
+	})
+	if err != nil {
+		return err
+	}
+	if row.Status == RowSkipped {
+		return nil
 	}
 
 	row.Status = RowImported

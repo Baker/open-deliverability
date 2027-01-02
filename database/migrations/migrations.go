@@ -34,4 +34,5 @@ var All = []db.Migration{
 	{Name: "2026_12_28_001533_drop_role_from_users_table", Run: dropRoleFromUsersTable},
 	{Name: "2026_12_28_054609_add_recovery_codes_generated_at_to_users_table", Run: addRecoveryCodesGeneratedAtToUsersTable},
 	{Name: "2026_12_29_175000_verify_existing_user_emails", Run: verifyExistingUserEmails},
+	{Name: "2026_12_30_164500_database_audit_hardening", Run: databaseAuditHardening},
 }

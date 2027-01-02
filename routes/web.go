@@ -102,6 +102,8 @@ func Web(route *routing.Router, cfg *config.Config) {
 	verified.Delete("/team/membership", teammemberships.Destroy).Name("team-membership.destroy")
 	verified.Get("/team-invitations/{token}", teaminvitationaccepts.Show).Name("team-invitations.show")
 	verified.Post("/team-invitations/{token}", teaminvitationaccepts.Store).Name("team-invitations.accept")
+	verified.Get("/user/invitations/{team_invitation}", teaminvitationaccepts.ShowForUser).Where("team_invitation", routing.Number).Name("user-invitations.show")
+	verified.Post("/user/invitations/{team_invitation}", teaminvitationaccepts.StoreForUser).Where("team_invitation", routing.Number).Name("user-invitations.accept")
 	verified.Get("/user/teams", userteams.Index).Name("user.teams")
 	verified.Delete("/user/teams/{team}", userteams.Destroy).Where("team", routing.Number).Name("user.teams.leave")
 

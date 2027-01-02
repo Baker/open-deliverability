@@ -1,6 +1,8 @@
 package bootstrap
 
 import (
+	"strings"
+
 	laravel "go.laravel.com"
 	"go.laravel.com/auth"
 	"go.laravel.com/config"
@@ -26,6 +28,12 @@ import (
 
 func Options() laravel.Options {
 	return laravel.Options{
+		Configure: func(cfg *config.Config, env *config.Env) {
+			url := env.String("DATABASE_URL", "")
+			if strings.HasPrefix(url, "sqlite:") {
+				cfg.Database.Connection.Init = append(cfg.Database.Connection.Init, "PRAGMA secure_delete = ON")
+			}
+		},
 		Routes: laravel.Routes{
 			Web:      routes.Web,
 			API:      routes.API,

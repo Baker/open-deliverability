@@ -13,6 +13,7 @@ import (
 	"go.laravel.com/mailtest"
 	"go.laravel.com/model"
 
+	"app/actions"
 	"app/database/factories"
 	"app/database/migrations"
 	"app/mails"
@@ -42,22 +43,20 @@ func TestOwnersCanRenameInviteAndShareMonitors(t *testing.T) {
 		"email": {guest.Email},
 		"role":  {models.RoleMember},
 	}).AssertRedirect("/team/members")
+	var inviteURL string
 	emails.AssertSent(func(m mails.TeamInvitation, email *mail.Email) bool {
+		inviteURL = m.URL
 		return m.TeamName == "Northwind" && email.HasTo(guest.Email)
 	})
-
-	invitation, err := model.Query[models.TeamInvitation]().WhereEq("email", guest.Email).First(client.Context())
-	if err != nil {
-		t.Fatal(err)
-	}
+	inviteToken := invitationPathToken(inviteURL)
 
 	ip := models.MonitoredIP{TeamID: team.ID, Kind: "ipv4", Address: "203.0.113.10", LastStatus: "unknown"}
 	if err := model.Create(client.Context(), &ip); err != nil {
 		t.Fatal(err)
 	}
 
-	client.ActingAs(&guest).Get("/team-invitations/" + invitation.Token).AssertOK().AssertInertia("Team/Accept")
-	client.ActingAs(&guest).Post("/team-invitations/"+invitation.Token, nil).AssertRedirect("/dashboard")
+	client.ActingAs(&guest).Get("/team-invitations/" + inviteToken).AssertOK().AssertInertia("Team/Accept")
+	client.ActingAs(&guest).Post("/team-invitations/"+inviteToken, nil).AssertRedirect("/dashboard")
 	client.AssertDatabaseHas("team_memberships", db.Values{"team_id": team.ID, "user_id": guest.ID, "role": models.RoleMember})
 	client.Refresh(&guest)
 	if guest.CurrentTeamID == nil || *guest.CurrentTeamID != team.ID {
@@ -91,7 +90,7 @@ func TestAMemberCannotInviteAndAStrangerCannotAccept(t *testing.T) {
 
 	invitation := models.TeamInvitation{
 		TeamID: team.ID, Email: "pat@example.com", Role: models.RoleMember,
-		Token: "invite-token", InvitedBy: owner.ID, ExpiresAt: time.Now().Add(time.Hour),
+		Token: actions.HashToken("invite-token"), InvitedBy: owner.ID, ExpiresAt: time.Now().Add(time.Hour),
 	}
 	if err := model.Create(client.Context(), &invitation); err != nil {
 		t.Fatal(err)
@@ -255,14 +254,14 @@ func TestAccountTeamsListsMembershipsAndPendingInvites(t *testing.T) {
 	_, expiredTeam := member(client, false)
 	invitation := models.TeamInvitation{
 		TeamID: otherTeam.ID, Email: user.Email, Role: models.RoleMember,
-		Token: "pending-token", InvitedBy: other.ID, ExpiresAt: time.Now().Add(time.Hour),
+		Token: actions.HashToken("pending-token"), InvitedBy: other.ID, ExpiresAt: time.Now().Add(time.Hour),
 	}
 	if err := model.Create(client.Context(), &invitation); err != nil {
 		t.Fatal(err)
 	}
 	expired := models.TeamInvitation{
 		TeamID: expiredTeam.ID, Email: user.Email, Role: models.RoleAdmin,
-		Token: "expired-token", InvitedBy: other.ID, ExpiresAt: time.Now().Add(-time.Hour),
+		Token: actions.HashToken("expired-token"), InvitedBy: other.ID, ExpiresAt: time.Now().Add(-time.Hour),
 	}
 	if err := model.Create(client.Context(), &expired); err != nil {
 		t.Fatal(err)
@@ -273,8 +272,7 @@ func TestAccountTeamsListsMembershipsAndPendingInvites(t *testing.T) {
 		AssertInertia("User/Teams").
 		AssertSee(team.Name).
 		AssertSee(otherTeam.Name).
-		AssertSee("pending-token").
-		AssertDontSee("expired-token")
+		AssertDontSee(expiredTeam.Name)
 
 	client.ActingAs(&user).Delete("/user/teams/" + itoa(team.ID)).AssertInvalid("team")
 	client.AssertDatabaseHas("team_memberships", db.Values{"team_id": team.ID, "user_id": user.ID})
@@ -326,7 +324,7 @@ func TestAnInvitationAcceptsAMixedCaseAccountEmail(t *testing.T) {
 	client.Refresh(&guest)
 	invitation := models.TeamInvitation{
 		TeamID: team.ID, Email: strings.ToLower(mixed), Role: models.RoleMember,
-		Token: "mixed-token", InvitedBy: owner.ID, ExpiresAt: time.Now().Add(time.Hour),
+		Token: actions.HashToken("mixed-token"), InvitedBy: owner.ID, ExpiresAt: time.Now().Add(time.Hour),
 	}
 	if err := model.Create(client.Context(), &invitation); err != nil {
 		t.Fatal(err)
@@ -343,7 +341,7 @@ func TestExpiredInvitationsAreGone(t *testing.T) {
 	guest, _ := member(client, false)
 	invitation := models.TeamInvitation{
 		TeamID: team.ID, Email: guest.Email, Role: models.RoleMember,
-		Token: "expired-token", InvitedBy: owner.ID, ExpiresAt: time.Now().Add(-time.Hour),
+		Token: actions.HashToken("expired-token"), InvitedBy: owner.ID, ExpiresAt: time.Now().Add(-time.Hour),
 	}
 	if err := model.Create(client.Context(), &invitation); err != nil {
 		t.Fatal(err)
@@ -389,4 +387,15 @@ func TestBackfillTeamMembershipsCopiesTheCurrentTeam(t *testing.T) {
 	if err := migrations.BackfillTeamMemberships(client.Context()); err != nil {
 		t.Fatal(err)
 	}
+}
+
+func invitationPathToken(link string) string {
+	const marker = "/team-invitations/"
+	if i := strings.Index(link, marker); i >= 0 {
+		return strings.TrimSuffix(link[i+len(marker):], "/")
+	}
+	if i := strings.LastIndex(link, "/"); i >= 0 && i+1 < len(link) {
+		return link[i+1:]
+	}
+	return link
 }

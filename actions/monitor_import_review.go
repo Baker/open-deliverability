@@ -41,14 +41,13 @@ type ImportProblemGroup struct {
 }
 
 func ReviewMonitorImport(ctx context.Context, imp models.MonitorImport, page pagination.Page) (*pagination.Paginator[ImportChoice], []ImportProblemGroup, error) {
-	rows, err := model.Query[models.MonitorImportRow]().
-		WhereEq("monitor_import_id", imp.ID).
-		OrderBy("source_line").
-		OrderBy("id").
-		Get(ctx)
-	if err != nil {
-		return nil, nil, err
+	if page.Number < 1 {
+		page.Number = 1
 	}
+	if page.Size < 1 {
+		page.Size = 25
+	}
+
 	teamGroups, err := model.Query[models.Group]().WhereEq("team_id", imp.TeamID).Get(ctx)
 	if err != nil {
 		return nil, nil, err
@@ -58,12 +57,39 @@ func ReviewMonitorImport(ctx context.Context, imp models.MonitorImport, page pag
 		groupNames[group.ID] = group.Name
 	}
 
-	choices := map[int]*ImportChoice{}
-	var choiceOrder []int
-	problems := map[string]map[int]*ImportProblem{}
-	for _, row := range rows {
-		if row.Status == RowReady || row.Status == RowImported {
-			choice, ok := choices[row.SourceLine]
+	var totalRow struct {
+		Total int `db:"total"`
+	}
+	if err := db.Table("monitor_import_rows").
+		WhereEq("monitor_import_id", imp.ID).
+		WhereIn("status", []string{RowReady, RowImported}).
+		SelectRaw("count(distinct source_line) as total").
+		FirstInto(ctx, &totalRow); err != nil {
+		return nil, nil, err
+	}
+	choiceTotal := totalRow.Total
+
+	lines, err := choiceLinesPage(ctx, imp.ID, page)
+	if err != nil {
+		return nil, nil, err
+	}
+
+	choices := make([]ImportChoice, 0, len(lines))
+	if len(lines) > 0 {
+		rows, err := model.Query[models.MonitorImportRow]().
+			WhereEq("monitor_import_id", imp.ID).
+			WhereIn("source_line", lines).
+			WhereIn("status", []string{RowReady, RowImported}).
+			OrderBy("source_line").
+			OrderBy("id").
+			Get(ctx)
+		if err != nil {
+			return nil, nil, err
+		}
+		byLine := map[int]*ImportChoice{}
+		order := make([]int, 0, len(lines))
+		for _, row := range rows {
+			choice, ok := byLine[row.SourceLine]
 			if !ok {
 				choice = &ImportChoice{
 					SourceLine: row.SourceLine,
@@ -75,12 +101,28 @@ func ReviewMonitorImport(ctx context.Context, imp models.MonitorImport, page pag
 				if row.GroupID != nil {
 					choice.GroupName = groupNames[*row.GroupID]
 				}
-				choices[row.SourceLine] = choice
-				choiceOrder = append(choiceOrder, row.SourceLine)
+				byLine[row.SourceLine] = choice
+				order = append(order, row.SourceLine)
 			}
 			choice.Count++
-			continue
 		}
+		for _, line := range order {
+			choices = append(choices, *byLine[line])
+		}
+	}
+	paginator := pagination.New(choices, choiceTotal, page)
+
+	problemRows, err := model.Query[models.MonitorImportRow]().
+		WhereEq("monitor_import_id", imp.ID).
+		WhereNotIn("status", []string{RowReady, RowImported}).
+		OrderBy("source_line").
+		OrderBy("id").
+		Get(ctx)
+	if err != nil {
+		return nil, nil, err
+	}
+	problems := map[string]map[int]*ImportProblem{}
+	for _, row := range problemRows {
 		if row.ErrorCategory == nil {
 			continue
 		}
@@ -105,26 +147,6 @@ func ReviewMonitorImport(ctx context.Context, imp models.MonitorImport, page pag
 		}
 		problem.Count++
 	}
-
-	all := make([]ImportChoice, 0, len(choiceOrder))
-	for _, line := range choiceOrder {
-		all = append(all, *choices[line])
-	}
-	if page.Number < 1 {
-		page.Number = 1
-	}
-	if page.Size < 1 {
-		page.Size = 25
-	}
-	start := page.Offset()
-	if start > len(all) {
-		start = len(all)
-	}
-	end := start + page.Size
-	if end > len(all) {
-		end = len(all)
-	}
-	paginator := pagination.New(all[start:end], len(all), page)
 
 	order := []string{
 		CategoryInvalidAddress,
@@ -292,4 +314,27 @@ func dismissedImportID(user *models.User, kind string) *int64 {
 		return user.DismissedIPImportID
 	}
 	return user.DismissedDomainImportID
+}
+
+func choiceLinesPage(ctx context.Context, importID int64, page pagination.Page) ([]int, error) {
+	var rows []struct {
+		SourceLine int `db:"source_line"`
+	}
+	err := db.Table("monitor_import_rows").
+		Select("source_line").
+		WhereEq("monitor_import_id", importID).
+		WhereIn("status", []string{RowReady, RowImported}).
+		GroupBy("source_line").
+		OrderBy("source_line").
+		Offset(page.Offset()).
+		Limit(page.Size).
+		GetInto(ctx, &rows)
+	if err != nil {
+		return nil, err
+	}
+	lines := make([]int, len(rows))
+	for i, row := range rows {
+		lines[i] = row.SourceLine
+	}
+	return lines, nil
 }

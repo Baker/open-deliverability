@@ -1,6 +1,7 @@
 package teammembers
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"time"
@@ -132,16 +133,22 @@ func Update(r *web.Request) *web.Response {
 	if form.Role == models.RoleOwner && actorMembership.Role != models.RoleOwner {
 		return web.Abort(403)
 	}
-	if membership.Role == models.RoleOwner && form.Role != models.RoleOwner {
-		owners, err := actions.OwnerCount(r, membership.TeamID)
-		if err != nil {
-			return web.Fail(err)
+	err = db.Transaction(r, func(ctx context.Context) error {
+		if membership.Role == models.RoleOwner && form.Role != models.RoleOwner {
+			owners, err := actions.OwnerCount(ctx, membership.TeamID)
+			if err != nil {
+				return err
+			}
+			if owners < 2 {
+				return actions.ErrLastOwner
+			}
 		}
-		if owners < 2 {
-			return web.Invalid("member_role", "The last owner has to stay an owner.")
-		}
+		return model.Update(ctx, &membership, db.Values{"role": form.Role})
+	})
+	if errors.Is(err, actions.ErrLastOwner) {
+		return web.Invalid("member_role", "The last owner has to stay an owner.")
 	}
-	if err := model.Update(r, &membership, db.Values{"role": form.Role}); err != nil {
+	if err != nil {
 		return web.Fail(err)
 	}
 	inertia.Flash(r, "toast", "Role saved.")

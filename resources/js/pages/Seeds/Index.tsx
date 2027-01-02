@@ -3,6 +3,7 @@ import type { ReactNode } from 'react';
 
 import { pageLayout } from '../../components/Layout';
 import Status from '../../components/Status';
+import { Pager, type Paginator } from '../Monitors/list';
 import {
     emptyClass,
     listClass,
@@ -22,7 +23,8 @@ type SeedTest = {
     placements_count: number;
 };
 
-export default function Index({ tests }: { tests: SeedTest[] }) {
+export default function Index({ tests }: { tests: Paginator<SeedTest> }) {
+    const rows = tests.data;
     return (
         <div className={pageClass}>
             <div className="flex items-center justify-between gap-4">
@@ -32,12 +34,12 @@ export default function Index({ tests }: { tests: SeedTest[] }) {
                 </Link>
             </div>
             <ul className={listClass}>
-                {tests.length === 0 && (
+                {rows.length === 0 && (
                     <li className={emptyClass}>
                         Tests appear here after Inbound Parse receives mail at one of your trigger addresses.
                     </li>
                 )}
-                {tests.map((test) => (
+                {rows.map((test) => (
                     <li key={test.id} className={listRowClass}>
                         <div className="flex flex-col gap-1">
                             <Link href={`/seed-tests/${test.id}`} className="font-medium hover:underline">
@@ -51,6 +53,7 @@ export default function Index({ tests }: { tests: SeedTest[] }) {
                     </li>
                 ))}
             </ul>
+            <Pager page={tests} />
         </div>
     );
 }

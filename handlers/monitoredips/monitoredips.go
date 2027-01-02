@@ -1,9 +1,11 @@
 package monitoredips
 
 import (
+	"context"
 	"net/http"
 
 	"go.laravel.com/auth"
+	"go.laravel.com/db"
 	"go.laravel.com/inertia"
 	"go.laravel.com/model"
 	"go.laravel.com/validation"
@@ -57,13 +59,6 @@ func Store(r *web.Request) *web.Response {
 	if err != nil {
 		return web.Fail(err)
 	}
-	count, err := actions.TeamIPCount(r, teamID)
-	if err != nil {
-		return web.Fail(err)
-	}
-	if count >= actions.MaxMonitorsPerTeam {
-		return web.Invalid("address", "This team already has the maximum number of IPs.")
-	}
 	taken, err := actions.TeamHasIP(r, teamID, form.Address)
 	if err != nil {
 		return web.Fail(err)
@@ -72,8 +67,22 @@ func Store(r *web.Request) *web.Response {
 		return web.Invalid("address", "That IP is already monitored.")
 	}
 	ip := models.MonitoredIP{TeamID: teamID, Label: form.Label, Address: form.Address, Kind: kind, LastStatus: "unknown"}
-	if err := model.Create(r, &ip); err != nil {
+	capReached := false
+	if err := db.Transaction(r, func(ctx context.Context) error {
+		count, err := actions.TeamIPCount(ctx, teamID)
+		if err != nil {
+			return err
+		}
+		if count >= actions.MaxMonitorsPerTeam {
+			capReached = true
+			return nil
+		}
+		return model.Create(ctx, &ip)
+	}); err != nil {
 		return web.Fail(err)
+	}
+	if capReached {
+		return web.Invalid("address", "This team already has the maximum number of IPs.")
 	}
 	inertia.Flash(r, "toast", "IP added.")
 	return web.RedirectRoute("monitored-ips.index")
@@ -84,13 +93,7 @@ func Show(r *web.Request) *web.Response {
 	if failed != nil {
 		return failed
 	}
-	checks, err := model.Query[models.BlocklistCheck]().
-		With("blocklist").
-		WhereEq("target_type", ip.MorphName()).
-		WhereEq("target_id", ip.ID).
-		Oldest("checked_at").
-		OrderBy("id").
-		Get(r)
+	checks, err := actions.MonitorListingChecks(r, ip.MorphName(), ip.ID)
 	if err != nil {
 		return web.Fail(err)
 	}
@@ -181,7 +184,12 @@ func Destroy(r *web.Request) *web.Response {
 	if err := auth.Authorize(r, models.DeleteMonitoredIP(&ip)); err != nil {
 		return web.Fail(err)
 	}
-	if err := model.Delete(r, &ip); err != nil {
+	if err := db.Transaction(r, func(ctx context.Context) error {
+		if err := actions.DeleteMonitorChecks(ctx, ip.MorphName(), ip.ID); err != nil {
+			return err
+		}
+		return model.Delete(ctx, &ip)
+	}); err != nil {
 		return web.Fail(err)
 	}
 	inertia.Flash(r, "toast", "IP removed.")

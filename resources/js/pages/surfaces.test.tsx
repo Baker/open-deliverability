@@ -867,12 +867,24 @@ describe('pages render their main states', () => {
         ).not.toContain('Pending invitations');
         expect(
             renderToStaticMarkup(
-                <TeamAccept token="abc" team_name="Northwind" role="member" email="ada@example.com" matches />,
+                <TeamAccept
+                    accept_action="/team-invitations/abc"
+                    team_name="Northwind"
+                    role="member"
+                    email="ada@example.com"
+                    matches
+                />,
             ),
         ).toContain('as Member');
         expect(
             renderToStaticMarkup(
-                <TeamAccept token="abc" team_name="Northwind" role="member" email="ada@example.com" matches={false} />,
+                <TeamAccept
+                    accept_action="/team-invitations/abc"
+                    team_name="Northwind"
+                    role="member"
+                    email="ada@example.com"
+                    matches={false}
+                />,
             ),
         ).toContain('Sign in as ada@example.com to accept this invitation.');
         expect(renderToStaticMarkup(<TeamShow team={null} can_manage={false} />)).toContain('You are not on a team.');
@@ -896,7 +908,7 @@ describe('pages render their main states', () => {
             renderToStaticMarkup(
                 <UserTeams
                     teams={[{ id: 1, name: 'Northwind', role: 'owner', current: true }]}
-                    invitations={[{ token: 'abc', team_name: 'Contoso', role: 'member' }]}
+                    invitations={[{ id: 9, team_name: 'Contoso', role: 'member' }]}
                 />,
             ),
         ).toContain('Northwind');
@@ -904,7 +916,7 @@ describe('pages render their main states', () => {
             renderToStaticMarkup(
                 <UserTeams
                     teams={[{ id: 1, name: 'Northwind', role: 'owner', current: true }]}
-                    invitations={[{ token: 'abc', team_name: 'Contoso', role: 'member' }]}
+                    invitations={[{ id: 9, team_name: 'Contoso', role: 'member' }]}
                 />,
             ),
         ).toContain('Leave Northwind');
@@ -912,7 +924,7 @@ describe('pages render their main states', () => {
             renderToStaticMarkup(
                 <UserTeams
                     teams={[{ id: 1, name: 'Northwind', role: 'owner', current: true }]}
-                    invitations={[{ token: 'abc', team_name: 'Contoso', role: 'member' }]}
+                    invitations={[{ id: 9, team_name: 'Contoso', role: 'member' }]}
                 />,
             ),
         ).toContain('Leave Northwind?');
@@ -920,7 +932,7 @@ describe('pages render their main states', () => {
             renderToStaticMarkup(
                 <UserTeams
                     teams={[{ id: 1, name: 'Northwind', role: 'owner', current: true }]}
-                    invitations={[{ token: 'abc', team_name: 'Contoso', role: 'member' }]}
+                    invitations={[{ id: 9, team_name: 'Contoso', role: 'member' }]}
                 />,
             ),
         ).toContain('You will lose access to Northwind&#x27;s monitors, groups, and seed addresses.');
@@ -928,10 +940,10 @@ describe('pages render their main states', () => {
             renderToStaticMarkup(
                 <UserTeams
                     teams={[{ id: 1, name: 'Northwind', role: 'owner', current: true }]}
-                    invitations={[{ token: 'abc', team_name: 'Contoso', role: 'member' }]}
+                    invitations={[{ id: 9, team_name: 'Contoso', role: 'member' }]}
                 />,
             ),
-        ).toContain('href="/team-invitations/abc"');
+        ).toContain('href="/user/invitations/9"');
         expect(renderToStaticMarkup(<UserTeams teams={[]} invitations={[]} />)).toContain('You are not on a team.');
         expect(renderToStaticMarkup(<UserTeams teams={[]} invitations={[]} />)).toContain('No pending invitations.');
 
@@ -974,22 +986,32 @@ describe('pages render their main states', () => {
         expect(emptyGroup).toContain('/monitored-ips');
         expect(emptyGroup).toContain('/monitored-domains');
 
-        const tests = renderToStaticMarkup(
-            <SeedIndex
-                tests={[
-                    {
-                        id: 1,
-                        subject: '',
-                        from_address: 'a@b.c',
-                        status: 'complete',
-                        received_at: '',
-                        placements_count: 2,
-                    },
-                ]}
-            />,
-        );
+        const seedPaginator = {
+            data: [
+                {
+                    id: 1,
+                    subject: '',
+                    from_address: 'a@b.c',
+                    status: 'complete',
+                    received_at: '',
+                    placements_count: 2,
+                },
+            ],
+            current_page: 1,
+            last_page: 1,
+            prev_page_url: null,
+            next_page_url: null,
+            total: 1,
+        };
+        const tests = renderToStaticMarkup(<SeedIndex tests={seedPaginator} />);
         expect(tests).toContain('(no subject)');
-        expect(renderToStaticMarkup(<SeedIndex tests={[]} />)).toContain('Inbound Parse');
+        expect(
+            renderToStaticMarkup(
+                <SeedIndex
+                    tests={{ ...seedPaginator, data: [], total: 0, prev_page_url: null, next_page_url: null }}
+                />,
+            ),
+        ).toContain('Inbound Parse');
 
         const list = renderToStaticMarkup(
             <SeedList
